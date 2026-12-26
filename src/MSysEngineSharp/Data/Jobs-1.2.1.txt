@@ -1,0 +1,103 @@
+# TotK 1.2.1, the calls that register jobs, in order. graph, then: job slot priority core | user parent-slot dependent-slot | group id name (a set-up job, then one job per core) | stage number begin/end slot
+limits	64	128
+calcPriority	160
+defer	255
+consume	0
+system	job	0	128	any
+system	job	3	128	any
+system	job	29	128	any
+system	job	9	128	any
+system	job	10	128	any
+system	job	12	128	any
+system	job	13	128	any
+system	job	14	128	any
+system	job	15	128	any
+system	job	16	128	any
+system	job	17	128	any
+system	job	22	128	any
+system	job	23	128	any
+system	job	24	128	any
+system	job	25	128	any
+system	job	26	128	any
+system	job	27	128	any
+system	job	6	128	any
+system	job	28	128	any
+system	job	31	128	any
+system	job	32	128	any
+system	job	35	128	any
+system	job	5	128	any
+system	job	37	128	any
+system	job	36	128	any
+system	job	39	128	any
+system	job	38	129	2
+system	user	9	10
+system	user	10	12
+system	user	10	13
+system	user	10	14
+system	user	10	15
+system	user	10	31
+system	user	10	22
+system	user	10	26
+system	user	10	23
+system	user	10	24
+system	user	10	25
+system	user	10	27
+system	user	10	17
+system	user	10	16
+system	user	10	6
+system	user	10	28
+system	user	10	36
+system	user	10	32
+system	user	10	5
+system	user	10	35
+system	user	25	23
+system	user	26	23
+system	user	12	14
+system	user	12	22
+system	user	22	23
+system	user	12	27
+system	user	12	38
+system	user	12	32
+system	user	12	5
+system	user	12	37
+system	user	12	28
+background	job	33	128	any
+background	job	1	128	any
+background	job	2	128	any
+background	job	4	128	any
+background	job	7	128	any
+background	job	8	128	any
+background	job	11	128	any
+background	job	18	128	any
+background	job	19	128	any
+background	job	20	128	any
+background	job	21	128	any
+background	job	30	128	any
+background	job	34	128	any
+background	job	40	128	any
+background	user	33	1
+background	user	33	2
+background	user	33	34
+background	user	33	7
+background	user	33	30
+background	user	33	11
+background	user	34	4
+background	user	7	8
+background	user	18	19
+background	user	18	20
+background	user	18	21
+background	user	30	18
+background	user	33	40
+background	user	40	30
+calcSetup	stage	1	end	18
+calcSetup	user	18	34
+calcSetup	user	18	19
+calcSetup	user	18	20
+calcSetup	user	18	21
+calcSetup	user	19	9
+calcSetup	user	20	9
+calcSetup	user	21	9
+calcSetup	user	34	9
+calcSetup	user	11	9
+calcSetup	user	24	9
+calcSetup	stage	1	end	9

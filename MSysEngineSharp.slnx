@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MSysEngineSharp/MSysEngineSharp.csproj" />
+    <Project Path="src/MSysEngineSharp.Game/MSysEngineSharp.Game.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/MSysEngineSharp.Verify/MSysEngineSharp.Verify.csproj" />
+  </Folder>
+</Solution>

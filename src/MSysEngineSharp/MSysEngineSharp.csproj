@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <Version>0.1.0</Version>
+    <Description>The engine part of Module System (TotK 1.2.1), after the exe: modules and the order in which they start.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\MSysROMSharp\src\MSysROMSharp\MSysROMSharp.csproj" />
+    <EmbeddedResource Include="Data\Modules-1.2.1.txt" LogicalName="Modules-1.2.1.txt" />
+    <EmbeddedResource Include="Data\Jobs-1.2.1.txt" LogicalName="Jobs-1.2.1.txt" />
+    <InternalsVisibleTo Include="MSysEngineSharp.Verify" />
+  </ItemGroup>
+
+</Project>

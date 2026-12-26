@@ -1,0 +1,19 @@
+# Tools
+
+Needs Python with `unicorn` and `zstandard`, a decompressed image of the 1.2.1 exe as MSysROMSharp's tools use it, and MSysROMSharp next to this library.
+
+| File | Does |
+|---|---|
+| `ModuleTables/bootexe.py` | Runs `ModuleSystem::prepare` of the exe. The exe makes the modules, settings, graphs and jobs itself; the methods of modules and the system calls are recorded |
+| `ModuleTables/extract.py` | Writes the tables in the two `Data` folders |
+| `ModuleTables/reference.py` | Writes the cases for the checker, about 2 minutes |
+| `MSysEngineSharp.Verify` | Compares the library with those cases, a few seconds |
+
+```
+python tools/ModuleTables/extract.py <image prefix> <romfs> src/MSysEngineSharp/Data src/MSysEngineSharp.Game/Data
+python tools/ModuleTables/reference.py <image prefix> <romfs> tools/MSysEngineSharp.Verify/Startup-1.2.1.txt.gz
+dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --startup <romfs>
+dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --show <romfs> [engine]
+```
+
+`--show` starts the game, or the engine alone, and prints the calls, the graphs and the stand-ins that were used.

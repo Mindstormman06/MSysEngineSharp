@@ -1,0 +1,130 @@
+# TotK 1.2.1, the calls that register jobs, in order. graph, then: job slot priority core | user parent-slot dependent-slot | group id name (a set-up job, then one job per core) | stage number begin/end slot
+# "change": what the manager of the game changes in a job of the engine (formatJobArg)
+limits	77	154
+calcPriority	160
+defer	255
+consume	0
+change	12	129	any
+change	22	129	0
+change	27	129	1
+change	36	130	any
+system	job	43	128	any
+system	job	41	128	any
+system	job	44	128	any
+system	job	45	128	any
+system	job	46	128	any
+system	job	47	128	any
+system	job	49	128	any
+system	job	50	128	any
+system	job	53	128	any
+system	job	69	128	any
+system	job	54	128	any
+system	job	57	128	any
+system	job	55	128	any
+system	job	68	128	any
+system	job	56	128	any
+system	job	58	128	any
+system	job	71	128	any
+system	job	61	128	any
+system	job	62	128	any
+system	job	64	128	any
+system	job	51	128	any
+system	job	66	128	any
+system	job	65	128	any
+system	job	70	128	any
+system	job	72	128	any
+system	job	74	128	any
+system	job	75	128	any
+system	job	76	128	any
+system	job	60	128	any
+system	job	73	128	any
+system	job	48	128	any
+system	job	59	129	1
+system	user	10	41
+system	user	41	26
+system	user	44	23
+system	user	50	23
+system	user	72	23
+system	user	66	23
+system	user	64	44
+system	user	25	44
+system	user	26	44
+system	user	46	44
+system	user	47	44
+system	user	49	23
+system	user	56	49
+system	user	10	56
+system	user	56	50
+system	user	56	57
+system	user	10	53
+system	user	27	57
+system	user	27	55
+system	user	72	57
+system	user	9	59
+system	user	9	43
+system	user	10	58
+system	user	10	66
+system	user	12	45
+system	user	12	72
+system	user	72	32
+system	user	12	60
+system	user	45	22
+system	user	22	46
+system	user	22	47
+system	user	12	74
+system	user	12	75
+system	user	12	76
+system	user	74	45
+system	user	75	45
+system	user	76	45
+system	user	74	37
+system	user	75	37
+system	user	76	37
+system	user	74	72
+system	user	75	72
+system	user	76	72
+system	user	74	38
+system	user	75	38
+system	user	76	38
+system	user	74	48
+system	user	75	48
+system	user	76	48
+system	user	36	48
+system	user	36	60
+system	user	66	36
+system	user	66	45
+system	user	64	36
+system	user	57	25
+system	user	25	24
+system	user	26	24
+system	user	46	24
+system	user	47	24
+system	user	64	24
+system	user	10	64
+system	user	37	51
+system	user	64	62
+system	user	51	62
+system	user	9	70
+system	user	70	12
+system	group	77	ActorAIGroupMgr
+system	user	12	77
+system	user	74	77
+system	user	75	77
+system	user	76	77
+system	group	78	FootprintMgr
+system	user	47	78
+background	job	42	128	any
+background	job	63	128	any
+background	job	69	128	any
+background	job	52	128	any
+background	job	67	128	any
+background	user	4	42
+background	user	33	63
+background	user	33	52
+background	user	33	67
+background	user	67	30
+calcSetup	user	72	9
+calcSetup	user	63	9
+calcSetup	user	34	63
+calcSetup	user	18	61
+calcSetup	user	61	24

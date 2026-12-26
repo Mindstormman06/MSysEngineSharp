@@ -1,0 +1,42 @@
+# TotK 1.2.1. slot, place in the order in which they are made, name (getClassName), its method table in the exe, methods that do something
+0	1	System	710460d4c8	
+1	2	DenguModule	71046040f0	
+2	3	Resource	7104609db0	prepare,systemPrepare,postPrepare,postWorkerPrepare,actorPrepare,calc,drawTool2D
+3	4	RSDB	710460c3a8	prepare,preloadPrepare
+4	5	Graphics	7104606c48	prepare,preloadPrepare,calc
+5	36	Ltk	71046079a8	
+6	28	Visualize	710460e888	
+7	6	Controller	7104603c68	prepare,calc
+8	7	Rumble	710460c668	prepare,calc
+9	9	Actor	71045fec78	prepare,postWorkerPrepare,registerGSysCalcJobs,calc,getGSysCalcJob
+10	10	Transceiver	710460dfd8	prepare,calc
+11	11	Banc	7104600330	prepare,postWorkerPrepare,actorPrepare,calc,getGSysCalcJob
+12	12	Scene	710460cbf0	prepare,preloadPrepare,postWorkerPrepare,calc,drawTool2D,drawTool2DSuper,draw3DOpa,draw3DXlu
+13	13	AS	71045ffbf8	prepare,preloadPrepare,calc
+14	14	AI	71045ff780	prepare,preloadPrepare,calc,hotReload
+15	15	Physics	7104608428	prepare,actorPrepare,registerGSysCalcJobs,calc,gsysCalc,hotReload
+16	16	ProgramHotReloadModule	7104608a78	
+17	17		71046075e8	
+18	18	Event	7104605ed0	prepare,preloadPrepare,calc,gsysCalc,getGSysCalcJob,draw2D,drawTool2D
+19	19	EventModuleWorker	7104606010	calc,gsysCalc,getGSysCalcJob
+20	20	EventModuleSubWorker	7104606130	calc,gsysCalc,getGSysCalcJob
+21	21	EventModuleSubWorker	7104606130	calc,gsysCalc,getGSysCalcJob
+22	22	UI	710460e1b8	prepare,preloadPrepare,actorPrepare,calc,draw2D
+23	23	Effect	7104604258	prepare,preloadPrepare,calc,hotReload
+24	24	Sound	710460d0a8	prepare,preloadPrepare,registerGSysCalcJobs,calc,drawTool2D,hotReload
+25	25	XLink	710460eed8	prepare,calc
+26	26	Reaction	7104609748	actorPrepare,calc
+27	27	Terrain	710460d6b8	prepare,preloadPrepare,calc
+28	29	ECppModule	7104607728	
+29	8	SpyLog	710460d290	
+30	30	GameData	71046065c0	prepare,preloadPrepare,calc
+31	31	Blackboard	71046029f8	prepare,calc
+32	32	LuaModule	7104607428	
+33	0	Tool	710460dcc0	prepare,calc
+34	33	Camera	71046006d8	prepare,calc,gsysCalc,getGSysCalcJob
+35	34	REC	7104607868	actorPrepare
+36	35	LOD	71046071f8	prepare,calc
+37	37		7104607b70	
+38	38	Bake	71045fffd0	prepare,calc
+39	39	Rail	7104608ca0	prepare
+40	40	PlayReport	7104608938	prepare,calc

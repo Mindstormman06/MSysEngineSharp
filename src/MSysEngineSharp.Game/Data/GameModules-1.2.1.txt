@@ -1,0 +1,37 @@
+# TotK 1.2.1. slot, place in the order in which they are made, name (getClassName), its method table in the exe, methods that do something
+41	41	ゲームリアクション	710438a268	prepare,actorPrepare
+42	50	ゲームグラフィックス	710436e250	prepare,preloadPrepare,calc,drawTool2D
+43	51	ゲームグラフィックスレンダリング	710436e958	calc
+44	42	ゲームエフェクト	71042e77f0	prepare,actorPrepare,calc,drawTool2D
+45	43	GameUI	71043eb180	prepare,calc,draw2D
+46	44	GameUIUpdate0	71043eb4f0	prepare,calc
+47	45	GameUIUpdate1	71043eb4f0	prepare,calc
+48	76	Challenge	710430dd70	prepare,calc,getGSysCalcJob
+49	46	GameXLink	71043f11a8	prepare,calc
+50	47	ケミカル	71042e30b8	prepare,actorPrepare,calc,draw2D,draw3DOpa,draw3DXlu
+51	64		71042e6858	
+52	65	GameToolModule	71043cb620	
+53	48	Perception	71043873a0	prepare,calc
+54	52	GameTerrain	71043cb108	systemPrepare,preloadPrepare,actorPrepare,calc
+55	53	Forest	71042e9d98	prepare,calc,draw3DOpa
+56	55	ワールドマネージャ	71043f0b08	prepare,systemPrepare,preloadPrepare,actorPrepare,draw2D,draw3DOpa,draw3DXlu
+57	56	草	7104376cf8	systemPrepare,preloadPrepare,actorPrepare,calc,draw2D,draw3DOpa
+58	57	組立システム	71042e5910	prepare,actorPrepare,calc
+59	58	Cave	71042dc818	prepare,calc,hotReload
+60	59	NavMeshSystem	7104385fe0	prepare,calc,hotReload
+61	61	GameSound	71043c67b0	prepare,preloadPrepare,actorPrepare,gsysCalc,getGSysCalcJob,hotReload
+62	62		7104386338	
+63	60	GameBalance	7104356a58	prepare,gsysCalc,getGSysCalcJob
+64	63	GameCamera	71042dc580	prepare,calc
+65	68	GameLogic	7104384e78	
+66	66	特殊能力システム	710434e208	prepare,actorPrepare,calc
+67	67	GamePlayReport	7104388d38	calc
+68	54	VolumeStats	71043ebac0	prepare,calc,draw3DXlu,hotReload
+69	49	EQS	710433f548	prepare,calc
+70	69	カリング	71042e6538	prepare,calc,draw3DXlu
+71	70	ゲーム物理	710434a188	prepare,actorPrepare
+72	71	Attention	71042f2e98	calc,gsysCalc,getGSysCalcJob
+73	72	DyingMessage	71042e7b80	prepare,calc
+74	73	SceneModuleMain	71043919c0	calc
+75	74	SceneModuleSub	7104391ae0	calc
+76	75	SceneModuleSub	7104391ae0	calc
