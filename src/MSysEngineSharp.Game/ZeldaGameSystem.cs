@@ -1,3 +1,4 @@
+using MSysEngineSharp.Frame;
 using MSysEngineSharp.Modules;
 using MSysEngineSharp.Systems;
 
@@ -7,6 +8,15 @@ namespace MSysEngineSharp.Game;
 [Flags] public enum GameBootFlags : uint
 {
     None = 0, Actor = 1, RSDB = 2, UI = 4, Challenge = 8, GameUI = 0x10, Event = 0x20, GameTerrain = 0x40, GameData = 0x80,
+}
+
+/// <summary>The time rates of the game, in the order of the exe.</summary>
+public enum TimeRateTarget { Default, Player, Camera, DeathTimer, PouchActor, Cloth }
+
+/// <summary>What changes time rates, in the order of the exe: the index for <see cref="TimeRateMgr"/>.</summary>
+public enum TimeRateReason
+{
+    HitStop, Guard, Bow, PreAvoid, Avoid, AvoidAttack, Scope, EventSlow1, EventSlow2, EventSlow3, EventSlow4, ReverseRecorder, GanondorfAvoid, DragonDarkness, RaumiGuard, ThinFilmBoardHit, Shattered,
 }
 
 /// <summary>TotK as the engine sees it (game::system::GameSystem). Called ZeldaGameSystem here to tell it from the engine's.</summary>
@@ -37,13 +47,25 @@ public class ZeldaGameSystem : GameSystem
     }
 
     /// <summary>0x7102841880.</summary>
-    public override void CalcController(PauseInfo pause) => Missing("controllers");
+    public override void CalcController(PauseInfo pause)
+    {
+        IsPlayerControllerPaused = pause.IsPaused("Custom_Controller_Player");
+        bool skip = SkipControllers; SkipControllers = false; if (!skip) CalcControllers();
+    }
+    /// <summary>What the player's controller does is ignored (+0xd0: 2, else 1).</summary>
+    public bool IsPlayerControllerPaused { get; private set; }
+    /// <summary>Set: the controllers are not read in the next frame (+0xd4).</summary>
+    public bool SkipControllers { get; set; }
+    /// <summary>Reads the controllers (sead::ControllerMgr, +0xb0).</summary>
+    protected virtual void CalcControllers() => Missing("controllers");
+
     /// <summary>0x71010c5350.</summary>
     public override object? CreateScene(IModule sceneModule, object scene, EngineHeap heap) { Missing("scenes"); return null; }
     /// <summary>0x710113dc24.</summary>
     public override object? CreateRSDBMgr(EngineHeap heap) { Missing("RSDB manager"); return null; }
-    /// <summary>0x7101259b80: hit stop and the like (SpStepRateMgr).</summary>
-    public override void PostInitializeModules(EngineHeap heap) => Missing("time rates (SpStepRateMgr)");
+    /// <summary>0x7101259b80: hit stop and the like.</summary>
+    public override void PostInitializeModules(EngineHeap heap) =>
+        System.TimeRates = new(CombinationTable.Load(System.Resources, TimeRateMgr.TableName), Enum.GetNames<TimeRateTarget>(), Enum.GetNames<TimeRateReason>());
 
     private void Missing(string what) => System.StandIns.Report($"GameSystem: {what}");
 }

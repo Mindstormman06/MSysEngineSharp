@@ -1,6 +1,6 @@
 # MSysEngineSharp: plan
 
-`MSysEngineSharp` is a working name. Stage 1 is built and checked; see [README.md](README.md). Addresses are for the TotK 1.2.1 exe, base 0x7100000000.
+`MSysEngineSharp` is a working name. Stages 1 and 2 are built and checked; see [README.md](README.md). Addresses are for the TotK 1.2.1 exe, base 0x7100000000.
 
 ## What it is
 
@@ -43,7 +43,7 @@ An empty slot keeps its place in the order and does nothing.
 - **Exe:** `ModuleSystem::prepare` 0x71007f4cc8, `initializeModules` 0x71007f5bc4, slots 0x71011d1b14 and 0x71011ca430, engine jobs 0x7100f877b4 and 0x71012bc470, game jobs 0x7100f86358 and 0x71012bc304, module settings 0x71012b79c4.
 - **Done when:** the order of every prepare call and every job dependency match a trace of the exe's code, with and without the game modules.
 
-### 2. The frame
+### 2. The frame (done)
 
 - Frame counter, frame time, time rates and pause.
 - Job groups in order: background, system, then graphics calculation. The option that lets actor work run into the next frame is included.

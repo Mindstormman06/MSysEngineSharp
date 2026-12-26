@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Runtime.CompilerServices;
 using MSysROMSharp.FileSystem;
 using MSysROMSharp.Messages;
+using MSysEngineSharp.Frame;
 using MSysEngineSharp.Game;
 using MSysEngineSharp.Jobs;
 using MSysEngineSharp.Modules;
@@ -22,13 +23,13 @@ static class StartupCheck
     }
 
     /// <summary>A game that adds nothing to the engine.</summary>
-    sealed class NoGame(ModuleMgr? manager = null) : GameSystem
+    internal sealed class NoGame(ModuleMgr? manager = null) : GameSystem
     {
         public override ModuleMgr? GetModuleMgr() => manager;
         public override void RegisterActorClasses() { }
         public override void Initialize() { }
         public override void PostPrepareModule(int slot) { }
-        public override void CalcController(PauseInfo pause) { }
+        public override void CalcController(PauseInfo pause) => System.Trace?.Invoke("GameSystem calcController");
         public override object? CreateScene(IModule sceneModule, object scene, EngineHeap heap) => null;
         public override object? CreateRSDBMgr(EngineHeap heap) => null;
         public override void PostInitializeModules(EngineHeap heap) { }
@@ -53,7 +54,26 @@ static class StartupCheck
         public override void ActorPrepare(PrepareArg arg) => Use(arg, 0x50);
     }
 
-    static ResourceSystem Open(IFileDevice device) { var r = new ResourceSystem(device); r.LoadZsDic(); r.LoadResourceSizeTable(); return r; }
+    /// <summary>
+    /// The romfs with the table of the pauses as a file too. It is in the bootup pack, and the game crashes in the cases without that. In the emulator nothing read it there.
+    /// </summary>
+    sealed class PauseTableDevice(IFileDevice files) : IFileDevice
+    {
+        static readonly string Table = $"System/CombinationDataTableData/{PauseMgr.TableName}.pp__CombinationDataTableData.bgyml";
+        byte[]? _table;
+        public string Name => files.Name;
+        public bool Exists(string p) => p == Table || files.Exists(p);
+        public bool TryRead(string p, out ReadOnlyMemory<byte> data)
+        {
+            if (p != Table) return files.TryRead(p, out data);
+            if (_table == null) { var r = new ResourceSystem(files); r.LoadZsDic(); _table = r.OpenArchive(ResourceSystem.BootupArchivePath).GetFile(Table).ToArray(); }
+            data = _table; return true;
+        }
+        public IEnumerable<string> Enumerate(string directory, string searchPattern = "*", bool recursive = false) => files.Enumerate(directory, searchPattern, recursive);
+    }
+
+    static ResourceSystem OpenWithPauses(IFileDevice device) => Open(new PauseTableDevice(device));
+    internal static ResourceSystem Open(IFileDevice device) { var r = new ResourceSystem(device); r.LoadZsDic(); r.LoadResourceSizeTable(); return r; }
 
     static void Graph(List<string> o, string name, DependencyJobGraph g)
     {
@@ -67,7 +87,7 @@ static class StartupCheck
 
     static List<string> Full(string[] c, IFileDevice romfs)
     {
-        bool game = c[2] == "1"; var r = Open(new CaseDevice(romfs, c[3] == "1", c[4] == "1", c[7] switch { "-" => null, "empty" => [], var h => Convert.FromHexString(h) }));
+        bool game = c[2] == "1"; var r = OpenWithPauses(new CaseDevice(romfs, c[3] == "1", c[4] == "1", c[7] switch { "-" => null, "empty" => [], var h => Convert.FromHexString(h) }));
         var s = new ModuleSystem(game ? new ZeldaGameSystem() : new NoGame(), r, SystemRegion.Japan, SystemLanguage.Japanese) { Flags = (ModuleSystemFlags)(uint.Parse(c[6]) & ~0x10u) };
         // The two startups of the real game and of the engine find out by themselves how many loading threads there are.
         if (c[1] is not ("the game" or "the engine alone")) s.LoadingThreadsForTest = c[5] == "1" ? 2 : 1;
@@ -113,7 +133,7 @@ static class StartupCheck
     {
         string path = args.Length > 2 ? args[2] : Path.Combine(Folder(), "Startup-1.2.1.txt.gz"); var lines = new List<string>();
         using (var z = new StreamReader(new GZipStream(File.OpenRead(path), CompressionMode.Decompress))) while (z.ReadLine() is { } l) lines.Add(l);
-        var romfs = new RomfsDevice(args[1]); var shared = Open(romfs); var count = new SortedDictionary<string, (int Cases, int Lines, int Wrong)>(); static bool Head(string l) => l.StartsWith("full\t") || l.StartsWith("order\t") || l.StartsWith("ops ");
+        var romfs = new RomfsDevice(args[1]); var shared = OpenWithPauses(romfs); var count = new SortedDictionary<string, (int Cases, int Lines, int Wrong)>(); static bool Head(string l) => l.StartsWith("full\t") || l.StartsWith("order\t") || l.StartsWith("ops ");
         for (int i = 0; i < lines.Count;)
         {
             string head = lines[i]; int end = i + 1; while (end < lines.Count && !Head(lines[end])) end++;
@@ -134,6 +154,7 @@ static class StartupCheck
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8; bool game = args.Length < 3; var o = new List<string>();
         var s = new ModuleSystem(game ? new ZeldaGameSystem() : new NoGame(), ResourceSystem.OpenRomfs(args[1]), SystemRegion.America, SystemLanguage.English) { Trace = o.Add }; s.Prepare(); Graphs(o, s);
+        for (int i = 0; i < 2; i++) { s.RunFrame(); o.Add($"frame {s.FrameCount}: {s.Time.DeltaTime} s, interval {s.Presentation.Interval}"); }
         foreach (var l in o) Console.WriteLine(l);
         Console.WriteLine($"stand-ins used: {s.StandIns.Used.Count}"); foreach (var (n, c) in s.StandIns.Used) Console.WriteLine($"  {n} ({c})");
         if (s.Game is ZeldaGameSystem z) Console.WriteLine($"boot flags: {z.BootFlags}");

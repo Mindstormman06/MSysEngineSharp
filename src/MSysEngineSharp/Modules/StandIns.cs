@@ -22,7 +22,7 @@ public sealed class StandIns
 /// </summary>
 public class StandInModule(ModuleSystem system, ModuleInfo info) : IModule
 {
-    private readonly Job _job = new(info.ClassName);
+    private readonly Job _calcJob = new GSysCalcJob(info.Slot, info.ClassName), _drawJob = new(info.ClassName);
 
     public ModuleSystem System { get; } = system;
     public ModuleInfo Info { get; } = info;
@@ -37,10 +37,10 @@ public class StandInModule(ModuleSystem system, ModuleInfo info) : IModule
     public virtual void PostWorkerPrepare(PrepareArg arg) => Use("postWorkerPrepare");
     public virtual void ActorPrepare(PrepareArg arg) => Use("actorPrepare");
     public virtual void RegisterGSysCalcJobs(DependencyJobGraph graph, GSysJobManager gsys, EngineHeap heap) => Use("registerGSysCalcJobs");
-    public virtual Job? GetGSysCalcJob() => Info.Methods.Contains("getGSysCalcJob") ? _job : null;
-    public virtual Job? GetGSysDrawJob() => Info.Methods.Contains("getGSysDrawJob") ? _job : null;
-    public virtual void Calc() => Use("calc");
-    public virtual void GSysCalc() => Use("gsysCalc");
+    public virtual Job? GetGSysCalcJob() => Info.Methods.Contains("getGSysCalcJob") ? _calcJob : null;
+    public virtual Job? GetGSysDrawJob() => Info.Methods.Contains("getGSysDrawJob") ? _drawJob : null;
+    public virtual void Calc(ModuleCalcArg arg) => Use("calc");
+    public virtual void GSysCalc(ModuleCalcArg arg) => Use("gsysCalc");
     public virtual void GSysDraw() => Use("gsysDraw");
     public virtual void Draw2D(object renderInfo) => Use("draw2D");
     public virtual void DrawTool2D(object renderInfo) => Use("drawTool2D");

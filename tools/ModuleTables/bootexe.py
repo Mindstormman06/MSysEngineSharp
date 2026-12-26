@@ -44,14 +44,15 @@ RETURN = code(0xd65f03c0)
 
 class BootExe(P.Exe):
     """run() gives .trace: the calls in order. heap_db: a HeapDef BYML (not compressed), or None for no heap size file."""
+    real = ()       # names out of OTHER that the exe does itself after all
     def __init__(s, game=True, heap_db=None, addresses=None, mask=None, defer=None, consume=None, flags=0x10, count=None, used=None, loader=False, fill=0):
         super().__init__(); u = s.u; s.trace = []; s.game, s.defer, s.consume, s.flags, s.count, s.loader = game, defer, consume, flags, count, loader
         s.used = used or (lambda slot, phase: 0); s.heaps = {}; s.args = {}; s.modules = []; s.heap_db, s.addresses, s.mask = heap_db, addresses, mask; s.returns = {}; s.pool = POOL
         u.mem_map(TRAP, 0x40000); u.mem_write(TRAP, RETURN * 0x10000); u.mem_map(POOL, 0x10000000)
-        s.register(); s.call(CORE_CONFIGURE)
+        s.fac = s.register(); s.call(CORE_CONFIGURE); other = {a: n for a, n in OTHER.items() if n not in s.real}
         if fill: u.mem_write(s.q(s.heap + 0x40), bytes([fill]) * 0x2000000)
-        for a in [*OTHER, *SILENT, EXP_TRY, EXP_TRY_AT, EXP_CREATE, FRAME_CREATE, TASK]: u.mem_write(a, RETURN)
-        for a, n in OTHER.items(): s.hook(a, lambda n=n: s.log(n) or u.reg_write(X[0], 1))
+        for a in [*other, *SILENT, EXP_TRY, EXP_TRY_AT, EXP_CREATE, FRAME_CREATE, TASK]: u.mem_write(a, RETURN)
+        for a, n in other.items(): s.hook(a, lambda n=n: s.log(n) or u.reg_write(X[0], 1))
         for a, i in ((EXP_TRY, 0), (EXP_CREATE, 0), (FRAME_CREATE, 0)): s.hook(a, lambda: s.make_heap(s.x(0), s.cstr(s.q(s.x(1)))))
         s.hook(EXP_TRY_AT, lambda: s.make_heap(s.x(1), s.cstr(s.q(s.x(2)))))
         u.hook_add(UC_HOOK_CODE, s._trap, begin=TRAP, end=TRAP + 0x3ffff)
@@ -71,6 +72,7 @@ class BootExe(P.Exe):
         if off == 0x20: s.log('heap.destroy', H[0])
         elif off == 0x28: s.log('heap.adjust', H[0])
         elif off == 0x38: pass
+        elif off == 0x90: s.ret(0)      # isInclude, asked only to find the heap that will destroy an object
         elif off == 0x78: s.ret(H[2])
         elif off == 0x98: s.ret(int(H[2] == 0))
         else: raise Exception('heap method %#x' % off)
@@ -116,7 +118,7 @@ class BootExe(P.Exe):
         u = s.u; s.destroyers = set(); s.heap_table = s._table(TRAP + 0x20000); gs = s.zero(0x100); s.w(gs, s._table(TRAP + 0x30000)); s.w(G_GAME_SYSTEM, gs)
         layers = s.zero(0x100); u.mem_write(layers + 0x20, struct.pack('<I', 1)); s.w(s.q(G_LAYERS), layers)
         jm = s.zero(0x400); s.call(JOB_MANAGER, jm); s.call(JOB_MANAGER_INIT, jm, s.heap); s.job_manager = jm
-        gsys = s.zero(0x400); s.w(gsys + 0xd0, jm); s.w(s.q(G_GSYS), gsys)
+        gsys = s.gsys = s.zero(0x800); s.w(gsys + 0xd0, jm); s.w(s.q(G_GSYS), gsys)
         ares = s.ares = s.zero(0x100); s.w(s.q(G_ARES), ares)
         # loading threads and the two that serve them. The game asks for two, and the second one runs on core 0 (0x7102af6f1c); prepare looks for that
         t = s.zero(0x100); s.w(t, s._table(STUB + 0xf000)); u.mem_write(t + 0xb0, struct.pack('<I', 1)); l = s.zero(0x20); s.w(l, t, t); s.w(ares + 0x50, l, t, t); s.set_loader()

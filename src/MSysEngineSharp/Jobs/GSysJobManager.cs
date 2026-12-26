@@ -1,7 +1,13 @@
 namespace MSysEngineSharp.Jobs;
 
 /// <summary>A step of a gsys stage. Flags are the ones that the exe keeps in the job: which parts of the graphics work it does.</summary>
-public sealed class GSysStageJob(int stage, uint flags) : Job("") { public int Stage { get; } = stage; public uint Flags { get; } = flags; }
+public sealed class GSysStageJob(int stage, uint flags) : Job("")
+{
+    public int Stage { get; } = stage;
+    public uint Flags { get; } = flags;
+    // gsys::SystemJob::invoke (0x710096e2a8)
+    public override void Invoke(JobRun run) => run.System?.StandInJob($"job {run.Core} gsys {Flags:x}", $"gsys stage {Stage}");
+}
 
 /// <summary>
 /// The graphics work of a frame as jobs (gsys::JobManager): seven stages for calculation and one for drawing.

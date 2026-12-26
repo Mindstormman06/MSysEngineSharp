@@ -1,3 +1,4 @@
+using MSysEngineSharp.Frame;
 using MSysEngineSharp.Systems;
 
 namespace MSysEngineSharp.Modules;
@@ -18,7 +19,7 @@ public abstract class GameSystem
     public abstract void Initialize();
     /// <summary>postPrepareModule (+0x28): right after the module in this slot was prepared.</summary>
     public abstract void PostPrepareModule(int slot);
-    /// <summary>calcController (+0x30): once a frame.</summary>
+    /// <summary>calcController (+0x30): once a frame, before the background jobs.</summary>
     public abstract void CalcController(PauseInfo pause);
     /// <summary>createScene (+0x38). Scenes are not built yet, so their types are open: null if the game has no such scene.</summary>
     public abstract object? CreateScene(IModule sceneModule, object scene, EngineHeap heap);

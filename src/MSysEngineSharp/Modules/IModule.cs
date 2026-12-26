@@ -42,15 +42,15 @@ public interface IModule
 
     /// <summary>registerGSysCalcJobs (+0x58): jobs of its own among those of the graphics calculation.</summary>
     void RegisterGSysCalcJobs(DependencyJobGraph graph, GSysJobManager gsys, EngineHeap heap) { }
-    /// <summary>getGSysCalcJob (+0x78): a job that runs before the end of stage 4 of the graphics calculation, or null.</summary>
+    /// <summary>getGSysCalcJob (+0x78): a job that runs before the end of stage 4 of the graphics calculation, or null. <see cref="GSysCalcJob"/> is the one that calls <see cref="GSysCalc"/>.</summary>
     Job? GetGSysCalcJob() => null;
     /// <summary>getGSysDrawJob (+0x80). No module of the game has one.</summary>
     Job? GetGSysDrawJob() => null;
 
-    /// <summary>calc (+0x60): what its job among the system or background jobs runs.</summary>
-    void Calc() { }
+    /// <summary>calc (+0x60): what its job among the system or background jobs runs, unless the module is paused. A module that is among both runs twice a frame.</summary>
+    void Calc(ModuleCalcArg arg) { }
     /// <summary>gsysCalc (+0x68).</summary>
-    void GSysCalc() { }
+    void GSysCalc(ModuleCalcArg arg) { }
     /// <summary>gsysDraw (+0x70).</summary>
     void GSysDraw() { }
 

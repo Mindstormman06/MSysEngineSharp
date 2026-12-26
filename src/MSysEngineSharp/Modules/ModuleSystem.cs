@@ -1,18 +1,10 @@
 using MSysROMSharp.FileSystem;
 using MSysROMSharp.Messages;
+using MSysEngineSharp.Frame;
 using MSysEngineSharp.Jobs;
 using MSysEngineSharp.Systems;
 
 namespace MSysEngineSharp.Modules;
-
-/// <summary>What is paused at the moment. Nothing yet: the pause manager is not built.</summary>
-public sealed class PauseInfo
-{
-    internal uint[] Bits { get; } = new uint[4];
-    internal Dictionary<uint, byte> Masks { get; } = [];
-    /// <summary>engine::util::IsPaused, by the hash of a name.</summary>
-    public bool IsPaused(uint nameHash) => nameHash != 0 && Masks.TryGetValue(nameHash, out byte bit) && (Bits[bit >> 5] >> (bit & 31) & 1) != 0;
-}
 
 /// <summary>What every module can see while it calculates. The values are the ones from the start (0x71007f4cc8); from then on the frame sets them.</summary>
 public sealed class ModuleCalcArg(PauseInfo pause)
@@ -27,7 +19,7 @@ public sealed class ModuleCalcArg(PauseInfo pause)
 /// <summary>A module in its slot, with what the exe keeps in the module itself.</summary>
 public sealed class ModuleSlot
 {
-    internal ModuleSlot(int index, IModule module) { Index = index; Module = module; Job = new(module.ClassName); }
+    internal ModuleSlot(int index, IModule module) { Index = index; Module = module; Job = new ModuleJob(this); }
 
     public int Index { get; }
     public IModule Module { get; }
@@ -37,10 +29,23 @@ public sealed class ModuleSlot
     public ModuleCalcArg? CalcArg { get; internal set; }
     /// <summary>The job in which the module calculates.</summary>
     public Job Job { get; }
+
+    // What its jobs do first. Gives null if the module is paused.
+    internal ModuleCalcArg? Enter(string method, JobRun run)
+    {
+        var arg = CalcArg!; if (arg.Pause.IsPaused(NameHash)) return null;
+        run.System?.Trace?.Invoke($"{method} {run.Core} {Index} {BitConverter.SingleToUInt32Bits(arg.DeltaTime):x8} {BitConverter.SingleToUInt32Bits(arg.DeltaFrame):x8}"); return arg;
+    }
 }
 
 [Flags] public enum ModuleSystemFlags : uint
 {
+    /// <summary>The present interval stays at 2.</summary>
+    FixedInterval = 1,
+    /// <summary>The system jobs are handed out at the end of drawing. ActorModule sets it, see <see cref="ActorModule.SystemJobsWithDraw"/>.</summary>
+    SystemJobsWithDraw = 2,
+    /// <summary>They were, for the calculation that comes next.</summary>
+    SystemJobsSubmitted = 4,
     /// <summary>Leaves out actorPrepare.</summary>
     SkipActorPrepare = 8,
     /// <summary>Has "Pack/Bootup.Nin_NX_NVN.pack" as the default archive while the modules start. nnMain (0x7100e7a900) asks for it.</summary>
@@ -48,9 +53,9 @@ public sealed class ModuleSlot
 }
 
 /// <summary>
-/// The root of the running game (engine::module::ModuleSystem): makes the modules, starts them in order and builds the four job graphs.
+/// The root of the running game (engine::module::ModuleSystem): makes the modules, starts them in order, builds the four job graphs and runs them in every frame.
 /// </summary>
-public sealed class ModuleSystem
+public sealed partial class ModuleSystem
 {
     /// <summary>sead::CoreInfo on the console.</summary>
     public const int CoreCount = 3;
@@ -66,7 +71,7 @@ public sealed class ModuleSystem
     public ModuleSystem(GameSystem game, ResourceSystem resources, SystemRegion region, SystemLanguage language)
     {
         Game = game; Resources = resources; HeapSizes = HeapSizeDB.Open(resources); Language = resources.RegionLanguages.Choose(region, language); CalcArg = new(Pause); game.System = this;
-        Manager = null!; SystemJobs = BackgroundJobs = GSysCalcJobs = GSysDrawJobs = null!; Heap = null!;
+        Manager = null!; SystemJobs = BackgroundJobs = GSysCalcJobs = GSysDrawJobs = null!; Heap = null!; PauseMgr = null!; Workers = new(this);
     }
 
     public GameSystem Game { get; }
@@ -106,7 +111,7 @@ public sealed class ModuleSystem
         MakeHeap("GeneralHeap", 0x1100);
         Heap = MakeHeap("ModuleSystem", HeapSizes?.GetHeapSize("ModuleSystem") ?? 0);
         if (loadBootupPack) Flags |= ModuleSystemFlags.LoadBootupPack;
-        Missing("createVFRMgr", "frame time (VFRMgr)");
+        Trace?.Invoke("createVFRMgr");       // Time
         CreateModules();
         AdjustHeap(Heap);
         InitializeModules();
@@ -168,8 +173,9 @@ public sealed class ModuleSystem
         }
         for (int i = 0; i < count; i++) Run(i, Phase.PostPrepare, skip: defer);
 
-        Missing("initializeModuleSystemWorkers", "workers that run jobs");
-        var pause = MakeHeap("PauseMgrHeap", 0); Missing("initializePauseMgr", "pause manager"); AdjustHeap(pause);
+        Trace?.Invoke("initializeModuleSystemWorkers");      // Workers
+        var pause = MakeHeap("PauseMgrHeap", 0); Trace?.Invoke("initializePauseMgr");
+        PauseMgr = new(Resources, Pause); AdjustHeap(pause);
         for (int i = 0; i < count; i++) Run(i, Phase.PostWorkerPrepare, skip: defer);
         if (defer != ActorModule.Slot) RegisterActorClasses();
         bool actors = !Flags.HasFlag(ModuleSystemFlags.SkipActorPrepare);

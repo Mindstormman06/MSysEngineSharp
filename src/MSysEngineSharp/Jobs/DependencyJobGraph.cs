@@ -1,10 +1,14 @@
 namespace MSysEngineSharp.Jobs;
 
-/// <summary>Something that a worker runs (sead::Job). Running jobs is not built yet; here a job is known by its name and its place in a graph.</summary>
-public class Job(string name)
+/// <summary>Something that a worker runs (sead::Job).</summary>
+/// <param name="name">For people only.</param>
+/// <param name="action">What it does. A job without one, and without an Invoke of its own, stands for one of the exe that is not built.</param>
+public class Job(string name, Action<JobRun>? action = null)
 {
     /// <summary>"" for the stages of gsys, which have none.</summary>
     public string Name { get; } = name;
+    /// <summary>invoke (+0x10).</summary>
+    public virtual void Invoke(JobRun run) { if (action != null) action(run); else run.System?.StandInJob($"job {run.Core} {Name}", Name); }
     public override string ToString() => Name;
 }
 
@@ -16,11 +20,14 @@ public struct JobArg(Job job, ushort priority = 0, byte? userId = null, byte cor
     /// <summary>The number by which others can name the job before it is registered. For the job of a module it is the module's slot.</summary>
     public byte? UserId = userId;
     public Job Job = job;
+    /// <summary>1: once it is through on one core, it does not start again on others.</summary>
     public byte Kind;
-    /// <summary>Lower goes first.</summary>
+    /// <summary>Of the jobs that can run, the one with the highest goes first.</summary>
     public ushort Priority = priority;
+    /// <summary>How often it runs, on several cores at once if there are free ones.</summary>
     public ushort Count = 1;
     public int Tag = -1;
+    /// <summary>1: it waits for one thing more than its dependencies. Nothing in the exe sets it for the graphs of a frame.</summary>
     public byte Held;
     public byte Core = core;
 }
