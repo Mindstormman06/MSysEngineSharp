@@ -21,7 +21,9 @@ public sealed partial class ModuleSystem
     /// <summary>How many frames were calculated.</summary>
     public uint FrameCount { get; private set; }
     /// <summary>The event in ActorModule (+0x108). Off from the end of drawing to the calculation, if the system jobs were already handed out.</summary>
-    public bool ActorEvent { get; private set; }
+    public CoreEvent ActorEvent { get; } = new();
+    /// <summary>All that run jobs, those of gsys and those of the processes.</summary>
+    public CoreThreads Threads { get; } = new();
 
     /// <summary>
     /// A whole frame (engine::framework::Framework::procFrame_, 0x71008f2378): the present interval, then drawing, then the calculation.
@@ -30,8 +32,14 @@ public sealed partial class ModuleSystem
     public void RunFrame(long gpuTicks = 0)
     {
         Presentation.Update(gpuTicks); StandIns.Report("frame: SystemExtensionInfo::update");
-        Draw(); Calc();
+        Draw(); Calc(); BetweenFrames?.Invoke();
     }
+
+    /// <summary>
+    /// Not in the exe: when the threads that are not part of the frame do their work, as those that create and delete processes.
+    /// On the console they run whenever a core has time for them.
+    /// </summary>
+    public event Action? BetweenFrames;
 
     /// <summary>draw (0x710248c978).</summary>
     public void Draw()
@@ -84,6 +92,6 @@ public sealed partial class ModuleSystem
     public void SetFixedInterval(bool on) { SetFlag(ModuleSystemFlags.FixedInterval, on); Presentation.SetFixed(on); }
 
     internal void SetFlag(ModuleSystemFlags flag, bool on) => Flags = on ? Flags | flag : Flags & ~flag;
-    private void SetActorEvent(bool on) { Trace?.Invoke($"actorEvent {(on ? 1 : 0)}"); ActorEvent = on; }
+    private void SetActorEvent(bool on) { Trace?.Invoke($"actorEvent {(on ? 1 : 0)}"); if (on) ActorEvent.Signal(); else ActorEvent.Clear(); }
     internal void StandInJob(string trace, string name) { Trace?.Invoke(trace); StandIns.Report($"job \"{name}\""); }
 }

@@ -9,6 +9,8 @@ public class Job(string name, Action<JobRun>? action = null)
     public string Name { get; } = name;
     /// <summary>invoke (+0x10).</summary>
     public virtual void Invoke(JobRun run) { if (action != null) action(run); else run.System?.StandInJob($"job {run.Core} {Name}", Name); }
+    /// <summary>For a job that waits in between, or null for one that does not: what it does, step by step, in place of <see cref="Invoke"/>.</summary>
+    public virtual IEnumerable<CoreEvent?>? Steps(JobRun run) => null;
     public override string ToString() => Name;
 }
 

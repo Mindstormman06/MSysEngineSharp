@@ -1,6 +1,6 @@
 # MSysEngineSharp: plan
 
-`MSysEngineSharp` is a working name. Stages 1 and 2 are built and checked; see [README.md](README.md). Addresses are for the TotK 1.2.1 exe, base 0x7100000000.
+`MSysEngineSharp` is a working name. Stages 1 to 3 are built and checked; see [README.md](README.md). Addresses are for the TotK 1.2.1 exe, base 0x7100000000.
 
 ## What it is
 
@@ -50,7 +50,7 @@ An empty slot keeps its place in the order and does nothing.
 - **Exe:** `ModuleSystem::moduleCalc_` 0x71007ed0e4.
 - **Done when:** the order, times and pause states match over many frames of made-up input.
 
-### 3. Processes
+### 3. Processes (done)
 
 The layer under actors: states, parent links and requests.
 

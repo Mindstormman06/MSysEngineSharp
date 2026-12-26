@@ -9,14 +9,18 @@ Needs Python with `unicorn` and `zstandard`, a decompressed image of the 1.2.1 e
 | `ModuleTables/reference.py` | Writes the cases for the checker, about 2 minutes |
 | `ModuleTables/frameexe.py` | Runs whole frames of the exe after that: drawing and `moduleCalc_`, with the exe's own job queue, workers, frame time, time rates and pause manager. The three threads take turns |
 | `ModuleTables/framereference.py` | Writes the cases for frames, about 4 minutes |
+| `ModuleTables/procexe.py` | Runs the process layer of the exe with made-up processes, by itself and in whole frames. The six threads take turns |
+| `ModuleTables/processreference.py` | Writes the cases for processes, about 6 minutes |
 | `MSysEngineSharp.Verify` | Compares the library with those cases, a few seconds |
 
 ```
 python tools/ModuleTables/extract.py <image prefix> <romfs> src/MSysEngineSharp/Data src/MSysEngineSharp.Game/Data
 python tools/ModuleTables/reference.py <image prefix> <romfs> tools/MSysEngineSharp.Verify/Startup-1.2.1.txt.gz
 python tools/ModuleTables/framereference.py <image prefix> <romfs> tools/MSysEngineSharp.Verify/Frames-1.2.1.txt.gz
+python tools/ModuleTables/processreference.py <image prefix> <romfs> tools/MSysEngineSharp.Verify/Processes-1.2.1.txt.gz 1400 121
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --startup <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --frames <romfs>
+dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --processes <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --show <romfs> [engine]
 ```
 

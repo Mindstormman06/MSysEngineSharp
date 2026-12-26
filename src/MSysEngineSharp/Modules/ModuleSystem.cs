@@ -71,7 +71,7 @@ public sealed partial class ModuleSystem
     public ModuleSystem(GameSystem game, ResourceSystem resources, SystemRegion region, SystemLanguage language)
     {
         Game = game; Resources = resources; HeapSizes = HeapSizeDB.Open(resources); Language = resources.RegionLanguages.Choose(region, language); CalcArg = new(Pause); game.System = this;
-        Manager = null!; SystemJobs = BackgroundJobs = GSysCalcJobs = GSysDrawJobs = null!; Heap = null!; PauseMgr = null!; Workers = new(this);
+        Manager = null!; SystemJobs = BackgroundJobs = GSysCalcJobs = GSysDrawJobs = null!; Heap = null!; PauseMgr = null!; Workers = new(this, Threads);
     }
 
     public GameSystem Game { get; }

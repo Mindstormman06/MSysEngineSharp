@@ -49,6 +49,9 @@ public interface IModule
 
     /// <summary>calc (+0x60): what its job among the system or background jobs runs, unless the module is paused. A module that is among both runs twice a frame.</summary>
     void Calc(ModuleCalcArg arg) { }
+    /// <summary>For a module that waits for something in the middle of calc: it then has <see cref="CalcSteps"/> in place of <see cref="Calc"/>.</summary>
+    bool CalcWaits => false;
+    IEnumerable<CoreEvent?> CalcSteps(ModuleCalcArg arg) => [];
     /// <summary>gsysCalc (+0x68).</summary>
     void GSysCalc(ModuleCalcArg arg) { }
     /// <summary>gsysDraw (+0x70).</summary>

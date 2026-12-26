@@ -6,6 +6,7 @@ namespace MSysEngineSharp.Modules;
 public sealed class ModuleJob(ModuleSlot slot) : Job(slot.Module.ClassName)
 {
     public override void Invoke(JobRun run) { if (slot.Enter("calc", run) is { } arg) slot.Module.Calc(arg); }
+    public override IEnumerable<CoreEvent?>? Steps(JobRun run) => !slot.Module.CalcWaits ? null : slot.Enter("calc", run) is { } arg ? slot.Module.CalcSteps(arg) : [];
 }
 
 /// <summary>The job of a module in the graphics calculation, for <see cref="IModule.GetGSysCalcJob"/> (0x7102af119c). It does nothing while the module is paused.</summary>

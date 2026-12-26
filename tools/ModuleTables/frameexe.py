@@ -27,6 +27,7 @@ ACTOR = 9
 
 class FrameExe(BootExe):
     """tables: name of a CombinationDataTableData resource -> BYML. A frame's trace is in .trace."""
+    turns = 3       # threads that can take turns
     real = ('createVFRMgr', 'initializeModuleSystemWorkers', 'initializePauseMgr')
     def __init__(s, tables, **o):
         s.tables = tables; s.events = {}; s.threads = []; s.current = 0; s.waits = None; s.option = 0; s.actions = {}; s.missing = []; s.pending = {}; s.waiting = {}; s.boot = True; s.yields = None
@@ -91,7 +92,7 @@ class FrameExe(BootExe):
         t = s.x(0); core = {1: 0, 2: 1, 4: 2}[s.i(t + 0xb0)]; assert s.x(1) == 1 and core not in s.pending; s.pending[core] = t; s.ret(1)
     def go(s, f, *a):
         """Calls f on the main thread; workers that it starts take their turns."""
-        u = s.u; stacks = [STACK + 0x1ff000 - 0x40000 * i for i in range(3)]; waiting = s.waiting; s.current = 0
+        u = s.u; stacks = [STACK + 0x1ff000 - 0x40000 * i for i in range(s.turns)]; waiting = s.waiting; s._turn(0)
         for i, v in enumerate(a): u.reg_write(X[i], v)
         u.reg_write(UC_ARM64_REG_SP, stacks[0]); u.reg_write(UC_ARM64_REG_LR, RET); pc = f
         while True:
@@ -99,16 +100,18 @@ class FrameExe(BootExe):
             try: u.emu_start(pc, RET)
             except UcError as e: raise Exception('%s: %s, pc %x' % (e, s.why, u.reg_read(UC_ARM64_REG_PC)))
             if s.waits is None:
-                if s.current == 0: return u.reg_read(X[0])
+                if s.slot == 0: return u.reg_read(X[0])
             else:
                 if s.waits != GO_ON and s._take(s.waits): pc = u.reg_read(UC_ARM64_REG_LR); continue
-                waiting[s.current] = (s.waits, u.context_save())
-            for k in range(1, 4):
-                t = (s.current + k) % 3
-                if t in waiting and (waiting[t][0] == GO_ON or s._take(waiting[t][0])): u.context_restore(waiting.pop(t)[1]); s.current = t; pc = u.reg_read(UC_ARM64_REG_LR); break
+                waiting[s.slot] = (s.waits, u.context_save())
+            for k in range(1, s.turns + 1):
+                t = (s.slot + k) % s.turns
+                if t in waiting and (waiting[t][0] == GO_ON or s._take(waiting[t][0])): u.context_restore(waiting.pop(t)[1]); s._turn(t); pc = u.reg_read(UC_ARM64_REG_LR); break
                 if t in s.pending:
-                    o = s.pending.pop(t); s.current = t; u.reg_write(X[0], o); u.reg_write(X[1], 1); u.reg_write(UC_ARM64_REG_SP, stacks[t]); u.reg_write(UC_ARM64_REG_LR, RET); pc = WORKER_CALC; break
+                    o = s.pending.pop(t); s._turn(t); u.reg_write(X[0], o); u.reg_write(X[1], 1); u.reg_write(UC_ARM64_REG_SP, stacks[t]); u.reg_write(UC_ARM64_REG_LR, RET); pc = s._entry(t); break
             else: raise Hang('all threads wait')
+    def _turn(s, t): s.slot = t; s.current = t % 3       # thread, and the core that it is on
+    def _entry(s, t): return WORKER_CALC
     # --- what is recorded ---
     def _patch_modules(s):
         super()._patch_modules()

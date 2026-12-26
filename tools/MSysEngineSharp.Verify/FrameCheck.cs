@@ -58,7 +58,7 @@ static class FrameCheck
         var o = new List<string>(); var actions = new Dictionary<string, string[]>();
         var s = new ModuleSystem(head[1] == "0" ? new StartupCheck.NoGame() : new TracedGame(), r, SystemRegion.Japan, SystemLanguage.Japanese);
         s.Prepare(head[2] == "-"); s.Flags |= ModuleSystemFlags.LoadBootupPack;       // the game's own table for the pauses is in the bootup pack, which comes before other files
-        var actor = (ActorModule)s.Modules[ActorModule.Slot].Module; actor.SystemJobsWithDraw = false;
+        var actor = (ActorModule)s.Modules[ActorModule.Slot].Module; actor.SystemJobsWithDraw = false; actor.WithoutProcesses = true;
         s.Trace = t => { o.Add(t); if (t.StartsWith("calc ") || t.StartsWith("gsysCalc ")) { var c = t.Split(' '); if (actions.TryGetValue(c[0] + " " + c[2], out var a)) Request(a, 3, s.PauseMgr, s.TimeRates); } };
         foreach (var l in want)
         {
