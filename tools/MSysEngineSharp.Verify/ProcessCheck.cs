@@ -20,7 +20,7 @@ sealed class ProcessCheck
         _s = s; _actor = (ActorModule)s.Modules[ActorModule.Slot].Module; s.Trace = Traced;
         var v = head.Split('\t')[1].Split(' ').Select(int.Parse).ToArray();
         _actor.StartProcesses(new() { Links = v[0], Jobs = v[1], Dependencies = (ushort)v[2], DependencyQueue = (ushort)v[3], Units = v[4], Requests = v[5], DeleteQueue = v[6], WorkersOnly = true }, 0x200, 0x80); _m = _actor.Processes; _actor.PhysicsProcess = (null, 0, 3); _actor.SkipsSleepJobs = false; _actor.SystemJobsWithDraw = true; s.Flags &= ~(ModuleSystemFlags.SystemJobsWithDraw | ModuleSystemFlags.SystemJobsSubmitted); s.Threads.Stop();
-        foreach (var p in s.PauseMgr.Pauses) while (s.PauseMgr.Release(p.NameHash)) { } s.PauseMgr.ProcessRequests();
+        foreach (var p in s.PauseMgr.Pauses) while (p.Requests != 0) s.PauseMgr.Release(p.NameHash); s.PauseMgr.ProcessRequests();
         _m.Requests.Trace = _out.Add; _m.LeavesTurn = () => !_acted && _turns[_ran++ % _turns.Length] == '1';
     }
 

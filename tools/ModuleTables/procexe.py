@@ -79,7 +79,7 @@ class ProcExe(FrameExe):
         q = s.zero(200); caps = s.put(struct.pack('<4H', 0x200, 0x40, 0x80, 0x600)); s.call(QUEUE_NEW, q, s.heap, caps); s.w(a + 0x140, q); u.mem_write(a + 0x14c, bytes(0x17)); u.mem_write(a + 0x161, b'\3\xff\1'); u.mem_write(a + 0x128, b'\xff\xff')
         s.placement = s.zero(0x200); s.w(s.q(G_PLACEMENT), 0); u.ctl_flush_tb(); f = s.i(s.object + 0x4f8); u.mem_write(s.object + 0x4f8, struct.pack('<I', f & ~6))
         for h in s.paused: s.call(RELEASE_PAUSE, h)
-        s.paused = []; s.call(PROCESS_PAUSE, s.q(G_PAUSE))
+        s.paused = []; s.call(PROCESS_PAUSE, s.object)
     def _turn(s, t):
         super()._turn(t); s.u.mem_write(s.tls + 0xa8, struct.pack('<I', 0x77 + t if t < 3 or not s.whole else 0x80 + t - 3))
     def _trap(s, u, a, z, ud):

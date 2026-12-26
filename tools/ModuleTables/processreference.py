@@ -4,7 +4,6 @@
 import gzip, random, time
 from procexe import *
 
-ACTOR_NAME = ''      # hash of the module's name
 def pick(r, n): return r.randrange(n) if n else -1
 def request(r, inside):
     """One thing that can be asked of a process. Inside a method it is written with ':'."""
@@ -41,7 +40,7 @@ def case(e, out, r, length):
             if c < .1 and used: do('physics', *r.choice([u for u in used if u[1:] == (1, 0)] * 3 + used))
             elif c < .13: do('physics', -1, r.randrange(3), r.randrange(8))
             elif c < .17: do('skip', r.randrange(2))
-            elif c < .22 and held: h = r.choice(['9f0b75e7', '9f0b75e7', ACTOR_NAME]); do(r.choice(['hold', 'letGo']), h)
+            elif c < .22 and held: h = r.choice(['2d67e2da', '2d67e2da', '0c05d321']); do(r.choice(['hold', 'letGo']), h)
             try: do('frame', ''.join(r.choice('001') for _ in range(5)))
             except Hang: return True        # the queue of the frame is left as it was in the middle
         elif k < .78: do('lists')
@@ -66,6 +65,8 @@ def case(e, out, r, length):
             try: do('run', ''.join(r.choice('001') for _ in range(5)))
             except Hang: return
         if r.random() < hurry: do('lists'); do('threads')
+
+# The pauses are DebugPause, which stops the actor module, and ResetGimmick, which does not. No pause of the game stops "Custom_ActorCalc".
 
 # What random requests hardly ever reach. Many links to one process, up to where their counters begin again; and processes that nobody wants but that cannot be deleted yet.
 def aimed(e, out, r, kind):
@@ -92,7 +93,7 @@ def aimed(e, out, r, kind):
     for _ in range(3): do('lists'); do('threads')
 
 if __name__ == '__main__':
-    P.load_image(sys.argv[1]); R = sys.argv[2]; T, F = table_files(R), romfs_files(R); e = ProcExe(T, **F); e.run(); again = 0; ACTOR_NAME = '%x' % (e.i(e.modules[ACTOR][0] + 0x18) & 0xffffffff); cases = int(sys.argv[4]) if len(sys.argv) > 4 else 3000; r = random.Random(int(sys.argv[5]) if len(sys.argv) > 5 else 3); t = time.time(); out = []
+    P.load_image(sys.argv[1]); R = sys.argv[2]; T, F = table_files(R), romfs_files(R); e = ProcExe(T, **F); e.run(); again = 0; cases = int(sys.argv[4]) if len(sys.argv) > 4 else 3000; r = random.Random(int(sys.argv[5]) if len(sys.argv) > 5 else 3); t = time.time(); out = []
     for i in range(cases):
         if i % 20 == 7: aimed(e, out, r, i // 20 % 2)
         elif case(e, out, r, r.choice([10, 40, 80, 150])): e = ProcExe(T, **F); e.run(); again += 1
