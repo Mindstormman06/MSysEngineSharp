@@ -9,13 +9,13 @@ using MSysEngineSharp.Modules;
 using MSysEngineSharp.Processes;
 
 /// <summary>The cases of tools/ModuleTables/processreference.py: random series of requests to made-up processes, in some of them with whole frames in between.</summary>
-sealed class ProcessCheck
+class ProcessCheck
 {
-    readonly List<string> _out = []; readonly BaseProcMgr _m; readonly ModuleSystem _s; readonly ActorModule _actor; bool _whole; readonly List<Proc> _procs = []; readonly HashSet<int> _dead = []; readonly Dictionary<string, string> _shown = []; readonly Dictionary<Job, string> _names = [];
+    protected readonly List<string> _out = []; protected readonly BaseProcMgr _m; protected readonly ModuleSystem _s; protected readonly ActorModule _actor; bool _whole; protected readonly List<BaseProc> _procs = []; readonly Dictionary<BaseProc, int> _numbers = []; protected readonly HashSet<int> _dead = []; readonly Dictionary<string, string> _shown = []; protected readonly Dictionary<Job, string> _names = [];
     readonly SortedDictionary<int, ProcessHandle> _handles = []; readonly SortedDictionary<int, BaseProcLink> _links = []; readonly Dictionary<int, BaseProcReference> _references = []; readonly Dictionary<string, ProcessLinkData> _places = [];
-    string _answers = "0"; int _answer; string[] _acts = ["-"]; int _act, _budget; string _turns = "0"; int _ran; bool _acted;
+    string _answers = "0"; int _answer; string[] _acts = ["-"]; int _act; protected int _budget; string _turns = "0"; int _ran; bool _acted;
 
-    ProcessCheck(string head, ModuleSystem s)
+    protected ProcessCheck(string head, ModuleSystem s)
     {
         _s = s; _actor = (ActorModule)s.Modules[ActorModule.Slot].Module; s.Trace = Traced;
         var v = head.Split('\t')[1].Split(' ').Select(int.Parse).ToArray();
@@ -26,13 +26,14 @@ sealed class ProcessCheck
 
     void Traced(string t) { if (!_whole) return; var w = t.Split(' '); if (w[0] == "calc" && w[2] == "9") _out.Add($"calc {w[1]} 9"); else if (w[0] == "job" && w[2] is "StartBaseProc" or "EntryJobsBgGraphics" or "RunBaseProc") _out.Add(t); }
 
-    int Answer() => _answers[_answer++ % _answers.Length] - '0';
-    bool Live(int i) => i >= 0 && i < _procs.Count && !_dead.Contains(i);
-    int No(BaseProc? p) => p == null ? -1 : ((Proc)p).No;
-    static int Bit(bool b) => b ? 1 : 0;
+    protected int Answer() => _answers[_answer++ % _answers.Length] - '0';
+    protected bool Live(int i) => i >= 0 && i < _procs.Count && !_dead.Contains(i);
+    protected int No(BaseProc? p) => p == null ? -1 : _numbers[p];
+    protected int Add(BaseProc p) { _procs.Add(p); return _numbers[p] = _procs.Count - 1; }
+    protected static int Bit(bool b) => b ? 1 : 0;
 
     // the process asks for something from inside a method
-    void Act()
+    protected void Act()
     {
         _acted = false; if (_budget <= 0) return;
         var a = _acts[_act++ % _acts.Length]; if (a == "-") return;
@@ -40,14 +41,14 @@ sealed class ProcessCheck
         _budget--; _out.Add("act " + a); Request(v); _acted = true;
     }
 
-    bool Can(string[] a)
+    protected bool Can(string[] a)
     {
         int i = int.Parse(a[1]) % Math.Max(1, _procs.Count); if (!Live(i)) return false;
         if (a[0] is not ("dep" or "undep")) return true;
         int j = int.Parse(a[2]) % _procs.Count; return Live(j) && i != j;
     }
 
-    bool Request(string[] a)
+    protected virtual bool Request(string[] a)
     {
         var p = _procs[int.Parse(a[1]) % _procs.Count]; int v = a.Length > 2 ? int.Parse(a[2]) : 0;
         return a[0] switch
@@ -62,7 +63,7 @@ sealed class ProcessCheck
         readonly ProcessCheck _c; bool _adjusted; public int No { get; }
         public Proc(ProcessCheck c, ProcessArg arg, string jobs, string sleepJob) : base(c._m, arg)
         {
-            _c = c; No = c._procs.Count; c._procs.Add(this); c._out.Add($"made {No} id {Id} link {Bit(LinkData != null)}");
+            _c = c; No = c.Add(this); c._out.Add($"made {No} id {Id} link {Bit(LinkData != null)}");
             if (jobs != "-") foreach (var j in jobs.Split(',')) { var v = j.Split('.').Select(int.Parse).ToArray(); Jobs[v[0], v[1]] = new(this, Make($"calc {No} {v[0]} {v[1]}", $"p{No}.{v[0]}.{v[1]}", v[2], v[3], v[4]), v[1], (ProcessJobFlags)v[5]); }
             if (sleepJob != "-") { var v = sleepJob.Split('.').Select(int.Parse).ToArray(); SleepJob = new(Make($"sleep {No}", $"z{No}", v[0], v[1], v[2])); }
         }
@@ -104,7 +105,7 @@ sealed class ProcessCheck
 
     ProcessHandle Handle(int i) => _handles.TryGetValue(i, out var h) ? h : _handles[i] = new(_m);
     BaseProcLink Link(int i) => _links.TryGetValue(i, out var l) ? l : _links[i] = new();
-    void Result(bool r) => _out.Add($"r {Bit(r)}");
+    protected void Result(bool r) => _out.Add($"r {Bit(r)}");
 
     void New(string[] v)
     {
@@ -128,7 +129,7 @@ sealed class ProcessCheck
         _out.Add("edges" + string.Concat(_m.Graph.Dependencies.Select(d => $" {d.Parent}>{d.Dependent}")));
     }
 
-    void Step(string line)
+    protected virtual void Step(string line)
     {
         var a = line[2..].Split(' '); var v = a[1..]; int N(int i) => int.Parse(v[i]); _budget = 6;
         switch (a[0])
@@ -171,11 +172,11 @@ sealed class ProcessCheck
         Show();
     }
 
-    void Show()
+    protected void Say(string k, string v) { if (_shown.GetValueOrDefault(k, "") != v) _out.Add($"= {k} {v}"); _shown[k] = v; }
+    protected virtual void Show()
     {
         static string L<T>(IEnumerable<T> v) => $"[{string.Join(' ', v)}]"; string U(ProcessUnit? u) => u == null ? "-" : _m.Units.Select((x, i) => (x, i)).First(t => t.x == u).i.ToString(); IEnumerable<int> P(IEnumerable<BaseProc> l) => l.Select(p => No(p));
-        void Say(string k, string v) { if (_shown.GetValueOrDefault(k, "") != v) _out.Add($"= {k} {v}"); _shown[k] = v; }
-        foreach (var p in _procs) if (Live(p.No)) Say($"p{p.No}", $"{(int)p.State} {(uint)p.Flags:x} {(int)p.RequestList | Bit(p.StartsByItself):x} ref {p.ReferenceCount} mask {(p.LinkData == null ? "-" : p.LinkData.AvoidDelete.ToString("x"))} unit {U(p.Unit)} deps {L(p.Dependencies)}");
+        for (int n = 0; n < _procs.Count; n++) if (Live(n) && _procs[n] is var p) Say($"p{n}", $"{(int)p.State} {(uint)p.Flags:x} {(int)p.RequestList | Bit(p.StartsByItself):x} ref {p.ReferenceCount} mask {(p.LinkData == null ? "-" : p.LinkData.AvoidDelete.ToString("x"))} unit {U(p.Unit)} deps {L(p.Dependencies)}");
         Say("active", L(P(_m.Active))); Say("deleting", L(P(_m.Deleting))); Say("requests", $"{_m.CurrentRequestList} {L(P(_m.RequestsIn(0)))} {L(P(_m.RequestsIn(1)))} {L(P(_m.RequestsIn(2)))}");
         Say("calc", string.Join(' ', from s in Enumerable.Range(0, 4) from i in Enumerable.Range(0, 8) where _m.CalcList(s, i).Any() select $"{s}.{i}{L(P(_m.CalcList(s, i)))}"));
         Say("asleep", L(_m.SleepJobs.Select(l => _names[l.Job][1..]))); Say("dependencies", string.Join(' ', _m.Dependencies.Select(d => $"{No(d.A)}>{No(d.B)}"))); Say("frame", $"{_m.Frame} count {_m.Count} calc {_actor.CalcFrame} {_actor.PreviousCalcFrame}");
@@ -183,26 +184,28 @@ sealed class ProcessCheck
         foreach (var (i, l) in _links) Say($"l{i}", $"{l.Id} 0 {l.AvoidDelete}");
     }
 
-    public static int Run(string[] args)
+    public static int Run(string[] args) => Run(args, "Processes-1.2.1.txt.gz", "series of requests to processes", (head, s) => new ProcessCheck(head, s));
+    protected static int Run(string[] args, string file, string what, Func<string, ModuleSystem, ProcessCheck> make)
     {
         var s = new ModuleSystem(new ZeldaGameSystem(), ResourceSystem.OpenRomfs(args[1]), SystemRegion.America, SystemLanguage.English); s.Prepare();
-        string path = args.Length > 2 ? args[2] : Path.Combine(Folder(), "Processes-1.2.1.txt.gz"); int cases = 0, wrong = 0, total = 0; var lines = new List<string>();
+        string path = args.Length > 2 ? args[2] : Path.Combine(Folder(), file); int cases = 0, wrong = 0, total = 0; var lines = new List<string>();
         using (var z = new StreamReader(new GZipStream(File.OpenRead(path), CompressionMode.Decompress), Encoding.UTF8)) while (z.ReadLine() is { } l) lines.Add(l);
         for (int i = 0; i < lines.Count;)
         {
             int end = i + 1; while (end < lines.Count && !lines[end].StartsWith("case\t")) end++;
-            var want = lines[(i + 1)..end]; var c = new ProcessCheck(lines[i], s); string? op = null;
+            var want = lines[(i + 1)..end]; var c = make(lines[i], s); string? op = null;
             try { foreach (var l in want) if (l.StartsWith("> ")) { op = l; c._out.Add(l); c.Step(l); } }
             catch (InvalidOperationException) when (c._out[^1] == "hang") { }
             catch (Exception e) when (e is not OutOfMemoryException) { c._out.Add(e.ToString()); }
             var got = c._out; int at = 0; while (at < want.Count && at < got.Count && want[at] == got[at]) at++;
+            if (args.Length > 3 && args[3] == cases.ToString()) File.WriteAllLines(args[4], got);
             if (at != want.Count || at != got.Count)
             {
                 if (wrong++ < 3) { int from = at; while (from > 0 && !want[Math.Min(from, want.Count - 1)].StartsWith("> ")) from--; Console.WriteLine($"DIFFERENT: case {cases}, line {i + 2 + at}\n  exe \"{want.ElementAtOrDefault(at)}\"\n  library \"{got.ElementAtOrDefault(at)}\"\n  after:\n    {string.Join("\n    ", want.Skip(from).Take(at - from).TakeLast(14))}\n  then exe:\n    {string.Join("\n    ", want.Skip(at).Take(12))}\n  then library:\n    {string.Join("\n    ", got.Skip(at).Take(12))}"); }
             }
             cases++; total += want.Count; i = end;
         }
-        Console.WriteLine($"series of requests to processes: {cases} cases, {total} lines, {wrong} different"); return cases > 0 && wrong == 0 ? 0 : 1;
+        Console.WriteLine($"{what}: {cases} cases, {total} lines, {wrong} different"); return cases > 0 && wrong == 0 ? 0 : 1;
     }
 
     static string Folder([CallerFilePath] string file = "") => Path.GetDirectoryName(file)!;

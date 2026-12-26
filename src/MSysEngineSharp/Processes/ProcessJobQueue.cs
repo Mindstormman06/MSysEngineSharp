@@ -46,7 +46,7 @@ public sealed class ProcessJobQueue
     /// <summary>begin (0x710078b464): what waits for nothing can run, and the workers get ready.</summary>
     public void Begin()
     {
-        foreach (var e in _all) if (e.WaitsFor == 0) Push(e);
+        _manager.JobsRun = _all.Length > 0; foreach (var e in _all) if (e.WaitsFor == 0) Push(e);
         foreach (var w in _workers) { w.Slot = null; w.Started = false; w.Wake.Clear(); w.End.Clear(); }       // setupWorkers (0x710078b628)
     }
 
@@ -114,7 +114,7 @@ public sealed class ProcessJobQueue
         foreach (var d in job.Dependents)
         {
             if (--d.WaitsFor != 0) continue;
-            if (d == _end) { _done = true; foreach (var o in _workers) if (o.Slot == Worker.Waits) { o.Slot = null; o.Wake.Signal(); } }
+            if (d == _end) { _done = true; _manager.JobsRun = false; foreach (var o in _workers) if (o.Slot == Worker.Waits) { o.Slot = null; o.Wake.Signal(); } }
             else if (d.Field == 0xfffe) { if (w.Slot is Entry) w.Ring.Enqueue(d); else w.Slot = d; }
             else Push(d);
         }

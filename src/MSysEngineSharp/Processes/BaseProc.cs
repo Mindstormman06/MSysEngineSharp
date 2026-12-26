@@ -139,7 +139,7 @@ public class BaseProc
     // ---- what can be asked of it. It happens when the manager goes through its requests. ----
 
     // for reasons 0, 3, 4, 6 and 8: the byte of the avoid-delete counters that turns the request down (0x710387a3d0)
-    private static int AvoidShift(int reason) => reason switch { 0 => 16, 3 => 24, 4 => 32, 6 => 48, 8 => 40, _ => -1 };
+    private protected static int AvoidShift(int reason) => reason switch { 0 => 16, 3 => 24, 4 => 32, 6 => 48, 8 => 40, _ => -1 };
 
     /// <summary>requestDelete (0x710083aa68).</summary>
     public bool RequestDelete(int reason)

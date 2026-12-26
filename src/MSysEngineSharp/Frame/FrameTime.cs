@@ -28,13 +28,20 @@ public sealed class FrameTime
     /// <summary>In seconds, without it.</summary>
     public float RawDeltaTime { get; private set; }
     public IReadOnlyList<TimeRate> Rates => _rates;
+    internal void SetRate(int i, float rate) => _rates[i] = new() { Current = rate };
     /// <summary>Goes on top of every rate.</summary>
     public float Multiplier { get; set; } = 1;
-    /// <summary>The same time for each core, by the rate of what runs there. So far that is always the first rate: what changes it comes with the actors.</summary>
+    /// <summary>The same time for each core, by the rate of what runs there. <see cref="PushRate"/> changes it.</summary>
     public IReadOnlyList<(float DeltaFrame, float DeltaTime)> Cores => _cores;
 
     /// <summary>getMultiplierValue: a rate as it counts.</summary>
     public float GetRate(int i) => Fz.Mul(_rates[i].Current, Multiplier);
+
+    /// <summary>What an actor with its own time rate does for as long as it calculates: the time of its core is by that rate. Gives the rate in relation to the first one.</summary>
+    public float PushRate(int core, int rate) { SetCore(core, rate); return Fz.Div(_rates[rate].Current, _rates[0].Current); }
+    /// <summary>updateCoreCounter (0x71007dd714).</summary>
+    public void PopRate(int core) => SetCore(core, 0);
+    private void SetCore(int core, int rate) { float f = Fz.Mul(RawDeltaFrame, GetRate(rate)); _cores[core] = (f, Fz.Mul(f, ThirtiethSecond)); }
 
     /// <summary>update (0x71007ede6c). Interval: refreshes of the screen (1/60 s) for this frame.</summary>
     public void Update(int interval, TimeRateMgr? requests)

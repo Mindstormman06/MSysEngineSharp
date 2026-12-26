@@ -28,6 +28,7 @@ ACTOR_CALC, QUEUE_NEW, FAR_DELETE, PLACEMENT_CALC, G_PLACEMENT, G_CREATION = 0x7
 ACTOR_JOBS = {a for a, n in JOBS.items() if n in ('StartBaseProc', 'EntryJobsBgGraphics', 'RunBaseProc')}
 
 class ProcExe(FrameExe):
+    LEFT_OUT = FAR_DELETE, PLACEMENT_CALC
     turns = 6       # caller, two workers of gsys, three of the processes
     whole = False   # during a whole frame: the actor module does its part
     def run(s):
@@ -75,7 +76,7 @@ class ProcExe(FrameExe):
         """What prepare_ and postWorkerPrepare_ of the actor module leave behind, without the managers of actors."""
         u, a = s.u, s.modules[ACTOR][0]
         for f, b in s.first.items(): u.mem_write(f, b)
-        for f in (FAR_DELETE, PLACEMENT_CALC): u.mem_write(f, RETURN)
+        for f in s.LEFT_OUT: u.mem_write(f, RETURN)
         q = s.zero(200); caps = s.put(struct.pack('<4H', 0x200, 0x40, 0x80, 0x600)); s.call(QUEUE_NEW, q, s.heap, caps); s.w(a + 0x140, q); u.mem_write(a + 0x14c, bytes(0x17)); u.mem_write(a + 0x161, b'\3\xff\1'); u.mem_write(a + 0x128, b'\xff\xff')
         s.placement = s.zero(0x200); s.w(s.q(G_PLACEMENT), 0); u.ctl_flush_tb(); f = s.i(s.object + 0x4f8); u.mem_write(s.object + 0x4f8, struct.pack('<I', f & ~6))
         for h in s.paused: s.call(RELEASE_PAUSE, h)

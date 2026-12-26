@@ -325,6 +325,18 @@ public sealed partial class BaseProcMgr
     /// <summary>isProcessedAllDeleteRequests (0x7101994ed0).</summary>
     public bool AllDeleteRequestsDone => !_requests[0].Concat(_requests[1]).Concat(_again).Any(p => p.Has(ProcessFlags.Delete));
 
+    /// <summary>getCurrentProc (0x71013ff90c): the one whose job this core runs now.</summary>
+    public BaseProc? CurrentProcess { get; private set; }
+    /// <summary>The low byte of +0x424 is 2.</summary>
+    internal bool JobsRun { get; set; }
+    internal void RunFor(BaseProc p, Action job) { CurrentProcess = p; try { job(); } finally { CurrentProcess = null; } }
+    /// <summary>In pushPauseMask and others: while the jobs run, a process may only touch another one that has no job in the same group, or that runs before or after it.</summary>
+    public bool MayTouch(BaseProc p)
+    {
+        if (!JobsRun || CurrentStage == NoStage || CurrentPriority == NoStage || CurrentProcess == p) return true;
+        return CurrentProcess is { } now && (p.Jobs[CurrentStage, CurrentPriority] == null || IsBefore(p, now) || IsBefore(now, p));
+    }
+
     // ---- what runs before what ----
 
     /// <summary>checkDependencyExists (0x7100d8b2c4).</summary>

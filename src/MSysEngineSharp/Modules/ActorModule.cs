@@ -1,3 +1,4 @@
+using MSysEngineSharp.Actors;
 using MSysEngineSharp.Jobs;
 using MSysEngineSharp.Processes;
 using MSysEngineSharp.Systems;
@@ -24,6 +25,8 @@ public class ActorModule(ModuleSystem system, ModuleInfo info) : StandInModule(s
 
     /// <summary>shaft::baseproc::BaseProcMgr. There from prepare on.</summary>
     public BaseProcMgr Processes { get; private set; } = null!;
+    /// <summary>engine::actor::ActorMgr.</summary>
+    public ActorMgr Actors { get; internal set; } = null!;
     /// <summary>+0x158 to +0x161: the process after which physics is through, and which of its jobs that is. <see cref="PhysicsModule"/> sets it.</summary>
     public (BaseProc? Process, int Stage, int Priority) PhysicsProcess { get; set; } = (null, 0, 3);
     /// <summary>PlacementMgr+0x11c, bit 17: while it is set, processes that sleep do nothing at all.</summary>
@@ -40,11 +43,12 @@ public class ActorModule(ModuleSystem system, ModuleInfo info) : StandInModule(s
     {
         var s = arg.Settings; ushort At(int o, ushort none) => s?.TryGetNumber(o, 2, out uint v) == true ? (ushort)v : none;
         SystemJobsWithDraw = s?.TryGetNumber(0x288, 1, out uint with) == true && (with & 1) != 0; StartProcesses(ProcessSettings.From(s), At(0x28a, 0x800), At(0x28e, 0x800));
+        if (s?.TryGetNumber(0x94, 4, out uint tied) == true) Actors.ConstraintGroupRoom = (int)tied; if (s?.TryGetNumber(0x98, 4, out uint pairs) == true) Actors.PairRoom = (int)pairs;
         System.BetweenFrames += () => Processes.Requests.Run(); base.Prepare(arg);
     }
     internal void StartProcesses(ProcessSettings settings, int jobs, int low)
     {
-        PreviousCalcFrame = CalcFrame = 0; Processes = new(settings, System.Threads, System); _physicsQueue = new(Processes, jobs, low, Processes.Jobs); _postPhysics = new PostPhysicsJob(this);
+        PreviousCalcFrame = CalcFrame = 0; Processes = new(settings, System.Threads, System); _physicsQueue = new(Processes, jobs, low, Processes.Jobs); _postPhysics = new PostPhysicsJob(this); Actors = new(System, Processes, () => (CalcFrame, PreviousCalcFrame));
     }
 
     /// <summary>calc (0x7100a85380). It waits in between, so it is one of steps.</summary>
@@ -58,7 +62,7 @@ public class ActorModule(ModuleSystem system, ModuleInfo info) : StandInModule(s
         foreach (var e in _physicsQueue.RunAll()) yield return e;
         yield return System.ActorEvent;             // drawing is over
         foreach (var e in m.Jobs.RunAll()) yield return e;
-        System.StandIns.Report("actors: ActorMgr::processFarDeleteGroups, PreActorMgr::metaCalc and postCalc, PlacementMgr::calc");
+        Actors.ProcessFarDeleteGroups(); System.StandIns.Report("actors: PreActorMgr::metaCalc and postCalc, PlacementMgr::calc");
     }
 
     private sealed class PostPhysicsJob(ActorModule m) : ProcessJob("PostPhysicsJob", _ => m.PostPhysics()) { internal override bool IsOwn => false; }

@@ -1,0 +1,481 @@
+using System.Numerics;
+using MSysROMSharp.Actor;
+using MSysROMSharp.Hashing;
+using MSysEngineSharp.Processes;
+using MSysEngineSharp.Systems;
+
+namespace MSysEngineSharp.Actors;
+
+/// <summary>+0x440 of an actor. The names are by what the exe does with each.</summary>
+[Flags]
+public enum ActorFlags : uint
+{
+    /// <summary>At the end of the first frame that it calculates, the model of the PreActor makes way.</summary>
+    HidesPreActor = 1,
+    /// <summary>Whether it should be there, for frames with an even and an odd number, and whether that is known.</summary>
+    PresentEven = 1 << 1, PresentOdd = 1 << 2, PresenceKnown = 1 << 3,
+    /// <summary>Physics ties it to others, or it was paired with one (<see cref="ActorMgr.MakePair"/>), now and before that: then they go together. Once one of a group is far, that stays.</summary>
+    InConstraintGroup = 1 << 4, Paired = 1 << 5, PairedBefore = 1 << 6, FarDeletes = 1 << 7,
+    MayBegin = 1 << 8, Begins = 1 << 9,
+    /// <summary>When it begins, position and rotation go back to those of its home.</summary>
+    ResetsPosition = 1 << 10, ResetsRotation = 1 << 11,
+    PauseMaskChanged = 1 << 12, PauseMaskWaits = 1 << 13,
+    /// <summary>It is somewhere else now, without having moved there.</summary>
+    Teleported = 1 << 14,
+    /// <summary>What was asked for with <see cref="ActorBase.SetPosition"/> counts as a movement, with a velocity.</summary>
+    Moves = 1 << 15,
+    DeleteChecked = 1 << 16, Always17 = 1 << 17,
+    /// <summary>The placement did not want it any more when it was made.</summary>
+    NotWanted = 1 << 18,
+    KeptByActor = 1 << 19,
+    /// <summary>From <see cref="PreActorFlags.KeepsActor"/> and <see cref="PreActorFlags.UsesPlacement"/>.</summary>
+    StaysAwake = 1 << 20, CanBeFar = 1 << 21,
+    TransformChanged = 1 << 22, ForcesTransformChanged = 1 << 23,
+    SkipsEffects = 1 << 24, EffectsNeedCalc = 1 << 25,
+}
+
+/// <summary>What an actor wakes up with (the argument of requestCancelSleep).</summary>
+public sealed class ActorStart
+{
+    public Vector3? Position { get; init; }
+    /// <summary>Only its rotation counts.</summary>
+    public Transform? Rotation { get; init; }
+    public Vector3? Scale { get; init; }
+    public bool FromHomePosition { get; init; }
+    public bool FromHomeRotation { get; init; }
+    public bool PreActorScale { get; init; }
+    /// <summary>The PreActor also gets the new place.</summary>
+    public bool ChangesPreActor { get; init; }
+    /// <summary>For the blackboard.</summary>
+    public object? Values { get; init; }
+}
+
+/// <summary>What an actor is made with, beside the things of a process.</summary>
+public class ActorArg : ProcessArg
+{
+    public PreActor? PreActor { get; init; }
+    /// <summary>+8. Null: that of <see cref="PreActor"/>.</summary>
+    public ActorCalcPriority? CalcPriority { get; init; }
+    /// <summary>+0x70: the actor keeps a link to it.</summary>
+    public BaseProc? LinkTo => Other;
+    /// <summary>+0x18 of the copy config: the new actor takes this over from another one.</summary>
+    public ActorCopyConfig? Copy { get; init; }
+    /// <summary>The files of the actor.</summary>
+    public Actor? Data { get; init; }
+}
+
+public sealed class ActorCopyConfig { public required Transform Home { get; init; } public Dictionary<int, (string Type, object Config)> Components { get; } = []; }
+
+/// <summary>
+/// An actor (engine::actor::ActorBase, 0x4b8 bytes; method table 0x71045fe1d8). Methods whose exe names end with "_" are there for the classes above it.
+/// </summary>
+public partial class ActorBase : BaseProc
+{
+    private static readonly float NaN = BitConverter.UInt32BitsToSingle(0x7fc00000);
+    private readonly SortedDictionary<uint, uint> _pauseMasks = []; private readonly BaseProcLink _link = new(); private readonly Dictionary<int, Component> _slots = []; private readonly List<Component> _order = [];
+    private Vector3 _nextPosition; private Transform _nextRotation; private bool _registered; private uint _state;
+
+    /// <summary>Constructor (0x7100be7380).</summary>
+    public ActorBase(ActorMgr actors, ProcessArg arg) : base(actors.Processes, arg)
+    {
+        Actors = actors; Data = (arg as ActorArg)?.Data; _priority = (arg as ActorArg)?.CalcPriority; actors.OnMade(); Number = actors.NextNumber(); _nextPosition.X = NaN; _nextRotation.R00 = NaN; ActorFlags = ActorFlags.HidesPreActor | ActorFlags.Always17; _state = 0x01ff0000;
+    }
+
+    public ActorMgr Actors { get; }
+    /// <summary>+0x370.</summary>
+    public PreActor? PreActor { get; internal set; }
+    /// <summary>What its files say, or null.</summary>
+    public Actor? Data { get; }
+    /// <summary>+0x3f0: another one each time that it begins anew.</summary>
+    public int Number { get; private set; }
+    /// <summary>+0x440.</summary>
+    public ActorFlags ActorFlags { get; internal set; }
+    /// <summary>+0x284: where it belongs.</summary>
+    public Transform Home { get; internal set; } = Transform.Identity;
+    /// <summary>+0x2b4: where it is.</summary>
+    public Transform Transform { get; internal set; } = Transform.Identity;
+    /// <summary>+0x2e4.</summary>
+    public Vector3 Scale { get; private set; } = Vector3.One;
+    /// <summary>+0x320 and +0x32c, per second.</summary>
+    public Vector3 Velocity { get; private set; }
+    public Vector3 AngularVelocity { get; private set; }
+    /// <summary>+0x338 and +0x344: the same after the last movement.</summary>
+    public Vector3 LastVelocity { get; private set; }
+    public Vector3 LastAngularVelocity { get; private set; }
+    /// <summary>+0x280: its share of the time of the game.</summary>
+    public float TimeRate { get; private set; } = 1;
+    /// <summary>+0x3f4: the target of the PauseMgr that stops it.</summary>
+    public uint CalcPause { get; set; } = 0x9f0b75e7;       // "Custom_ActorCalc"
+    /// <summary>+0x3f8: the target that stops it, but lets it go when it is far away.</summary>
+    public uint CalcPauseExceptFarDelete { get; set; } = 0x0dd5a812;       // "Custom_ActorCalcExceptFarDelete"
+    /// <summary>+0x448.</summary>
+    public FarDeleteNode FarDelete { get; } = new();
+    /// <summary>+0x444, as in the exe: bits 0-1 what it fades out for (1 delete, 2 sleep, 3 pause), 2-5 the reason for that, 6-9 how many ignore that it is far, 10-11 how many have stopped looking, 12-15 how many do not want it drawn, 16-24 all set: it can be drawn.</summary>
+    public uint StateBits { get => _state; internal set => _state = value; }
+    /// <summary>+0x4b0: which parts of the frame it has calculated since it began.</summary>
+    internal byte Calculated;
+    /// <summary>+0x4b1. Bit 0: it sleeps because it should not be there. Bit 1: physics has a home of its own. Bit 2: effects and sounds run.</summary>
+    internal byte Presence;
+    /// <summary>+0x3d0.</summary>
+    public BaseProc? LinkedActor => _link.Process;
+    public BoundingBox Bounds { get; set; } = new(new(float.MaxValue), new(-float.MaxValue));
+
+    internal bool Has(ActorFlags f) => (ActorFlags & f) != 0;
+    private void Set(ActorFlags f, bool on) => ActorFlags = on ? ActorFlags | f : ActorFlags & ~f;
+
+    // ---- components ----
+    /// <summary>In the order of their slots. A component that has more than one slot is only in the one that it belongs to.</summary>
+    public IEnumerable<Component> Components => _slots.Where(s => _owner.Contains(s.Key)).OrderBy(s => s.Key).Select(s => s.Value);
+    private readonly HashSet<int> _owner = [];
+    /// <summary>In the order in which they were made ready.</summary>
+    public IReadOnlyList<Component> InitializeOrder => _order;
+    public Component? GetComponent(int slot) => _slots.GetValueOrDefault(slot);
+    public T? Get<T>(int slot) where T : Component => _slots.GetValueOrDefault(slot) as T;
+    /// <summary>Puts a component in its slot, and others in which it can be found as well.</summary>
+    protected internal void AddComponent(int slot, Component c, params ReadOnlySpan<int> also) { _slots[slot] = c; _owner.Add(slot); _order.Add(c); foreach (int a in also) _slots.TryAdd(a, c); }
+
+    private BlackboardComponent? Blackboard => Get<BlackboardComponent>(ComponentSlots.Blackboard);
+    private ModelComponent? Model => Get<ModelComponent>(ComponentSlots.Model);
+    private ModelInfoComponent? ModelInfo => Get<ModelInfoComponent>(ComponentSlots.ModelInfo);
+    private ModelBindComponent? ModelBind => Get<ModelBindComponent>(ComponentSlots.ModelBind);
+    private ASComponent? AS => Get<ASComponent>(ComponentSlots.AS);
+    private PhysicsComponent? Physics => Get<PhysicsComponent>(ComponentSlots.Physics);
+    private XLinkComponent? XLink => Get<XLinkComponent>(ComponentSlots.XLink);
+    private XLinkSubComponent? XLinkSub => Get<XLinkSubComponent>(ComponentSlots.XLinkSub);
+    private LODComponent? LOD => Get<LODComponent>(ComponentSlots.LOD);
+
+    // ---- made ready ----
+    /// <summary>prepare (0x7102453b94).</summary>
+    protected internal override bool Prepare(ProcessArg arg)
+    {
+        _link.Connect((arg as ActorArg)?.LinkTo); if (!IsCreate((arg as ActorArg)!)) return false;
+        Set(ActorFlags.StaysAwake, PreActor?.Has(PreActorFlags.KeepsActor) == true); Set(ActorFlags.CanBeFar, PreActor?.Has(PreActorFlags.UsesPlacement) == true); return true;
+    }
+
+    /// <summary>isCreate (0x7102ad7c94): whether it is still wanted. If not, it is deleted again.</summary>
+    protected virtual bool IsCreate(ActorArg arg)
+    {
+        if (PreActor is not { FarGroup: null } p || !p.Has(PreActorFlags.UsesPlacement) || p.Has(PreActorFlags.IsDynamic) || Actors.Placement.IsWanted(p)) return true;
+        ActorFlags |= ActorFlags.NotWanted; return false;
+    }
+
+    /// <summary>initialize (0x7100d2ba4c): the jobs, and then what the class above does.</summary>
+    protected internal override bool Initialize(EngineHeap heap)
+    {
+        if (!CreateBlackboardAccessor()) return false; _maskRoom = 8;
+        var flags = PreActor == null || (PreActor.Info.Flags & ActorInfoFlags.IsCalcNodePushBack) != 0 ? ProcessJobFlags.AtEnd : 0; if (Name == "Player") flags |= ProcessJobFlags.SameCore;
+        Action<Jobs.JobRun>[] calc = [PreCalcJob, PostCalcJob, PostSensorCalcJob, FrameEndCalcJob]; string[] names = ["PreCalcJob", "PostCalcJob", "PostSensorCalcJob", "FrameEndCalcJob"];
+        for (int i = 0; i < 4; i++) base.Jobs[i, CalcPriority < PriorityCount ? CalcPriority : 0] = _jobs[i] = new(this, new(names[i], AsThis(calc[i])) { Offset = (byte)Id }, CalcPriority, flags);
+        SleepJob = new(new("SleepCalcJob", AsThis(SleepCalcJob)) { Offset = (byte)Id }); if (!InitializeActor(heap)) return false;
+        if (LOD?.ForbidsSleepJob == true) SleepJob.Job.Interval = 0;
+        return true;
+    }
+    private Action<Jobs.JobRun> AsThis(Action<Jobs.JobRun> job) => run => Actors.Processes.RunFor(this, () => job(run));
+    private readonly ProcessJobLink?[] _jobs = new ProcessJobLink?[4];
+    /// <summary>+0x20: the place of its jobs in each stage.</summary>
+    public byte CalcPriority => (byte)(_priority ?? PreActor?.Info.CalcPriority ?? ActorCalcPriority.Default); private readonly ActorCalcPriority? _priority;
+    protected virtual bool CreateBlackboardAccessor() => true;
+    /// <summary>
+    /// initializeActor_ (0x7100e58ce0): it stands where its PreActor says, and gets its components. They are made in the order of their slots, and made ready in the steps
+    /// that MSysROMSharp has worked out from the files (<see cref="Actor.InitializeSteps"/>). Without files there are none.
+    /// </summary>
+    protected virtual bool InitializeActor(EngineHeap heap)
+    {
+        if (PreActor is not { } p) return false;
+        Transform = Home = p.Transform; Scale = p.Scale; Velocity = AngularVelocity = LastVelocity = LastAngularVelocity = default;
+        if (Data == null) return true;
+        if (Data.Refusals.Count > 0) return false;
+        foreach (var c in Data.Components.OrderBy(c => c.Slot)) AddComponent(c.Slot, Actors.MakeComponent(this, c), [.. Enumerable.Range(0, Data.Slots.Count).Where(i => Data.Slots[i] == c && i != c.Slot)]);
+        _order.Clear(); foreach (var c in Data.InitializeOrder) _order.Add(_slots[c.Slot]);
+        foreach (var (c, step) in Data.InitializeSteps) if (!_slots[c.Slot].Initialize(step)) return false;
+        return InitializeAdditionalComponents(heap);
+    }
+    /// <summary>initializeAdditionalComponents_ (0x168).</summary>
+    protected virtual bool InitializeAdditionalComponents(EngineHeap heap) => true;
+
+    /// <summary>postInitialize (0x7102ad7e04).</summary>
+    protected internal override ProcessResult PostInitialize(ProcessArg arg)
+    {
+        var copy = (arg as ActorArg)?.Copy;
+        foreach (var (slot, c) in Owned()) { if (copy?.Components.TryGetValue(slot, out var k) == true && k.Type == c.Type) c.ApplyCopyConfig(k.Config); c.PostInitialize(); }
+        return ProcessResult.Success;
+    }
+    private List<(int Slot, Component Component)> Owned() => [.. _slots.Where(s => _owner.Contains(s.Key)).OrderBy(s => s.Key).Select(s => (s.Key, s.Value))];
+    private void Each(Action<Component> f) { foreach (var (_, c) in Owned()) f(c); }
+
+    /// <summary>finishInitialization (0x7100d64e80).</summary>
+    protected internal override void FinishInitialization(ProcessResult result, ProcessArg arg)
+    {
+        bool ok = result == ProcessResult.Success;
+        if (PreActor is { } p)
+        {
+            p.Actor = this; p.ActorMark = 0; bool wakes = p.Has(PreActorFlags.WakesActor); p.Flags = p.Flags & (PreActorFlags)0xfbe3ffff | (ok ? PreActorFlags.ActorReady : PreActorFlags.ActorReady | PreActorFlags.ActorFailed);
+            if (wakes) RequestCancelSleep(0, new ActorStart());
+            if ((arg as ActorArg)?.Copy is { } copy) { p.Transform = copy.Home; SetHome(copy.Home); }
+            if (p.Presence is { } presence) Set(ActorFlags.KeptByActor, presence.IsKeptByActor);
+        }
+        if (ok) Presence = (byte)(Presence & ~2 | (Physics?.Home != null ? 2 : 0));
+        if (Has(ActorFlags.NotWanted)) PreActor?.ShowModel(Actors);
+        Actors.Trace?.Invoke("finish", null); base.FinishInitialization(result, arg); ActorFlags |= ActorFlags.ResetsPosition | ActorFlags.ResetsRotation;
+    }
+
+    /// <summary>isReady (0x7100ab5c38).</summary>
+    protected internal override bool IsReady() { if (!_registered) { _registered = true; Actors.Register(this); } if (IsReadyActor()) return true; CheckRequestDelete(); return false; }
+    /// <summary>isReady_ (0x208).</summary>
+    protected virtual bool IsReadyActor() => true;
+
+    /// <summary>isIgnitable (0x7102455fa8): whether it can begin. One that should not be there falls asleep right away.</summary>
+    protected internal override bool IsIgnitable()
+    {
+        if (!IsIgnitableActor()) return false;
+        if (!Has(ActorFlags.Begins))
+        {
+            if (PreActor!.Simultaneous is { } all && !Has(ActorFlags.MayBegin)) { if (!all.CanBegin(Manager.Frame)) return false; }
+            else { bool waits = PreActor.Area is { Step: < 3 }; UpdatePresence(); if (waits || !Has(PresenceBit)) return false; }
+        }
+        ActorFlags |= ActorFlags.Begins | ActorFlags.MayBegin;
+        if (PreActor!.Presence is { } p && (!p.IsPresent || (Presence & 1) != 0 && !IsValidPresence())) { RequestSleep(3); Presence |= 1; return false; }
+        Presence &= 0xfe; return true;
+    }
+    protected virtual bool IsIgnitableActor() => true;
+    /// <summary>0x290.</summary>
+    protected virtual bool IsValidPresence() => true;
+    private ActorFlags PresenceBit => (Manager.Frame & 1) != 0 ? ActorFlags.PresentOdd : ActorFlags.PresentEven;
+    internal bool IsPresenceKnown => Has(ActorFlags.PresenceKnown);
+    internal bool IsPresentBefore => Has((Manager.Frame & 1) != 0 ? ActorFlags.PresentEven : ActorFlags.PresentOdd);
+    private void UpdatePresence() { Set(PresenceBit, !PreActor!.Has(PreActorFlags.UsesPlacement) || Actors.Placement.IsPresent(this)); ActorFlags |= ActorFlags.PresenceKnown; }
+
+    // ---- begins, sleeps, pauses, goes ----
+    /// <summary>onReset (0x7100eb6ea4).</summary>
+    protected internal override void OnReset()
+    {
+        bool again = (Calculated & 0xf) != 0; if (again) Number = Actors.NextNumber();
+        _nextPosition.X = NaN; _nextRotation.R00 = NaN; Calculated = (byte)(Calculated & 0xe0 | 0x10); ActorFlags |= ActorFlags.Teleported | ActorFlags.TransformChanged; var old = ActorFlags;
+        ActorFlags &= (ActorFlags)0xffff73ff; _state = (_state | 0x01ff0000) & ~0x3fu; _pauseMasks.Clear(); if (PauseMask != 0) { PauseMask = 0; ActorFlags |= ActorFlags.PauseMaskChanged; }
+        Physics?.ResetControllers(Transform, !again, old & (ActorFlags.ResetsPosition | ActorFlags.ResetsRotation));
+        Model?.ResetMaterials(); Each(c => c.Reset()); Model?.ResetTransform(Transform);
+        if (XLink is { } x && x.Flags.HasFlag(XLinkComponent.XLinkFlags.Follows)) { bool drawn = IsDrawable; x.SetTransform(Transform, Scale); XLinkSub?.SetActive(drawn); Presence = (byte)(Presence & ~4 | (drawn ? 4 : 0)); }
+        PreActor?.Presence?.SetCalculating(true); Reset(); Reinitialize(); Actors.OnReset(this); LOD?.ResetFlags(); Calculated = 0x20;
+    }
+    /// <summary>reset_ (0x170).</summary>
+    protected virtual void Reset() { }
+    /// <summary>reinitialize_ (0x178).</summary>
+    protected virtual void Reinitialize() { }
+
+    /// <summary>onSleep (0x7102ad7fa4).</summary>
+    protected internal override void OnSleep() { PreActor?.Presence?.SetCalculating(false); LeaveAI(); Each(c => c.OnSleep()); OnSleepActor(); }
+    protected virtual void OnSleepActor() { }
+    protected internal override void OnPause() { Each(c => c.OnPause()); OnPauseActor(); }
+    protected virtual void OnPauseActor() { }
+    protected internal override void OnCancelPause() { _state &= ~0x3fu; Each(c => c.OnCancelPause()); OnCancelPauseActor(); }
+    protected virtual void OnCancelPauseActor() { }
+    /// <summary>onDelete (0x710245655c).</summary>
+    protected internal override void OnDelete() { if ((Calculated & 0x20) != 0) LeaveAI(); LOD?.RemoveFromList(); Physics?.RemoveFromWorld(); OnDeleteActor(); if (PreActor is { Actor: not null } p) p.ActorMark |= 1; }
+    protected virtual void OnDeleteActor() { }
+
+    /// <summary>preFinalize (0x7100f485cc): the components can hold it up.</summary>
+    /// <summary>preFinalize (0x7100f485cc): the components of the game are asked before those of the engine (the lists of getComponentFactory). All are asked, even when one says no.</summary>
+    protected internal override bool PreFinalize() { bool all = true; foreach (var c in Owned().OrderBy(o => o.Slot < ComponentSlots.FirstOfGame).Select(o => o.Component).ToList()) all &= c.PreFinalize(); if (all && _registered) Actors.Unregister(this); return all; }
+    protected internal override void OnFinalize() { if (PreActor is { Actor: not null } p) p.ActorMark |= 1; _pauseMasks.Clear(); _maskRoom = 0; }
+    /// <summary>destroy (0x71024542f0).</summary>
+    protected internal override void Destroy0() { for (int i = _order.Count - 1; i >= 0; i--) { _order[i].Finalize_(); _order[i].Dispose(); } _order.Clear(); _slots.Clear(); _owner.Clear(); }
+    /// <summary>onDeleted (0x7102454584).</summary>
+    protected internal override void OnDeleted() { Array.Clear(_jobs); Array.Clear(base.Jobs); SleepJob = null; }
+    /// <summary>The destructor (0x7100fb41b0): only now its PreActor is free for another one.</summary>
+    protected internal override void Dispose() { if (PreActor is { } p) { p.Actor = null; p.ActorMark = 0; } Actors.OnGone(this); PreActor = null; }
+
+    // ---- requests ----
+    /// <summary>onRequestDelete (0x71012b9f94).</summary>
+    protected internal override void OnRequestDelete(int reason)
+    {
+        var p = PreActor; p?.MarkAsked(); bool fade = IsFadeDelete(reason), forGood = false;
+        if (p != null)
+        {
+            if (!fade)
+            {
+                if (reason == ActorDeleteReasons.Scene) { }
+                else if (!Has(ActorFlags.NotWanted)) { if (IsDisable(reason)) p.Set(PreActorFlags.ActorDeleted, Actors); forGood = true; }
+            }
+            if (reason == ActorDeleteReasons.Far)
+            {
+                p.ShowModel(Actors);
+                if ((p.Flags & PreActorFlags.OffReasons) == 0) { if (State == ProcessState.Calc) ResetAutoAnimation(); Physics?.OnActorHidden(); if (XLink is { } x) { x.Flags |= XLinkComponent.XLinkFlags.ActorGoes; p.Flags &= ~PreActorFlags.EffectsAtEnd; } }
+            }
+            else { if (forGood) p.Set(PreActorFlags.DeletedForGood, Actors); p.Presence?.SetCalculating(false); }
+        }
+        OnRequestDeleteActor(reason);
+    }
+    /// <summary>isDisable (0x298): the actor does not come back.</summary>
+    protected virtual bool IsDisable(int reason) => true;
+    protected virtual void ResetAutoAnimation() { }
+    protected virtual void OnRequestDeleteActor(int reason) { }
+    protected virtual void OnRequestCancelDeleteActor(int reason) { }
+    protected virtual void OnRequestSleepActor(int reason) { }
+    protected virtual void OnRequestCancelSleepActor(int reason, ActorStart? start) { }
+    protected virtual void OnRequestPauseActor(int reason) { }
+    protected virtual void OnRequestCancelPauseActor(int reason) { }
+    protected internal override void OnRequestCancelDelete(int reason) => OnRequestCancelDeleteActor(reason);
+    protected internal override void OnRequestSleep(int reason) => OnRequestSleepActor(reason);
+    protected internal override void OnRequestPause(int reason) => OnRequestPauseActor(reason);
+    protected internal override void OnRequestCancelPause(int reason) => OnRequestCancelPauseActor(reason);
+
+    /// <summary>onRequestCancelSleep (0x71011eb354).</summary>
+    protected internal override void OnRequestCancelSleep(int reason, object? arg)
+    {
+        var s = arg as ActorStart;
+        if (s != null && Has(ProcessFlags.CancelSleep))
+        {
+            var p = PreActor; var t = Transform; bool placed = false;
+            if (s.FromHomePosition) { t.Position = HomeNow.Position; ActorFlags |= ActorFlags.ResetsPosition; }
+            else if (s.Position is { } at) { t.Position = at; placed = true; if (s.ChangesPreActor && p != null) p.Transform = p.Transform.At(at); }
+            Transform = t;
+            if (s.FromHomeRotation) { Transform = HomeNow.At(t.Position); ActorFlags |= ActorFlags.ResetsRotation; if (placed) SetHome(Home.At(t.Position)); }
+            else if (s.Rotation is { } turn) { Transform = turn.At(t.Position); if (s.ChangesPreActor && p != null) p.Transform = Transform.At(p.Transform.Position); SetHome(placed ? Transform : Transform.At(Home.Position)); }
+            else if (placed) SetHome(Home.At(t.Position));
+            if (s.PreActorScale && p != null) SetScale(p.Scale); else if (s.Scale is { } scale) { if (s.ChangesPreActor && p != null) p.Scale = Scale; SetScale(scale); }
+            Velocity = default; AngularVelocity = default; if (Calculated != 0 || s.Values != null) Blackboard?.ResetValues(Calculated != 0, s.Values);
+        }
+        OnRequestCancelSleepActor(reason, s);
+    }
+
+    /// <summary>updateUserState (0x7101407150): with bit 26 it gets a PreActor of its own, away from the map.</summary>
+    protected internal override ProcessFlags UpdateUserState(ProcessFlags state)
+    {
+        if (((uint)state & 0x4000000) != 0 && PreActor is { } old && Actors.CreatePreActor(old.Info.Name, out _) is { } p) { old.ReferenceCount--; p.ReferenceCount++; p.Actor = this; PreActor = p; }
+        return 0;
+    }
+    /// <summary>turnDynamic (0x7102452d90): it does not depend on the map from here on.</summary>
+    public bool TurnDynamic() => PreActor == null || PreActor.Has(PreActorFlags.IsDynamic) || CanTurnDynamic() && PushStateRequest((ProcessFlags)(1u << 26));
+    protected virtual bool CanTurnDynamic() => true;
+    protected virtual void LeaveAI() { }
+
+    // ---- fading out ----
+    /// <summary>isFadeDelete (0x7100ccc7c4): it is about where it belongs, so that the PreActor's model can take over.</summary>
+    public bool IsFadeDelete(int reason)
+    {
+        if (reason != ActorDeleteReasons.Far) return false;
+        var home = HomeNow.Position; var at = Transform; float x = home.X - at.Position.X, y = home.Y - at.Position.Y, z = home.Z - at.Position.Z, d = x * x + y * y + z * z;
+        return PreActor?.Has(PreActorFlags.HasRenderer) != true ? d <= 9f : !(d > 0.01f) && Home.R00 * at.R00 + Home.R10 * at.R10 + Home.R20 * at.R20 >= 0.9848078f;
+    }
+
+    // like requestDelete, but a counter of 0 is locked from here on: nobody can hold the actor back any more
+    private bool PassesAvoidDelete(int reason)
+    {
+        int s = AvoidShift(reason); if (s < 0) return true;
+        if ((LinkData!.AvoidDelete >> s & 0xff) is not (0 or 0xff)) return false;
+        LinkData.AvoidDelete |= 0xffUL << s; return true;
+    }
+    private bool CanFade => State == ProcessState.Calc && ModelInfo?.Fade.HasFlag(ModelInfoComponent.FadeFlags.CanFade) == true;
+    private bool Fade(int kind, int reason) { if ((_state & 0x3f) != 0) return false; _state |= (uint)(reason << 2 | kind); ModelInfo!.Fade |= ModelInfoComponent.FadeFlags.FadesOut; return true; }
+    /// <summary>requestFadeOutDelete (0x7100ccc910).</summary>
+    public bool RequestFadeOutDelete(int reason)
+    {
+        if (LinkData != null && !PassesAvoidDelete(reason)) return false;
+        if (!CanFade) return RequestDelete(reason);
+        if (Fade(1, reason)) { PreActor?.MarkAsked(); return true; }
+        return (_state & 3) != 1 && RequestDelete(reason);
+    }
+    /// <summary>requestFadeOutSleep (0x7100bae90c).</summary>
+    public bool RequestFadeOutSleep(int reason) => ((uint)Flags >> reason & 1) == 0 && (CanFade ? Fade(2, reason) : RequestSleep(reason));
+    /// <summary>requestFadeOutPause (0x7100842d3c).</summary>
+    public bool RequestFadeOutPause(int reason) => ((uint)Flags >> (11 + reason) & 1) == 0 && (CanFade ? Fade(3, reason) : RequestPause(reason));
+    /// <summary>requestCancelFadePause (0x710163f2b0).</summary>
+    public bool RequestCancelFadePause(int reason) { if (ModelInfo == null || (_state & 0x3f) != (uint)(reason << 2 | 3)) return false; _state &= ~(uint)(reason << 2 | 3); OnCancelFadePause(); return true; }
+    protected virtual void OnCancelFadePause() { }
+
+    // ---- far away ----
+    /// <summary>isFarDelete (0x7102ad7d18).</summary>
+    protected virtual bool IsFarDelete() => !(PreActor!.Area is { StaysNear: true }) && Has(ActorFlags.CanBeFar) && Actors.Placement.IsFar(PreActor, this);
+    /// <summary>updateFarDeleteGroup (0x71024536b0).</summary>
+    protected virtual void UpdateFarDeleteGroup() { if (ModelBind?.FarDeletePartner is { } a) Actors.MakePair(this, a); }
+    /// <summary>updateFarDelete (0x7100f46898).</summary>
+    private void UpdateFarDelete()
+    {
+        if ((_state & 0xc00) != 0) return;
+        bool far = (_state & 0x3c0) == 0 && Actors.HasPlacement && IsFarDelete(); FarDelete.Update(Actors.CalcFrame, far); PreActor!.FarGroup?.Update(Actors.CalcFrame, far);
+    }
+    /// <summary>setPauseFarDelete (0x710140848c) and setUnpauseFarDelete (0x7100aee7cc): up to 3 can stop looking whether it is far.</summary>
+    public void PauseFarDelete(bool on) { uint n = _state & 0xc00; if (on ? n != 0xc00 : n != 0) _state += on ? 0x400 : unchecked((uint)-0x400); }
+
+    /// <summary>checkRequestDelete (0x7100ab5ce0): asks for its own end if it is time. True: it did.</summary>
+    protected internal bool CheckRequestDelete()
+    {
+        bool first = !Has(ActorFlags.DeleteChecked); ActorFlags |= ActorFlags.DeleteChecked;
+        if (first && PreActor!.Index is not (-1 or int.MinValue) && Actors.IsRemovedByTraverser(PreActor) && RequestDelete(ActorDeleteReasons.Traverser)) return true;
+        if (!Has(ActorFlags.StaysAwake)) UpdateFarDelete();
+        if (GetDeleteReason() is not { } reason) return false;
+        return IsFadeDelete(reason) && ((uint)PreActor!.Flags & 0x803681) == 0x3000 ? RequestDelete(reason) : RequestFadeOutDelete(reason);
+    }
+
+    /// <summary>getDeleteReason (0x7100755e38), or null.</summary>
+    protected virtual int? GetDeleteReason()
+    {
+        UpdateFarDeleteGroup(); if (Has(ProcessFlags.Delete)) return null;
+        if (PreActor!.Has(PreActorFlags.DeletesActor)) return ActorDeleteReasons.PreActor;
+        if (Has(ActorFlags.StaysAwake) || Unit != null) return null;
+        bool far = Has(ActorFlags.FarDeletes), forGood = false;
+        if (!far)
+        {
+            uint now = Actors.CalcFrame, last = Actors.PreviousCalcFrame; bool? alone = Calculated == 0 ? PreActor.Simultaneous?.IsAllFar(now) : null;
+            if (alone == false) { }             // the others need it
+            else if (State is not (ProcessState.Ready or ProcessState.Sleep) && Physics?.ConstraintGroup is { } bound)
+            {
+                // tied to others: what counts is what their root said in the frame before
+                Actors.RegisterConstraintGroup(bound); bool first = !Has(ActorFlags.InConstraintGroup); ActorFlags |= ActorFlags.InConstraintGroup;
+                far = forGood = !first && (PreActor.FarGroup ?? FarDelete).IsDeleteRequested(last);
+            }
+            else
+            {
+                ActorFlags &= ~ActorFlags.InConstraintGroup;
+                if (PreActor.FarGroup is { } group) far = forGood = group.IsDeleteRequested(last);
+                else if (alone == true) far = forGood = true;
+                else if (Has(ActorFlags.Paired)) far = Has(ActorFlags.PairedBefore) && FarDelete.IsDeleteRequested(last);
+                else far = (_state & 0xc00) == 0 && FarDelete.IsFar(now);
+            }
+            if (forGood) { ActorFlags |= ActorFlags.FarDeletes; if (PreActor.Simultaneous is { } s) s.Waits = false; }
+        }
+        bool paired = Has(ActorFlags.Paired); ActorFlags &= ~ActorFlags.Paired; Set(ActorFlags.PairedBefore, paired); return far ? ActorDeleteReasons.Far : null;
+    }
+
+    // ---- where it is ----
+    /// <summary>getNextPosition (0x7102452e34): where it will be after this frame, if nothing else happens. If physics has a body for it, that one decides.</summary>
+    public Vector3 NextPosition => Physics?.BodyTransform is { } b ? b.Position : float.IsNaN(_nextPosition.X) ? Transform.Position : _nextPosition;
+    /// <summary>getNextRotation (0x7102454c54), the same for the rotation.</summary>
+    public Transform NextRotation => Physics?.BodyTransform is { } b ? b : float.IsNaN(_nextRotation.R00) ? Transform : _nextRotation;
+    /// <summary>setPosition (0x7100e8daf0): counts at the end of the frame.</summary>
+    /// <param name="to">Where to.</param>
+    /// <param name="moves">It goes there, with the velocity that this takes. Otherwise it is just there.</param>
+    public void SetPosition(Vector3 to, bool moves) { if (Physics?.TrySetPosition(to, !moves) == true) return; _nextPosition = to; Set(ActorFlags.Moves, moves); }
+    public void SetRotation(in Transform to, bool moves) { if (Physics?.TrySetRotation(to, !moves) == true) return; _nextRotation = to; Set(ActorFlags.Moves, moves); }
+    /// <summary>getHomePosition (0x710129f0e0) and getHomeRotation: physics may have its own.</summary>
+    public Transform HomeNow => (Presence & 2) != 0 && Physics?.Home is { } own ? own : Home;
+    /// <summary>setHome (0x7101616748), with that of physics.</summary>
+    public void SetHome(in Transform home) { Home = home; if ((Presence & 2) != 0) Physics?.SetHome(home); }
+    /// <summary>setScale (0x7100e4d1f4).</summary>
+    public void SetScale(Vector3 scale) { if (Scale == scale) return; var from = Scale; Scale = scale; Each(c => c.OnScale(from, scale)); }
+
+    /// <summary>isDrawable (0x71026b5c0c).</summary>
+    public virtual bool IsDrawable => (_state & 0x1fff000) == 0x1ff0000;
+
+    /// <summary>What was asked for: NaN first, nothing.</summary>
+    internal (Vector3 Position, Transform Rotation) Asked => (_nextPosition, _nextRotation);
+
+    // ---- pause masks ----
+    /// <summary>+0x3fc: what of the actor is stopped, from all that asked for it. Bits 2 to 5 are the four parts of the frame.</summary>
+    public uint PauseMask { get; private set; }
+    private int _maskRoom;
+    /// <summary>pushPauseMask (0x71008aa77c). There is room for eight, and for none after onFinalize.</summary>
+    public bool PushPauseMask(uint nameHash, uint mask)
+    {
+        if (!Actors.Processes.MayTouch(this) || State == ProcessState.Sleep && (Calculated & 0x10) == 0 || _pauseMasks.Count >= _maskRoom && !_pauseMasks.ContainsKey(nameHash)) return false;
+        _pauseMasks[nameHash] = mask; ActorFlags |= ActorFlags.PauseMaskChanged; return true;
+    }
+    public bool PushPauseMask(string name, uint mask) => PushPauseMask(Murmur3.Hash(name), mask);
+    /// <summary>erasePauseMask (0x71007fc9e0).</summary>
+    public bool ErasePauseMask(uint nameHash) { if (!Actors.Processes.MayTouch(this) || !_pauseMasks.Remove(nameHash)) return false; ActorFlags |= ActorFlags.PauseMaskChanged; return true; }
+}
+
+public readonly record struct BoundingBox(Vector3 Min, Vector3 Max);
+
+/// <summary>Reasons for which actors are deleted.</summary>
+public static class ActorDeleteReasons { public const int Far = 3, Scene = 4, PreActor = 5, Traverser = 6; }
