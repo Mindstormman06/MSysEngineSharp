@@ -1,6 +1,6 @@
 # MSysEngineSharp: plan
 
-`MSysEngineSharp` is a working name. Stages 1 to 3 are built and checked; see [README.md](README.md). Addresses are for the TotK 1.2.1 exe, base 0x7100000000.
+`MSysEngineSharp` is a working name. Stages 1 to 4 are built and checked; see [README.md](README.md). Addresses are for the TotK 1.2.1 exe, base 0x7100000000.
 
 ## What it is
 
@@ -59,10 +59,10 @@ The layer under actors: states, parent links and requests.
 - **Exe:** `processRequests` 0x71008edf78, `createProc` 0x71007fd2c4, `initializeProc` 0x71007fd3d8, `registerJobsToGraph` 0x7100a87a28.
 - **Done when:** long random series of requests end in the same states, in the same order, as the exe.
 
-### 4. Actors
+### 4. Actors (done)
 
 - Creating an actor, at once or in the background, with the exe's 8 refusal reasons.
-- `ActorBase` and `GameActor` life cycle, blackboards, time rate, sleep by distance, and AI groups.
+- `ActorBase` and `GameActor` life cycle, blackboards, time rate, and sleep by distance. The AI groups moved to stage 7, since they need the list of placed actors.
 - Components are made in the order MSysROMSharp already gives. A component without real code is a stand-in that holds its data.
 - **Exe:** `requestCreateActorAsync` 0x7100ab92cc, `requestCreateActorSync` 0x71012a8b44, `ActorBase::initialize` 0x7100d2ba4c, `PreCalcJob` 0x71007dd208, `ActorModule::calc` 0x7100a85380.
 - **Done when:** every actor in the romfs can be created, run for some frames and deleted, and a chosen set matches the exe step by step.
@@ -85,6 +85,7 @@ The layer under actors: states, parent links and requests.
 
 ### 7. Placement
 
+- The AI groups of the map (`ActorAIGroupMgr`): which of them think in a frame, in the order of the placement.
 - Placed map actors, and the rules that turn them into real ones: presence, game data flags, distance and the traverser.
 - **Exe:** `PreActorMgr`, `PlacementMgr`, `PlacementTraverser`, `doPresenceJudge` 0x71007ecfd0.
 - **Needs:** a small game data store for the flags, with the start values from the romfs. Save files stay out.

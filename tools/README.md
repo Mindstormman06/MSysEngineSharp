@@ -11,6 +11,10 @@ Needs Python with `unicorn` and `zstandard`, a decompressed image of the 1.2.1 e
 | `ModuleTables/framereference.py` | Writes the cases for frames, about 4 minutes |
 | `ModuleTables/procexe.py` | Runs the process layer of the exe with made-up processes, by itself and in whole frames. The six threads take turns |
 | `ModuleTables/processreference.py` | Writes the cases for processes, about 6 minutes |
+| `ModuleTables/actorexe.py` | Runs the exe's `ActorBase`, `ActorMgr` and `PreActor` with made-up components |
+| `ModuleTables/actorreference.py` | Writes the cases for actors |
+| `ModuleTables/gameactor.py` | Follows the code of `GameActor` and writes the table of its calls to the game's components |
+| `ModuleTables/gameexe.py` | Runs the exe's `GameActor` and writes its cases. With `sleep` at the end: the cases with its own rules for sleeping, waking and going |
 | `MSysEngineSharp.Verify` | Compares the library with those cases, a few seconds |
 
 ```
@@ -18,9 +22,15 @@ python tools/ModuleTables/extract.py <image prefix> <romfs> src/MSysEngineSharp/
 python tools/ModuleTables/reference.py <image prefix> <romfs> tools/MSysEngineSharp.Verify/Startup-1.2.1.txt.gz
 python tools/ModuleTables/framereference.py <image prefix> <romfs> tools/MSysEngineSharp.Verify/Frames-1.2.1.txt.gz
 python tools/ModuleTables/processreference.py <image prefix> <romfs> tools/MSysEngineSharp.Verify/Processes-1.2.1.txt.gz 1400 121
+python tools/ModuleTables/actorreference.py <image prefix> <romfs> <out.txt.gz> <cases> <seed>
+python tools/ModuleTables/gameexe.py <image prefix> <romfs> <out.txt.gz> <cases> <seed> [sleep]
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --startup <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --frames <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --processes <romfs>
+dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --actors <romfs>
+dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --gameactors <romfs>
+dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --sleepingactors <romfs>
+dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --romactors <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --show <romfs> [engine]
 ```
 

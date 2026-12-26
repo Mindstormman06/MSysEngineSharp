@@ -1,4 +1,5 @@
 using MSysROMSharp.Actor;
+using MSysROMSharp;
 using MSysEngineSharp.Modules;
 using MSysEngineSharp.Processes;
 
@@ -20,6 +21,8 @@ public sealed class ActorCreateRequest
     /// <summary>+0x4b: it does not wait for the neighbourhood to be loaded. Null as well: only if it has a <see cref="Unit"/>.</summary>
     public bool? Begins { get; init; }
     public bool MayBegin { get; init; }
+    /// <summary>The actor is there (it begins some frames later).</summary>
+    public Action<ActorBase>? OnCreated { get; init; }
     /// <summary>Where it begins.</summary>
     public Transform? At { get; init; }
     /// <summary>+0x10 of the arguments in the exe: false turns the request down once there is a PreActor.</summary>
@@ -43,9 +46,12 @@ public class ActorMgr
     public uint CalcFrame => _calcFrame().Now;
     /// <summary>ActorModule+0x150.</summary>
     public uint PreviousCalcFrame => _calcFrame().Before;
-    /// <summary>What the game knows about actors. Without it none can be asked for by name.</summary>
-    public ActorInfoTable? Infos { get; set; }
-    public ActorLoader? Loader { get; set; }
+    /// <summary>What the game knows about actors, from the romfs. Null: nothing.</summary>
+    public ActorInfoTable? Infos { get => _infos ??= _knows ? System.Resources.ActorInfos : null; set { _infos = value; _knows = value != null; } } private ActorInfoTable? _infos; private bool _knows = true;
+    /// <summary>Puts together the files of an actor. Null: actors get no files and no components.</summary>
+    public ActorLoader? Loader { get => _loader ??= _loads ? new(System.Resources) : null; set { _loader = value; _loads = value != null; } } private ActorLoader? _loader; private bool _loads = true;
+    /// <summary>Without it no actor depends on the game data.</summary>
+    public IActorGameData? GameData { get; set; }
     /// <summary>Whether actors are wanted, present or far. Without a placement they always are the first two, and never far.</summary>
     public IActorPlacement Placement => _placement ?? None; private static readonly NoPlacement None = new();
     public bool HasPlacement => _placement != null;
@@ -114,6 +120,9 @@ public class ActorMgr
     protected internal virtual void UpdateVisibility(PreActor p) { Trace?.Invoke("visibility", p); System.StandIns.Report("actors: the models that stand in for actors (PreActorRenderer)"); }
     /// <summary>PreActor::disable (0x7100936ebc).</summary>
     protected internal virtual void Disable(PreActor p) => Trace?.Invoke("disable", p);
+    /// <summary>PreActor::enable (0x7100b22298) and tryEnable: it is in use again.</summary>
+    protected internal virtual void Enable(PreActor p) => Trace?.Invoke("enable", p);
+    protected internal virtual void TryEnable(PreActor p) => Trace?.Invoke("tryEnable", p);
     /// <summary>The state 5 of the PlacementTraverser: its place in the map is gone.</summary>
     protected internal virtual bool IsRemovedByTraverser(PreActor p) => false;
 
@@ -131,12 +140,19 @@ public class ActorMgr
     /// <summary>Tells how to make the actors of a class.</summary>
     public void RegisterClass(string name, Func<ActorMgr, ActorArg, ActorBase?> make) => _classes[name] = make;
 
-    /// <summary>PreActorMgr::createPreActor (0x7100abab98) for an actor away from the map.</summary>
-    public PreActor? CreatePreActor(string name, out ActorCreateResult result)
+    /// <summary>PreActorMgr::createPreActor (0x7100abab98) for an actor away from the map. Null: the game does not know it, or its info says that there is to be none (IsNotCreatePreActor).</summary>
+    /// <param name="name">The name in the ActorInfo table.</param><param name="result">Why there is none.</param><param name="fill">What the caller puts in. False: it is not to be made after all.</param>
+    public PreActor? CreatePreActor(string name, out ActorCreateResult result, Func<PreActor, bool>? fill = null)
     {
-        if (Infos?.Find(name) is not { } info) { result = ActorCreateResult.NotInTable; return null; }
-        result = ActorCreateResult.Ok; var p = new PreActor(info) { Flags = PreActorFlags.IsDynamic }; _dynamic.Add(p); return p;
+        if (Infos?.Find(name) is not { } info || (info.Flags & ActorInfoFlags.IsNotCreatePreActor) != 0) { result = ActorCreateResult.NotInTable; return null; }
+        result = ActorCreateResult.Ok; var p = new PreActor(info) { Flags = PreActorFlags.IsDynamic }; p.Begin();
+        if (fill?.Invoke(p) == false) { result = ActorCreateResult.Cancelled; return null; }
+        p.Flags |= PreActorFlags.IsMade; _dynamic.Add(p); return p;
     }
+    /// <summary>What physics and the nav mesh have of a PreActor goes.</summary>
+    protected internal virtual void DisableCollision(PreActor p) => System.StandIns.Report("actors: the collision and the nav mesh of a PreActor");
+    /// <summary>0x71012acebc: a PreActor of a map gets an actor.</summary>
+    protected internal virtual void RequestActor(PreActor p) => System.StandIns.Report("actors: PreActor::createActor");
 
     /// <summary>requestCreateActorAsync (0x7100ab92cc): the actor is made by the threads for that.</summary>
     public ActorCreateResult RequestCreate(string name, ActorCreateRequest? request = null, PreActor? preActor = null) => Prepare(name, request ??= new(), preActor, out var r) is var result && r == null ? result : Processes.Requests.Create(r, request.Queue) ? ActorCreateResult.Ok : NotMade(r);
@@ -158,7 +174,7 @@ public class ActorMgr
         var info = p.Info; if (info.ClassName.Length == 0) return Fail(ActorCreateResult.NoClass);
         if (!_classes.TryGetValue(info.ClassName, out var make)) return Fail(ActorCreateResult.UnknownClass);
         if (request.At is { } at) p.Transform = at;
-        p.ReferenceCount++; var arg = new ActorArg { Name = info.Name, PreActor = p, Copy = request.Copy, Data = Load(name), Parent = request.Parent, Dependent = request.Dependent, Other = request.LinkTo, StartsAsleep = request.StartsAsleep };
+        p.ReferenceCount++; var files = Load(name); var arg = new ActorArg { Name = info.Name, PreActor = p, Copy = request.Copy, Data = files, HasNoFiles = files == null && Loader != null, Parent = request.Parent, Dependent = request.Dependent, Other = request.LinkTo, StartsAsleep = request.StartsAsleep };
         bool map = !p.Has(PreActorFlags.IsDynamic) && p.Has(PreActorFlags.UsesPlacement);
         made = new(a => make(this, (ActorArg)a), arg)
         {
@@ -171,10 +187,11 @@ public class ActorMgr
     private void OnCreated(PreActor p, ActorBase? a, bool ok, ActorCreateRequest request)
     {
         if (a == null) { OnNotCreated(p); return; }
-        a.PreActor = p; if (ok) { if (request.MayBegin) a.ActorFlags |= ActorFlags.MayBegin; if (request.Begins ?? request.Unit != null) a.ActorFlags |= ActorFlags.Begins; return; }
+        a.PreActor = p; if (ok) { if (request.MayBegin) a.ActorFlags |= ActorFlags.MayBegin; if (request.Begins ?? request.Unit != null) a.ActorFlags |= ActorFlags.Begins; request.OnCreated?.Invoke(a); return; }
         p.Actor = a; bool wakes = p.Has(PreActorFlags.WakesActor); p.Flags = p.Flags & (PreActorFlags)0xfbe3ffff | PreActorFlags.ActorReady | PreActorFlags.ActorFailed; if (wakes) a.RequestCancelSleep(0, new ActorStart());       // 0x710140d754
     }
     // 0x71010ef37c
     private void OnNotCreated(PreActor p) { p.ReferenceCount--; if (p.Has(PreActorFlags.IsDynamic)) _dynamic.Remove(p); else p.ShowModel(this); }
-    private Actor? Load(string name) { if (Loader == null) return null; if (!_data.TryGetValue(name, out var a)) _data[name] = a = Loader.Load(name); return a; }
+    // Without files the exe makes the actor all the same: it is initializeActor_ that finds no ActorParam.
+    private Actor? Load(string name) { if (Loader == null) return null; if (!_data.TryGetValue(name, out var a)) { try { a = Loader.Load(name); } catch (ResourceNotFoundException) { a = null; } _data[name] = a; } return a; }
 }

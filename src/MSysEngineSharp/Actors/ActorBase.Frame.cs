@@ -10,7 +10,7 @@ public readonly record struct ActorCalcArg(float Seconds, float Frames, PauseInf
 
 public partial class ActorBase
 {
-    private const uint AI = 0xc4, Animation = 0x400c4;          // pause mask: what stops the AI, and what the animation
+    protected const uint AI = 0xc4, Animation = 0x400c4;          // pause mask: what stops the AI, and what the animation
     private const uint DrawPause = 0xfd709f05, LodMask = 0x69eb5887;        // "Custom_ActorDraw"; the second has no name in the exe
 
     // the argument that the jobs of all processes get in this frame
@@ -37,7 +37,7 @@ public partial class ActorBase
     /// <summary>0x128: what the class above has against it.</summary>
     protected virtual bool WantsSleep(out int reason) { reason = 0; return false; }
     /// <summary>processRequestFadeSleep (0x7102452f58).</summary>
-    private bool CheckSleepActor() => WantsSleep(out int reason) && (Has(ProcessFlags.Sleep) ? RequestSleep(reason) : RequestFadeOutSleep(reason));
+    protected bool CheckSleepActor() => WantsSleep(out int reason) && (Has(ProcessFlags.Sleep) ? RequestSleep(reason) : RequestFadeOutSleep(reason));
 
     // PreCalcJob::invoke (0x71007dd208)
     private void PreCalcJob(JobRun run)
@@ -64,7 +64,7 @@ public partial class ActorBase
     // FrameEndCalcJob::invoke (0x7102ad878c)
     private void FrameEndCalcJob(JobRun run)
     {
-        var a = Arg; bool Left() => Array.Exists(_jobs, l => l?.Job is { Id: DependencyJobGraph.NoJob, IsShared: false }) && !a.Pause.IsPaused(CalcPause);
+        var a = Arg; bool Left() => HasIdleJobs && !a.Pause.IsPaused(CalcPause);
         if ((PauseMask & 0x20) != 0) { if (Left()) MakeupCalc(a); return; }
         WithRate(run.Core, a, x => { FrameEndCalc(x); if (Left()) MakeupCalc(a); }); Calculated |= 8;
     }
@@ -77,6 +77,9 @@ public partial class ActorBase
         if (!CheckRequestDelete() && State is not (ProcessState.Ready or ProcessState.Sleep)) { CheckSleep(); CheckSleepActor(); }
         if (PreActor!.Presence != null || PreActor.Simultaneous != null) UpdatePresence();
     }
+
+    /// <summary>One of its four jobs does not run in this frame (0x7101406308, which has the name hasAllCalcJobs in the exe).</summary>
+    protected bool HasIdleJobs => Array.Exists(_jobs, l => l?.Job is { Id: DependencyJobGraph.NoJob, IsShared: false });
 
     /// <summary>sleepCalc_ (0x1a8).</summary>
     protected virtual void SleepCalc() { }
@@ -141,7 +144,7 @@ public partial class ActorBase
     /// <summary>frameEndCalc_ (0x7101405c1c): what faded out goes, and the rest is drawn.</summary>
     protected virtual void FrameEndCalc(ActorCalcArg a)
     {
-        if (LOD?.SkipsDraw == true) RequestDrawSkip();
+        if (LOD is { } lod && lod.SkipsDraw != lod.DrawSkipRequested) { lod.DrawSkipRequested = lod.SkipsDraw; if (lod.SkipsDraw) RequestDrawSkip(); else CancelDrawSkip(); }
         if (ModelInfo is { } m && ((m.Fade & (ModelInfoComponent.FadeFlags.Done | ModelInfoComponent.FadeFlags.Aborted)) != 0 || !m.Fade.HasFlag(ModelInfoComponent.FadeFlags.CanFade)))
         {
             int reason = (int)(_state >> 2 & 15); if ((_state & 3) switch { 1 => RequestDelete(reason), 2 => RequestSleep(reason), 3 => RequestPause(reason), _ => false }) _state &= ~0x3fu;
@@ -182,7 +185,7 @@ public partial class ActorBase
     }
 
     /// <summary>updatePositionAndRotation (0x7100823fd8): the blackboard goes first, then what it is bound to, then physics, and then what was asked for. True if it moved.</summary>
-    private bool UpdateTransform(float frames, out Transform to)
+    protected bool UpdateTransform(float frames, out Transform to)
     {
         to = Transform; var scale = new Vector3(NaN); bool changed; var p = Physics;
         if (Blackboard?.TryGetTransform(ref to, out bool teleports) == true) { Set(ActorFlags.Teleported, teleports); MoveTo(frames, to); p?.ForceSetTransform(to, teleports); changed = true; }

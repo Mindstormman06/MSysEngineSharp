@@ -8,8 +8,12 @@ namespace MSysEngineSharp.Actors;
 public enum PreActorFlags : uint
 {
     None = 0,
+    /// <summary>Its bool in the game data says that it should not be there (<see cref="PreActor.JudgePresence"/>).</summary>
+    Absent = 1 << 1,
     /// <summary>One of these is enough for it to be out of use (0x800783).</summary>
     OffReasons = 0x800783,
+    /// <summary>All that createPreActor puts into it is there.</summary>
+    IsMade = 1 << 4,
     /// <summary>The actor went, and does not come back by itself.</summary>
     ActorDeleted = 1 << 7, DeletedForGood = 1 << 9,
     /// <summary>Bit 5: an actor of it is not looked at for being far or asleep. Bit 6: whether it has an actor is up to the placement.</summary>
@@ -19,14 +23,41 @@ public enum PreActorFlags : uint
     HasRenderer = 1 << 13,
     /// <summary>What it was asked for: an actor is being made, or is there.</summary>
     ActorReady = 1 << 19, ActorFailed = 1 << 20, ActorBits = 0x1c0000,
+    /// <summary><see cref="ActorInfoFlags.IsNotTurnToActor"/>.</summary>
+    IsNotTurnToActor = 1 << 21,
     /// <summary>It does not come from a map.</summary>
     IsDynamic = 1 << 22,
+    /// <summary>Its actor went on without it. The next one: this is what that actor has instead.</summary>
+    IsTakenOver = 1 << 23, TookOver = 1 << 24,
     /// <summary>The actor is to wake up once it is there.</summary>
     WakesActor = 1 << 26,
     /// <summary>Its actor is to go (delete reason 5).</summary>
     DeletesActor = 1 << 29,
     EffectsAtEnd = 1 << 30,
 }
+
+/// <summary>+0x14 of a PreActor.</summary>
+[Flags]
+public enum PreActorJudge : uint
+{
+    None = 0,
+    /// <summary>The bool is asked for with getBoolExp. The actor is there while it is not set, instead of while it is.</summary>
+    IsExp = 1, IsInverse = 2,
+    /// <summary>When it should not be there, the actor is deleted. Without this it sleeps.</summary>
+    Deletes = 4,
+    /// <summary>The actor is not where it belongs.</summary>
+    IsAway = 1 << 9,
+    /// <summary>When the map changes from the main field to the depths or back, it stays, or goes. The names are from the tags NoDeleteOnSwitchingMainAndMinus and DeleteOnSwitchingMainAndMinus.</summary>
+    StaysOnSwitch = 1 << 13, GoesOnSwitch = 1 << 14,
+    /// <summary>Its first actor went on without it, and it has got another one.</summary>
+    MadeAnother = 1 << 15,
+    /// <summary>It is the actor of something in the pouch.</summary>
+    IsPouchActor = 1 << 17,
+}
+
+/// <summary>What the actors ask the game data (gmd::GameDataMgr).</summary>
+public interface IActorGameData { /// <summary>getBool, or getBoolExp. Null: there is no such bool.</summary>
+    bool? GetBool(uint nameHash, bool exp); }
 
 /// <summary>Says whether an actor should calculate at the moment (+0x80 of the PreActor, engine::actor::IActorPresenceJudge).</summary>
 public interface IActorPresence
@@ -39,6 +70,8 @@ public interface IActorPresence
     void SetCalculating(bool on);
     /// <summary>+0x40.</summary>
     bool IsKeptByActor { get; }
+    /// <summary>For the presence that comes from the logic of a map (engine::actor::ActorLogicBinder, 0x7101407404): the actor goes on without its PreActor.</summary>
+    void OnTakenOver() { }
 }
 
 /// <summary>What the actors ask the placement. In TotK this is the PlacementMgr (interface at +0 of the ActorMgr).</summary>
@@ -65,6 +98,12 @@ public class PreActor(ActorInfo info)
     public ActorBase? Actor { get; internal set; }
     /// <summary>The low bits of +0x20: 1, the actor is being deleted. 2, it is asked to.</summary>
     internal int ActorMark;
+    /// <summary>+0xc: the bool of the game data that decides whether it is there. 0: none does.</summary>
+    public uint PresenceFlag { get; set; }
+    /// <summary>+0x14.</summary>
+    public PreActorJudge Judge { get; set; }
+    /// <summary>+0x88: the number that the map file gives it.</summary>
+    public ulong Hash { get; set; } = ulong.MaxValue;
     /// <summary>+0x40 and what follows: where it stands.</summary>
     public Transform Transform { get; set; } = Transform.Identity;
     /// <summary>+0x70.</summary>
@@ -73,6 +112,10 @@ public class PreActor(ActorInfo info)
     public IActorPresence? Presence { get; set; }
     /// <summary>+0x98.</summary>
     public PreActorFlags Flags { get; set; }
+    /// <summary>+0x9c. Bit 5: the system culls it. Bit 9: it does not go back to being only a PreActor.</summary>
+    public uint MoreFlags { get; set; }
+    /// <summary>+0x10 is more than 0: it goes by a time table.</summary>
+    public bool HasSchedule { get; set; }
     /// <summary>+0xa4: its place in the map, or -1.</summary>
     public int Index { get; internal set; } = -1;
     /// <summary>+0xd8, for one whose neighbourhood is loaded step by step: how far that is (+0xb8), and whether the actor stays near (+0xba, bit 0).</summary>
@@ -84,6 +127,41 @@ public class PreActor(ActorInfo info)
     /// <summary>How many work with it.</summary>
     public int ReferenceCount { get; internal set; }
 
+    /// <summary>In createPreActor: what its info says about it.</summary>
+    internal void Begin()
+    {
+        bool renders = (Info.Flags & ActorInfoFlags.UsePreActorRenderer) != 0 && ((Info.Flags & ActorInfoFlags.UseForestRenderer) != 0 || Info.FmdbName.Length != 0);
+        if (renders) Flags |= PreActorFlags.HasRenderer | PreActorFlags.ShowsModel; if ((Info.Flags & ActorInfoFlags.IsNotTurnToActor) != 0) Flags |= PreActorFlags.IsNotTurnToActor;
+    }
+
+    /// <summary>doPresenceJudge (0x71007ecfd0).</summary>
+    public void JudgePresence(ActorMgr manager)
+    {
+        if (manager.GameData?.GetBool(PresenceFlag, (Judge & PreActorJudge.IsExp) != 0) is not { } v) return;
+        var old = Flags;
+        if (v == ((Judge & PreActorJudge.IsInverse) != 0)) { Flags |= PreActorFlags.Absent; if ((old & PreActorFlags.OffReasons) == 0) manager.Disable(this); return; }
+        Flags &= ~PreActorFlags.Absent; if ((old & PreActorFlags.OffReasons) == PreActorFlags.Absent) manager.Enable(this);
+        if ((old & PreActorFlags.Absent) != 0) manager.TryEnable(this);
+    }
+    /// <summary>takeOver (0x710140c724): this one, which is new, gets the actor of the other.</summary>
+    internal bool TakeOver(PreActor from, bool disable, ActorMgr manager)
+    {
+        if (!CanTakeOver(from)) return false; Copy(from);
+        if ((from.MoreFlags & 0x1000) != 0) { PresenceFlag = from.PresenceFlag; const PreActorJudge of = PreActorJudge.IsExp | PreActorJudge.IsInverse | PreActorJudge.Deletes; Judge = Judge & ~of | from.Judge & of; MoreFlags |= 0x1000; }
+        Judge = Judge & ~PreActorJudge.StaysOnSwitch | from.Judge & PreActorJudge.StaysOnSwitch;         // copyPresence (0x7102459f74)
+        if (disable) { Flags |= PreActorFlags.TookOver; from.DisableForTakeOver(manager); }
+        return true;
+    }
+    /// <summary>copyToDynamic (0x710245739c), for an actor of the engine alone: only if it does not belong together with others.</summary>
+    internal bool CopyToDynamic(PreActor from, ActorMgr manager)
+    {
+        if (!CanTakeOver(from) || from.Simultaneous != null || from.FarGroup != null || from.Area != null) return false;
+        Copy(from); PresenceFlag = from.PresenceFlag; HasSchedule = from.HasSchedule; Judge = from.Judge; Flags |= PreActorFlags.TookOver; from.DisableForTakeOver(manager); return true;
+    }
+    private bool CanTakeOver(PreActor from) => !from.Has(PreActorFlags.IsDynamic) && Has(PreActorFlags.IsDynamic) && from.Has(PreActorFlags.IsMade) && !Has(PreActorFlags.IsMade) && from.Info == Info;
+    private void Copy(PreActor from) { Scale = from.Scale; Transform = from.Transform; Hash = from.Hash; Flags = from.Flags | PreActorFlags.IsDynamic; Index = -1; Actor = from.Actor; ActorMark = from.ActorMark; from.Actor = null; from.ActorMark = 0; }
+    // disableForTakeOver (0x710078a0bc)
+    private void DisableForTakeOver(ActorMgr manager) { var old = Flags; Flags |= PreActorFlags.IsTakenOver; if ((old & PreActorFlags.OffReasons) == 0) { manager.DisableCollision(this); Presence?.SetCalculating(false); } }
     internal bool Has(PreActorFlags f) => (Flags & f) != 0;
     /// <summary>After an actor was made or is asked to go: its state bits begin anew, and its own model may be seen again.</summary>
     internal void ShowModel(ActorMgr? manager) { Flags = Flags & (PreActorFlags)0xffe375ff | PreActorFlags.ShowsModel; if (Has(PreActorFlags.HasRenderer)) manager?.UpdateVisibility(this); }

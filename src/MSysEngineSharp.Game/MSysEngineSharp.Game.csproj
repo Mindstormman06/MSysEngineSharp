@@ -16,6 +16,7 @@
     <EmbeddedResource Include="Data\GameModules-1.2.1.txt" LogicalName="GameModules-1.2.1.txt" />
     <EmbeddedResource Include="Data\GameJobs-1.2.1.txt" LogicalName="GameJobs-1.2.1.txt" />
     <EmbeddedResource Include="Data\ModuleSettings-1.2.1.txt" LogicalName="ModuleSettings-1.2.1.txt" />
+    <EmbeddedResource Include="Data\GameActorCalls-1.2.1.txt" LogicalName="GameActorCalls-1.2.1.txt" />
     <InternalsVisibleTo Include="MSysEngineSharp.Verify" />
   </ItemGroup>
 

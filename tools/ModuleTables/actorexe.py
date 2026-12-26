@@ -26,7 +26,7 @@ S0, S1 = UC_ARM64_REG_S0, UC_ARM64_REG_S1
 
 class ActorExe(ProcExe):
     CTOR, TABLE, SIZE, SLOTS = ACTOR_CTOR, ACTOR_TABLE, 0x500, 32; FROM_BASE = ()
-    LEFT_OUT = PLACEMENT_CALC,
+    LEFT_OUT = PLACEMENT_CALC,; HOOKED = tuple(HOOKS)
     def run(s):
         s.actors = {}; s.comp = {}; s.pre_no = {}; super().run(); u = s.u
         for b, n in ((AT, 0x10000), (CT, 0x10000)): u.mem_map(b, n); u.mem_write(b, RETURN * (n // 4))
@@ -87,7 +87,7 @@ class ActorExe(ProcExe):
         if c and k == 0x208:
             o = s.x(19); t = s.zero(0x300); u.mem_write(t, bytes(u.mem_read(s.TABLE, 0x2f8)))
             for f in s.FROM_BASE: s.w(t + f, s.q(ACTOR_TABLE + f))
-            for f in HOOKS: s.w(t + f, AT + f)
+            for f in s.HOOKED: s.w(t + f, AT + f)
             for f in (0x38, 0x40, *SILENT_P): s.w(t + f, PT + f)
             s.w(o, t); s.log('made', s.proc_no[o], 'id', s.i(o + 0x10), 'link', int(s.q(o + 0x1a8) != 0)); return
         if k in (0x38, 0x40) and s.x(0) in s.actors: s.w(s.actors[s.x(0)]['pre'] + 0x20, 0)        # what the destructor 0x7100fb41b0 does

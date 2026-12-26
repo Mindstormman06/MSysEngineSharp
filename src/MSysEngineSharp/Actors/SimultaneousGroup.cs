@@ -15,6 +15,9 @@ public sealed class SimultaneousGroup(IReadOnlyList<PreActor> members)
     /// <summary>+0x2c, bit 0: some of them are not there yet.</summary>
     public bool Waits { get; internal set; }
 
+    /// <summary>+0x2c, bit 1.</summary>
+    public bool Stays { get; internal set; }
+
     // of the actor, only one that the process manager still works with
     private static ActorBase? ActorOf(PreActor p) => (p.ActorMark & 1) == 0 && p.Actor is { State: >= ProcessState.Initialized and <= ProcessState.Sleep } a ? a : null;
 

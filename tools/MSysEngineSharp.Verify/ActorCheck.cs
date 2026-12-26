@@ -2,17 +2,19 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using MSysROMSharp.Actor;
 using MSysEngineSharp.Actors;
+using MSysEngineSharp.Game.Actors;
 using MSysEngineSharp.Modules;
 using MSysEngineSharp.Processes;
 
 /// <summary>The cases of tools/ModuleTables/actorreference.py: actors with made-up components and PreActors, in whole frames.</summary>
 sealed class ActorCheck : ProcessCheck
 {
-    readonly Mgr _actors; readonly List<Pre> _pres = []; readonly Dictionary<int, FarDeleteNode> _groups = []; readonly Dictionary<int, ConstraintGroup> _ties = []; readonly Dictionary<int, int> _presOf = []; Transform _moved; readonly ActorInfo[] _infos;
+    readonly Mgr _actors; readonly List<Pre> _pres = []; readonly Dictionary<int, FarDeleteNode> _groups = []; readonly Dictionary<int, ConstraintGroup> _ties = []; readonly Dictionary<int, int> _presOf = []; Transform _moved; readonly ActorInfo[] _infos; readonly bool _game;
 
-    ActorCheck(string head, ModuleSystem s, ActorInfo[] infos) : base(head, s)
+    readonly bool _sleep; readonly HashSet<int> _hadTimer = [];
+    ActorCheck(string head, ModuleSystem s, ActorInfo[] infos, bool game, bool sleep) : base(head, s)
     {
-        _infos = infos; _actor.Actors = _actors = new(this, s, _m, () => (_actor.CalcFrame, _actor.PreviousCalcFrame)) { PairRoom = 4, ConstraintGroupRoom = 61 }; s.Presentation.SetInterval(2); for (int i = 0; i < MSysEngineSharp.Frame.FrameTime.RateCount; i++) s.Time.SetRate(i, 1);
+        _infos = infos; _game = game; _sleep = sleep; _actor.Actors = _actors = new(this, s, _m, () => (_actor.CalcFrame, _actor.PreviousCalcFrame)) { PairRoom = 4, ConstraintGroupRoom = 61, Infos = null }; s.Presentation.SetInterval(2); for (int i = 0; i < MSysEngineSharp.Frame.FrameTime.RateCount; i++) s.Time.SetRate(i, 1);
     }
 
     static string B(float f) => BitConverter.SingleToUInt32Bits(f).ToString("x8");
@@ -26,13 +28,24 @@ sealed class ActorCheck : ProcessCheck
 
     sealed class Pre(ActorInfo info, int no) : PreActor(info) { public int No => no; }
 
-    sealed class Mgr : ActorMgr, IActorPlacement
+    sealed class Mgr : ActorMgr, IActorPlacement, IGameActorPlacement
     {
         readonly ActorCheck _c;
         public Mgr(ActorCheck c, ModuleSystem s, BaseProcMgr m, Func<(uint, uint)> frame) : base(s, m, frame) { _c = c; SetPlacement(this); Trace = (t, p) => { if (t != "finish") c._out.Add(p == null ? t : $"{t} {((Pre)p).No}"); }; }
         bool Say(string t, int no, bool v) { _c._out.Add($"{t} {no} {Bit(v)}"); return v; }
         public bool IsWanted(PreActor p) => Say("wanted", ((Pre)p).No, _c.Answer() < 8);
         public int GetPriority(PreActor p) => 0;
+        // what only the recordings with GameActor's own sleep methods ask
+        bool Ask(string t, bool v) { _c._out.Add($"{t} {Bit(v)}"); return v; }
+        public bool IsPlaceKnown(PreActor p, in Transform at) => false;
+        public bool IsInvalid(PreActor p, in Transform at) => Ask("invalid", _c.Answer() >= 8);
+        public bool IsWithinCalcRange(PreActor p) => Ask("within", _c.Answer() >= 6);
+        public int GetPlacementFlag(PreActor p) => 0;
+        public float StayTime { get; set; }
+        public Vector3? StayPlace { get; set; } = new(float.NaN);
+        public bool IsInView(ActorBase a, float margin) => Ask("inView", _c.Answer() >= 6);
+        public bool IsWatched(Vector3 at, float margin) => Ask("watched", _c.Answer() >= 6);
+        public bool HasStandInModel(PreActor p) => Ask("model", _c.Answer() < 6);
         public bool IsPresent(ActorBase a) => Say("near", _c.No(a), _c.Answer() < 8);
         public bool IsFar(PreActor p, ActorBase a) => Say("far", _c.No(a), _c.Answer() >= 7);
         protected internal override bool IsRemovedByTraverser(PreActor p) => p.Index is >= 0 and < 16 && p.Index % 5 == 4;
@@ -55,7 +68,7 @@ sealed class ActorCheck : ProcessCheck
         void Say(string s) => _c._out.Add(s);
         void Do(string name) { Say($"{name} {No}"); _c.Act(); }
         bool Ask(string name, int below, string more = "") { bool v = _c.Answer() < below; Say($"{name} {No} {Bit(v)}{more}"); return v; }
-        void AI(string name, float a, float b) { Say($"{name} {No} {B(a)} {B(b)}"); _c.Act(); }
+        void CalcOfAI(string name, float a, float b) { Say($"{name} {No} {B(a)} {B(b)}"); _c.Act(); }
         void Req(string name, int reason) { Say($"{name} {No} {reason}"); _c.Act(); }
         protected override bool InitializeActor(MSysEngineSharp.Systems.EngineHeap heap)
         {
@@ -87,10 +100,64 @@ sealed class ActorCheck : ProcessCheck
         protected override void OnCancelPauseActor() => Do("onCancelPause");
         protected override void OnCancelFadePause() => Do("onCancelFadePause");
         protected override void ResetAutoAnimation() => Say($"resetAutoAnimation {No}");
-        protected override void PreCalcAI(float a, float b) => AI("preCalcAI", a, b);
-        protected override void PostCalcAI(float a, float b) => AI("postCalcAI", a, b);
-        protected override void PostSensorCalcAI(float a, float b) => AI("postSensorCalcAI", a, b);
-        protected override void PostMatrixCalcAI(float a, float b) => AI("postMatrixCalcAI", a, b);
+        protected override void PreCalcAI(float a, float b) => CalcOfAI("preCalcAI", a, b);
+        protected override void PostCalcAI(float a, float b) => CalcOfAI("postCalcAI", a, b);
+        protected override void PostSensorCalcAI(float a, float b) => CalcOfAI("postSensorCalcAI", a, b);
+        protected override void PostMatrixCalcAI(float a, float b) => CalcOfAI("postMatrixCalcAI", a, b);
+        protected override void PreCalcAfterAnimation(float a) => Say($"afterAnimation {No} {B(a)}");
+        protected override void OnRequestDeleteActor(int r) => Req("onRequestDelete", r);
+        protected override void OnRequestCancelDeleteActor(int r) => Req("onRequestCancelDelete", r);
+        protected override void OnRequestSleepActor(int r) => Req("onRequestSleep", r);
+        protected override void OnRequestCancelSleepActor(int r, ActorStart? s) { Say($"onRequestCancelSleep {No} {r} {Bit(s != null)}"); _c.Act(); }
+        protected override void OnRequestPauseActor(int r) => Req("onRequestPause", r);
+        protected override void OnRequestCancelPauseActor(int r) => Req("onRequestCancelPause", r);
+    }
+
+    // the same on top of GameActor, whose own part of these methods is run by the exe as well where it was not replaced
+    sealed class TestGameActor : GameActor
+    {
+        readonly ActorCheck _c; readonly int[] _slots; readonly int _rate; bool _adjusted; public int No { get; }
+        public TestGameActor(ActorCheck c, ProcessArg arg, int[] slots, int rate) : base(c._actors, arg, c._sleep ? c._actors : null) { _c = c; _slots = slots; _rate = rate; No = c.Add(this); c._out.Add($"made {No} id {Id} link {Bit(LinkData != null)}"); }
+        void Say(string s) => _c._out.Add(s);
+        void Do(string name) { Say($"{name} {No}"); _c.Act(); }
+        bool Ask(string name, int below, string more = "") { bool v = _c.Answer() < below; Say($"{name} {No} {Bit(v)}{more}"); return v; }
+        public void SetGoesHome() => GameFlags ^= GameActorFlags.SleepsWhenFar;
+        void CalcOfAI(string name, float a, float b) { Say($"{name} {No} {B(a)} {B(b)}"); _c.Act(); }
+        void Req(string name, int reason) { Say($"{name} {No} {reason}"); _c.Act(); }
+        protected override bool InitializeActor(MSysEngineSharp.Systems.EngineHeap heap)
+        {
+            bool ok = _c.Answer() < 9; base.InitializeActor(heap);
+            foreach (int x in _slots) AddComponent(x, x switch { 0 => new Blackboard(_c, this), 1 => new Model(_c, this), 2 => new ModelInfoComponent2(_c, this), 8 => new AS(_c, this), 10 => new Physics(_c, this), 13 => new XLink(_c, this), 14 => new XLinkSub(_c, this), 16 => new Reaction(_c, this), 17 => new EventMember(_c, this), 18 => new Performer(_c, this), 19 => new Beforehand(_c, this), _ => new Plain(_c, this, x) }, x == 23 ? [24] : []);
+            Say($"initializeActor {No} {Bit(ok)}"); return ok;
+        }
+        protected internal override void FinishInitialization(ProcessResult result, ProcessArg arg)
+        {
+            if (Heap?.IsAdjusted == true && !_adjusted) { _adjusted = true; Say("heap.adjust"); }
+            var old = Actors.Trace; Actors.Trace = (t, p) => { if (t == "finish") Say($"finishInitialization {No} {(int)result}"); else old!(t, p); }; try { base.FinishInitialization(result, arg); } finally { Actors.Trace = old; }
+        }
+        protected internal override void Dispose() { _c._dead.Add(No); Say($"destroy {No}"); base.Dispose(); }
+        protected override bool IsReadyActor() => Ask("isReady", 6);
+        protected override bool IsIgnitableActor() => Ask("isIgnitable", 7);
+        protected override bool IsValidPresence() => _c._sleep ? base.IsValidPresence() : Ask("isValidPresence", 6);
+        protected override bool IsDisable(int reason) => _c._sleep ? base.IsDisable(reason) : Ask("isDisable", 5, $" {reason}");
+        protected override bool WantsSleep(out int reason) { if (_c._sleep) return base.WantsSleep(out reason); bool v = _c.Answer() >= 8; Say($"wantsSleep {No} {Bit(v)}"); reason = 5; return v; }
+        protected override int TimeRateIndex => _rate;
+        protected override bool FixTransform(float frames, ref Transform to) { bool v = _c.Answer() == 8; Say($"fix {No} {Bit(v)} {B(frames)} {Matrix(to)}"); if (v) to.Position = to.Position with { X = 7.5f }; return v; }
+        protected override void Reset() => Do("reset");
+        protected override void Reinitialize() => Do("reinitialize");
+        protected override void SleepCalc() { if (_c._sleep) base.SleepCalc(); else Do("sleepCalc"); }
+        protected override void LeaveAI() => Do("leaveAI");
+        protected override void RequestDraw() => Do("requestDraw");
+        protected override void OnDeleteActor() => Do("onDelete");
+        protected override void OnSleepActor() => Do("onSleep");
+        protected override void OnPauseActor() => Do("onPause");
+        protected override void OnCancelPauseActor() => Do("onCancelPause");
+        protected override void OnCancelFadePause() => Do("onCancelFadePause");
+        protected override void ResetAutoAnimation() => Say($"resetAutoAnimation {No}");
+        protected override void PreCalcAI(float a, float b) => CalcOfAI("preCalcAI", a, b);
+        protected override void PostCalcAI(float a, float b) => CalcOfAI("postCalcAI", a, b);
+        protected override void PostSensorCalcAI(float a, float b) => CalcOfAI("postSensorCalcAI", a, b);
+        protected override void PostMatrixCalcAI(float a, float b) => CalcOfAI("postMatrixCalcAI", a, b);
         protected override void PreCalcAfterAnimation(float a) => Say($"afterAnimation {No} {B(a)}");
         protected override void OnRequestDeleteActor(int r) => Req("onRequestDelete", r);
         protected override void OnRequestCancelDeleteActor(int r) => Req("onRequestCancelDelete", r);
@@ -103,6 +170,9 @@ sealed class ActorCheck : ProcessCheck
     // ---- components that say what is called ----
     readonly struct Teller(ActorCheck c, ActorBase a, int slot)
     {
+        /// <summary>For calls that GameActor has written out in its own code: the recording cannot show them.</summary>
+        public void DoIfCalled(string name, string more = "") { if (!c._game) Do(name, more); }
+        public bool IsGame => c._game;
         public void Do(string name, string more = "") => c._out.Add($"c{slot} {name} {c.No(a)}{(more == "" ? "" : " " + more)}");
         public bool Ask(string name, bool v) { Do(name, $"{Bit(v)}"); return v; }
         public int Answer() => c.Answer();
@@ -153,7 +223,8 @@ sealed class ActorCheck : ProcessCheck
         protected internal override bool PreFinalize() => _say.Finalize();
         protected internal override void Finalize_() => _say.Do("finalize");
         protected internal override void Dispose() => _say.Do("dispose");
-        protected internal override void ApplyAnimation() => _say.Do("applyAnimation");
+        protected internal override void ApplyAnimation() { if (c._simple) _say.Do("applyAnimation"); else _say.DoIfCalled("applyAnimation"); c._simple = false; }          // simplePostCalc_ calls it, preCalc_ of GameActor has it inlined
+        protected internal override bool NeedsWorldMatrix(bool moved) => !_say.IsGame;          // it has no units
         protected internal override void UpdateWorldMatrix() => _say.Do("updateWorldMatrix");
         protected internal override void ResetTransform(in Transform t) => _say.Do("updateWorldMatrix_");
     }
@@ -170,8 +241,10 @@ sealed class ActorCheck : ProcessCheck
         protected internal override void Finalize_() => _say.Do("finalize");
         protected internal override void Dispose() => _say.Do("dispose");
     }
+    bool _simple;
     sealed class AS(ActorCheck c, ActorBase a) : ASComponent(a, null)
     {
+        protected internal override void SimpleCalc(float frames) { Calc(frames); c._simple = true; }
         readonly Teller _say = new(c, a, 8);
         protected internal override void PostInitialize() => _say.Do("postInitialize");
         protected internal override void Reset() => _say.Do("reset");
@@ -201,14 +274,14 @@ sealed class ActorCheck : ProcessCheck
         protected internal override void Dispose() => _say.Do("dispose");
         public ConstraintGroup? Tie; public Transform? At; protected internal override Transform? BodyTransform => At; protected internal override ConstraintGroup? ConstraintGroup => Tie;
         public bool ClothPaused; protected internal override void OnActorHidden() => ClothPaused = true;
-        protected internal override void CommitPlacement(bool stopped) => _say.Do("commitPlacement", $"{Bit(stopped)}");
+        protected internal override void CommitPlacement(bool stopped) => _say.DoIfCalled("commitPlacement", $"{Bit(stopped)}");
         protected internal override void CalcGraphics(float s, float f) => _say.Do("calcGraphics", $"{B(s)} {B(f)}");
-        protected internal override void UpdateMatrixSensor(float s, float f) => _say.Do("updateMatrixSensor", $"{B(s)} {B(f)}");
-        protected internal override void UpdateCharacterController(float s, float f) => _say.Do("updateCharacterController", $"{B(s)} {B(f)}");
-        protected internal override void PostSensor(float s, float f) => _say.Do("postSensor", $"{B(s)} {B(f)}");
-        protected internal override void PreUpdateMatrix(in Transform now, in Transform next) => _say.Do("preUpdateMatrix", $"{Matrix(now)} {Matrix(next)}");
-        protected internal override void UpdateRigidBodyMatrix(in Transform from, in Transform to) => _say.Do("updateRigidBodyMatrix", $"{Matrix(from)} {Matrix(to)}");
-        protected internal override void UpdateGraphicsMatrix(float s, float f, bool cloth, bool calc) => _say.Do("updateGraphicsMatrix", $"{B(s)} {B(f)} {Bit(cloth)} {Bit(calc)}");
+        protected internal override void UpdateMatrixSensor(float s, float f) => _say.DoIfCalled("updateMatrixSensor", $"{B(s)} {B(f)}");
+        protected internal override void UpdateCharacterController(float s, float f) => _say.DoIfCalled("updateCharacterController", $"{B(s)} {B(f)}");
+        protected internal override void PostSensor(float s, float f) => _say.DoIfCalled("postSensor", $"{B(s)} {B(f)}");
+        protected internal override void PreUpdateMatrix(in Transform now, in Transform next) => _say.DoIfCalled("preUpdateMatrix", $"{Matrix(now)} {Matrix(next)}");
+        protected internal override void UpdateRigidBodyMatrix(in Transform from, in Transform to) => _say.DoIfCalled("updateRigidBodyMatrix", $"{Matrix(from)} {Matrix(to)}");
+        protected internal override void UpdateGraphicsMatrix(float s, float f, bool cloth, bool calc) => _say.DoIfCalled("updateGraphicsMatrix", $"{B(s)} {B(f)} {Bit(cloth)} {Bit(calc)}");
         protected internal override void ForceSetTransform(in Transform to, bool teleports) => _say.Do("forceSetMatrix", $"{Matrix(to)} {Bit(teleports)}");
         protected internal override bool TrySetPosition(Vector3 to, bool teleports) { _say.Do("setPosition", $"{Bit(teleports)}"); return false; }
         protected internal override bool TrySetRotation(in Transform to, bool teleports) { _say.Do("setRotation", $"{Bit(teleports)}"); return false; }
@@ -287,7 +360,7 @@ sealed class ActorCheck : ProcessCheck
         protected internal override bool PreFinalize() => _say.Finalize();
         protected internal override void Finalize_() => _say.Do("finalize");
         protected internal override void Dispose() => _say.Do("dispose");
-        protected internal override void CalcAI(int part, float f, float s) => _say.Do("calcAI", $"{part} {B(f)} {B(s)}");
+        protected internal override void CalcAI(int part, float f, float s) => _say.DoIfCalled("calcAI", $"{part} {B(f)} {B(s)}");
     }
     sealed class Beforehand(ActorCheck c, ActorBase a) : BeforehandLoadEventComponent(a, null)
     {
@@ -308,12 +381,12 @@ sealed class ActorCheck : ProcessCheck
     void New(string[] v)
     {
         int no = _pres.Count, pr = int.Parse(v[2]); var place = F(v[12]); var at = T(place, 3, V(place));
-        var p = new Pre(_infos[pr >> 3 & 1], no) { Flags = (PreActorFlags)Convert.ToUInt32(v[3], 16), Index = int.Parse(v[4]), Presence = v[5] == "1" ? new Presence(this, no) : null, Transform = at, Scale = new(1, 2, .5f) }; _pres.Add(p);
+        var p = new Pre(_infos[(pr >> 3 & 1) + (_sleep && (no & 1) != 0 ? 2 : 0)], no) { Flags = (PreActorFlags)Convert.ToUInt32(v[3], 16), Index = int.Parse(v[4]), Presence = v[5] == "1" ? new Presence(this, no) : null, Transform = at, Scale = new(1, 2, .5f) }; _pres.Add(p);
         if (v[6] != "-") { var a = v[6].Split('.'); p.Area = (byte.Parse(a[0]), a[1] == "1"); }
         if (v[7] != "-") p.FarGroup = _groups.TryGetValue(int.Parse(v[7]), out var g) ? g : _groups[int.Parse(v[7])] = new();
         var slots = v[1] == "-" ? [] : v[1].Split(',').Select(int.Parse).ToArray();
         var arg = new ActorArg { Name = v[8], HeapSize = 0x1000, StartsAsleep = v[10] == "1", CalcPriority = (ActorCalcPriority)(pr & 7), MakeHeap = (q, size) => { _out.Add($"heap {size}"); return new(q.Name, size); } };
-        var r = new ProcessCreateRequest(a => new TestActor(this, a, slots, int.Parse(v[9])), arg) { Created = (q, ok) => { if (q is ActorBase a) { _presOf[No(a)] = no; a.PreActor = p; a.ActorFlags |= (ActorFlags)(int.Parse(v[11]) << 8); _out.Add($"created {No(a)} {Bit(ok)}"); } }, NotCreated = () => _out.Add("not created"), Discard = _ => _out.Add("factory delete") };
+        var r = new ProcessCreateRequest(a => _game ? new TestGameActor(this, a, slots, int.Parse(v[9])) : new TestActor(this, a, slots, int.Parse(v[9])), arg) { Created = (q, ok) => { if (q is ActorBase a) { _presOf[No(a)] = no; a.PreActor = p; a.ActorFlags |= (ActorFlags)(int.Parse(v[11]) << 8); _out.Add($"created {No(a)} {Bit(ok)}"); } }, NotCreated = () => _out.Add("not created"), Discard = _ => _out.Add("factory delete") };
         _out.Add($"gives {No(_m.Create(r))}"); r.Dispose();
     }
 
@@ -331,6 +404,9 @@ sealed class ActorCheck : ProcessCheck
         switch (k)
         {
             case "actor": New(v); break;
+            case "home?": if (Live(N(0))) ((TestGameActor)_procs[N(0)]).SetGoesHome(); return;
+            case "timer": if (Live(N(0))) ((TestGameActor)_procs[N(0)]).HomeTimer = F(v[1])[0]; return;
+            case "stay": var y = F(v[0]); _actors.StayTime = y[0]; _actors.StayPlace = new(y[1], y[2], y[3]); return;
             case "moved": var m = F(v[0]); _moved = new(m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10], new(m[3], m[7], m[11])); return;
             case "interval": _s.Presentation.SetInterval(N(0)); return;
             case "raterow": _s.Time.SetRate(N(0), F(v[1])[0]); return;
@@ -378,15 +454,16 @@ sealed class ActorCheck : ProcessCheck
             Say($"c{i}", $"{(int)((a.GetComponent(2) as ModelInfoComponent)?.Fade ?? 0):x} {(uint)((a.GetComponent(13) as XLinkComponent)?.Flags ?? 0):x} {Bit((a.GetComponent(16) as Reaction)?.IsPaused == true)} {Bit((a.GetComponent(10) as Physics)?.ClothPaused == true)}");
         }
         foreach (var p in _pres) Say($"pre{p.No}", $"{(uint)p.Flags:x} mark {p.ActorMark} far {(p.FarGroup is { } g ? g.Status.ToString("x") : "-")}{(p.Simultaneous is { } w ? $" with {w.Checked:x} {Bit(w.Waits)}" : "")} place {Words(p.Transform)} {B(p.Scale)}");
+        if (_sleep) for (int i = 0; i < _procs.Count; i++) if (Live(i) && B(((GameActor)_procs[i]).HomeTimer) + ((((GameActor)_procs[i]).GameFlags & GameActorFlags.SleepsWhenFar) != 0 ? " home" : "") is var h && (h != "00000000" || _hadTimer.Contains(i))) { _hadTimer.Add(i); Say($"t{i}", h); }
     }
 
     public new static int Run(string[] args)
     {
-        ActorInfo[]? infos = null;
-        return Run(args, "Actors-1.2.1.txt.gz", "series of steps with actors", (head, s) =>
+        ActorInfo[]? infos = null; bool sleep = args[0] == "--sleepingactors", game = sleep || args[0] == "--gameactors";
+        return Run(args, sleep ? "SleepingActors-1.2.1.txt.gz" : game ? "GameActors-1.2.1.txt.gz" : "Actors-1.2.1.txt.gz", "series of steps with actors" + (sleep ? " of the class GameActor with its own rules for sleeping" : game ? " of the class GameActor" : ""), (head, s) =>
         {
-            infos ??= [Find(s, false), Find(s, true)]; return new ActorCheck(head, s, infos);
-            static ActorInfo Find(ModuleSystem s, bool back) => s.Resources.ActorInfos.Names.Select(n => s.Resources.ActorInfos.Find(n)!).First(i => i.Flags.HasFlag(ActorInfoFlags.IsCalcNodePushBack) == back);
+            infos ??= [Find(s, false, false), Find(s, true, false), Find(s, false, true), Find(s, true, true)]; return new ActorCheck(head, s, infos, game, sleep);
+            static ActorInfo Find(ModuleSystem s, bool back, bool returns) => s.Resources.ActorInfos.Names.Select(n => s.Resources.ActorInfos.Find(n)!).First(i => i.Flags.HasFlag(ActorInfoFlags.IsCalcNodePushBack) == back && i.Flags.HasFlag(ActorInfoFlags.UsePreActorRenderer) == returns);
         });
     }
 }

@@ -1,0 +1,88 @@
+using System.Globalization;
+using MSysEngineSharp.Actors;
+
+namespace MSysEngineSharp.Game.Actors;
+
+/// <summary>A component of the game's own (slots 23 and up).</summary>
+public abstract class GameComponent(ActorBase actor, MSysROMSharp.Actor.ActorComponent? data) : Component(actor, data)
+{
+    /// <summary>GameActor calls it. A component of the exe has a method of its own for each of these; here they come by name.</summary>
+    /// <param name="method">The method of GameActor: preCalc, postCalc, postSensor, frameEndCalc ...</param>
+    /// <param name="function">What it calls in the exe. "FUN_..." has no name there, and "v" with a number is that entry of the component's method table.</param>
+    /// <param name="arg">The time of the actor's frame. Empty outside of it.</param>
+    protected internal virtual void Call(string method, string function, in ActorCalcArg arg) { }
+    /// <summary>GameActor's isReady asks it.</summary>
+    protected internal virtual bool IsReady() => true;
+    /// <summary>And isIgnitable, for the slot 36 (0x7100d3730c).</summary>
+    protected internal virtual bool IsIgnitable() => true;
+    /// <summary>The player carries the actor, or has it in the pouch.</summary>
+    protected internal virtual bool IsOfPlayer => false;
+    /// <summary>For the slot 95: +8 of what it has at +0x1830 and +0x1838, the life there is and the life there can be, are not the same.</summary>
+    protected internal virtual bool IsHurt => false;
+    /// <summary>For the slot 48: bit 0x3a at +0x20.</summary>
+    protected internal virtual bool ReleasesActor => false;
+    /// <summary>For the slots 30 and 89: the actor can come back after it was too far away.</summary>
+    protected internal virtual bool StaysEnabledWhenFar => false;
+    /// <summary>For the slots 25, 96 and 130: actors that are only far together with this one.</summary>
+    protected internal virtual IEnumerable<ActorBase> FarDeletePartners => [];
+}
+
+/// <summary>A component by which the actor can be attached to another one: EquipmentBase, Attachment and Shootable (slots 69, 36, 136).</summary>
+public abstract class Attachable(ActorBase actor, MSysROMSharp.Actor.ActorComponent? data) : GameComponent(actor, data)
+{
+    /// <summary>+0x44 bit 1 of an equipment, +0x429 bit 1 of an attachment; for a shot, that the one who shoots stays awake.</summary>
+    protected internal virtual bool KeepsActor => false;
+    /// <summary>connectAvoidDeleteActorLink and disconnectAvoidDeleteActorLink: the other actor waits with its end.</summary>
+    protected internal virtual void HoldActor(bool on) { }
+}
+
+/// <summary>A call that a method of GameActor makes.</summary>
+/// <param name="Slot">-1: a method of the actor itself.</param>
+/// <param name="Function">What is called.</param>
+/// <param name="Without">One of these in the pause mask is enough for it to be left out.</param>
+/// <param name="Only">One of these has to be in the pause mask. 0: none has to.</param>
+/// <param name="Needs">Slots that have to be filled as well.</param>
+/// <param name="Empty">Slots of which one has to be empty.</param>
+public sealed record GameActorCall(int Slot, string Function, uint Without, uint Only, int[] Needs, int[] Empty)
+{
+    internal bool Counts(ActorBase a) => (a.PauseMask & Without) == 0 && (Only == 0 || (a.PauseMask & Only) != 0) && Array.TrueForAll(Needs, s => a.GetComponent(s) != null) && (Empty.Length == 0 || Array.Exists(Empty, s => a.GetComponent(s) == null));
+}
+
+/// <summary>
+/// In which order GameActor calls its components. The table comes from running the exe with components that hold only zeros (tools/ModuleTables/gameactor.py). So calls that depend on what is in a component may be missing,
+/// or are made here although the exe would look at the component first.
+/// </summary>
+public static class GameActorCalls
+{
+    private static readonly Dictionary<string, List<GameActorCall>> All = Load();
+    public static IEnumerable<string> Methods => All.Keys;
+    public static IReadOnlyList<GameActorCall> Of(string method) => All.TryGetValue(method, out var l) ? l : [];
+
+    private static Dictionary<string, List<GameActorCall>> Load()
+    {
+        var all = new Dictionary<string, List<GameActorCall>>(); using var r = new StreamReader(typeof(GameActorCalls).Assembly.GetManifestResourceStream("GameActorCalls-1.2.1.txt")!);
+        static int[] Slots(string s) => s == "-" ? [] : [.. s.Split(',').Select(int.Parse)]; static uint Hex(string s) => uint.Parse(s, NumberStyles.HexNumber);
+        while (r.ReadLine() is { } line)
+        {
+            if (line.Length == 0 || line[0] == '#') continue; var v = line.Split('\t');
+            if (!all.TryGetValue(v[0], out var l)) all[v[0]] = l = []; l.Add(new(int.Parse(v[1]), v[3], Hex(v[4]), Hex(v[5]), Slots(v[6]), Slots(v[7])));
+        }
+        return all;
+    }
+
+    /// <summary>Goes through the calls of a method. What the engine's components get is done by <see cref="GameActor"/> itself, in between.</summary>
+    internal struct Walk(GameActor actor, string method, ActorCalcArg arg)
+    {
+        private readonly IReadOnlyList<GameActorCall> _calls = Of(method); private int _at;
+        /// <summary>Makes the calls that come before this one.</summary>
+        public void Until(int slot, string function)
+        {
+            int end = _at; while (end < _calls.Count && !(_calls[end].Slot == slot && _calls[end].Function == function)) end++;
+            if (end == _calls.Count) throw new InvalidOperationException($"{method}: no call of {function} from {_at} on"); Run(end); _at++;
+        }
+        /// <summary>Leaves out all that comes before this one, and it as well.</summary>
+        public void Skip(int slot, string function) { while (_at < _calls.Count && !(_calls[_at].Slot == slot && _calls[_at].Function == function)) _at++; _at++; }
+        public void Rest() => Run(_calls.Count);
+        private void Run(int end) { for (; _at < end; _at++) { var c = _calls[_at]; if (c.Slot >= ComponentSlots.FirstOfGame && c.Counts(actor) && actor.GetComponent(c.Slot) is GameComponent g) g.Call(method, c.Function, arg); } }
+    }
+}

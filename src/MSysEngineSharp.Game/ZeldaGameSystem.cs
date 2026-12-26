@@ -1,4 +1,5 @@
 using MSysEngineSharp.Frame;
+using MSysEngineSharp.Game.Actors;
 using MSysEngineSharp.Modules;
 using MSysEngineSharp.Systems;
 
@@ -30,7 +31,9 @@ public class ZeldaGameSystem : GameSystem
     public override ModuleMgr? GetModuleMgr() => ModuleMgr;
 
     /// <summary>0x71010c28dc.</summary>
-    public override void RegisterActorClasses() => Missing("actor class \"GameActor\"");
+    public override void RegisterActorClasses() { if (System.Modules[ActorModule.Slot].Module is ActorModule { Actors: { } actors }) actors.RegisterClass("GameActor", (mgr, arg) => new GameActor(mgr, arg, ActorPlacement)); }
+    /// <summary>What <see cref="GameActor"/> asks the map. Null: nothing is known about it.</summary>
+    public IGameActorPlacement? ActorPlacement { get; set; }
 
     /// <summary>0x710109321c: three scenes (ParamViewerScene, RsdbViewerScene, FormalScene), and settings of modules that are not built.</summary>
     public override void Initialize() => Missing("scenes and last settings");

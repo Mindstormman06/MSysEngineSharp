@@ -47,6 +47,8 @@ public class BlackboardComponent(ActorBase actor, ActorComponent? data) : Compon
 {
     /// <summary>0xe8.</summary>
     protected internal virtual void Calc(float frames) { }
+    /// <summary>+0x40, bit 1. GameActor calls <see cref="PostCalc"/> only with it.</summary>
+    protected internal virtual bool NeedsPostCalc => false;
     /// <summary>0xf8: a place for the actor that comes from the blackboard. Teleports (0x100): it did not move there.</summary>
     protected internal virtual bool TryGetTransform(ref Transform to, out bool teleports) { teleports = false; return false; }
     /// <summary>0xf0.</summary>
@@ -61,6 +63,8 @@ public class ModelComponent(ActorBase actor, ActorComponent? data) : Component(a
     protected internal virtual void ApplyAnimation() { }
     /// <summary>The model gets its place, without calculating it.</summary>
     protected internal virtual void SetTransform(in Transform transform) { }
+    /// <summary>Whether a part of the model has to follow (bit 4 at +0x1e of its units). Moved: the model got a new place. GameActor leaves the next one out without it.</summary>
+    protected internal virtual bool NeedsWorldMatrix(bool moved) => true;
     /// <summary>gsys::Model::updateWorldMatrix.</summary>
     protected internal virtual void UpdateWorldMatrix() { }
     /// <summary>Both for the beginning (onReset).</summary>
@@ -81,6 +85,8 @@ public class ModelBindComponent(ActorBase actor, ActorComponent? data) : Compone
     protected internal virtual void PreCalc(float seconds) { }
     /// <summary>The place of what the actor is bound to, or null. Scale: NaN, it stays.</summary>
     protected internal virtual Transform? GetTransform(ref Vector3 scale, out bool teleports) { teleports = false; return null; }
+    /// <summary>The same for an actor that is far away (0xe8). State: +0x444 of the actor.</summary>
+    protected internal virtual Transform? GetTransformSimple(uint state) { var scale = new Vector3(float.NaN); return GetTransform(ref scale, out _); }
     /// <summary>updateMatrix.</summary>
     protected internal virtual void UpdateMatrix() { }
     /// <summary>+0x1a4, bit 3: it goes only together with the actor that it is bound to.</summary>
@@ -92,9 +98,13 @@ public class ASComponent(ActorBase actor, ActorComponent? data) : Component(acto
     /// <summary>+0x98.</summary>
     public virtual float Speed { get; set; } = 1;
     protected internal virtual void Calc(float frames) { }
+    /// <summary>as::Controller::simpleUpdate: for actors that are far away.</summary>
+    protected internal virtual void SimpleCalc(float frames) => Calc(frames);
     protected internal virtual void CalcRetarget() { }
     /// <summary>0x71024553e8 and 0x7100632e48. Again: the pause mask has bit 17.</summary>
     protected internal virtual void PostCalc(bool again) { }
+    /// <summary>0x7100632e48 by itself: GameActor has it in preCalc.</summary>
+    protected internal virtual void AfterRetarget() { }
 }
 
 /// <summary>What the physics engine has tied together (a list in phive's constraint group). It is up to the physics library to fill it.</summary>
@@ -124,6 +134,8 @@ public class PhysicsComponent(ActorBase actor, ActorComponent? data) : Component
     /// <summary>The bodies go back to where the actor begins. First: it did not calculate before.</summary>
     protected internal virtual void ResetControllers(in Transform to, bool first, ActorFlags home) { }
     protected internal virtual void SetHome(in Transform home) { }
+    /// <summary>resetToHome: the actor has a new PreActor.</summary>
+    protected internal virtual void ResetToHome() { }
     protected internal virtual void RemoveFromWorld() { }
     protected internal virtual void OnActorHidden() { }
     /// <summary>+0x140 of the controllers: they have a home of their own.</summary>
@@ -171,6 +183,15 @@ public class EventPerformerComponent(ActorBase actor, ActorComponent? data) : Co
     protected internal virtual void CalcAI(int part, float frames, float seconds) { }
 }
 
+/// <summary>engine::component::AIComponent, which runs the .ainb files of an actor.</summary>
+public class AIComponent(ActorBase actor, ActorComponent? data) : Component(actor, data)
+{
+    /// <summary>In all four parts of the frame: 0 pre, 1 post, 2 after the sensors, 3 after the matrix.</summary>
+    protected internal virtual void Calc(int part, float frames, float seconds) { }
+    /// <summary>The actor falls asleep or goes.</summary>
+    protected internal virtual void Leave() { }
+}
+
 public class BeforehandLoadEventComponent(ActorBase actor, ActorComponent? data) : Component(actor, data) { protected internal virtual void Calc(float frames) { } }
 
 public class LODComponent(ActorBase actor, ActorComponent? data) : Component(actor, data)
@@ -183,8 +204,16 @@ public class LODComponent(ActorBase actor, ActorComponent? data) : Component(act
     protected internal virtual uint GetPauseMask() => 0;
     /// <summary>+0xbc, bit 10.</summary>
     protected internal virtual bool SkipsEffects => false;
-    /// <summary>+0xb7, bit 4: not to be drawn in this frame.</summary>
+    /// <summary>+0xbc, bit 11: not to be drawn.</summary>
     protected internal virtual bool SkipsDraw => false;
+    /// <summary>+0xb7, bit 4: the actor knows about that.</summary>
+    internal bool DrawSkipRequested;
+    /// <summary>+0xbc, bits 1 and 2: the actor calculates only the least. 1 or 0x101, and 0 if not.</summary>
+    protected internal virtual uint SimplePause => 0;
+    /// <summary>+0xb4, bit 7: the actor does not sleep for being far.</summary>
+    protected internal virtual bool IsKeptAwake => false;
+    /// <summary>+0x5e, bit 1.</summary>
+    protected internal virtual bool KeepsNear => false;
     /// <summary>The end of onReset.</summary>
     protected internal virtual void ResetFlags() { }
     protected internal virtual void RemoveFromList() { }

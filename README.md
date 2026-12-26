@@ -3,12 +3,12 @@
 The part of Module System that runs the game, after the TotK 1.2.1 exe. .NET 10, no packages. It gets its data from
 [MSysROMSharp](../MSysROMSharp), which has to be in the folder next to this one. The plan with all stages is in [PLAN.md](PLAN.md).
 
-**Stages 1 to 3 of 7 are built: modules and startup, the frame, and processes.** Frames run with the time, pauses and job order of the game, and processes, on which actors will be built, live in them. Most of what the modules do is still missing.
+**Stages 1 to 4 of 7 are built: modules and startup, the frame, processes, and actors.** Every actor of the romfs can be made, live in the frames of the game and go again. What the components of an actor do (AI, animation, physics, drawing, sound) is for other libraries.
 
 | Project | Holds |
 |---|---|
-| `src/MSysEngineSharp` | The engine: module slots 0-40, job graphs and the three cores that run them, the order of the startup and of a frame, frame time, time rates, pauses, processes. It does not refer to the game part |
-| `src/MSysEngineSharp.Game` | The Zelda part: module slots 41-76, their jobs, the settings of all modules, and the names of the time rates |
+| `src/MSysEngineSharp` | The engine: module slots 0-40, job graphs and the three cores that run them, the order of the startup and of a frame, frame time, time rates, pauses, processes, actors. It does not refer to the game part |
+| `src/MSysEngineSharp.Game` | The Zelda part: module slots 41-76, their jobs, the settings of all modules, the names of the time rates, and `GameActor` |
 | `tools` | What gets the tables out of the exe, and the checker ([tools/README.md](tools/README.md)) |
 
 ## Use
@@ -55,6 +55,17 @@ var clock = actors.Processes.Create(request);           // at once. Processes.Re
 clock?.RequestSleep(0);            // reason 0, from the next frame on, until RequestCancelSleep
 ```
 
+An actor is made by its name. Its files come from the romfs that the library was started with:
+
+```csharp
+var all = actors.Actors;                                // the ActorMgr
+var bokoblin = all.Create("Enemy_Bokoblin_Junior", out var result, new() { Start = new() { Position = new(100, 20, 50) } });     // null if result is not Ok
+all.RequestCreate("Weapon_Sword_001", new() { OnCreated = a => Console.WriteLine(a.Name) });                                     // when there is time
+bokoblin?.RequestDelete(0);
+```
+
+A component that no library supplies holds its data and does nothing. A library supplies its own with `RegisterComponent(type, (actor, data) => ...)`.
+
 Another game than TotK derives from `GameSystem`. If its `GetModuleMgr` gives null, only the engine's modules are made, as in the exe.
 
 ## What is built
@@ -73,6 +84,9 @@ Another game than TotK derives from `GameSystem`. If its `GetModuleMgr` gives nu
 - The queue of creations: four kinds with their own order, three threads, and the units through which one asks for a process and waits for it.
 - The jobs of processes: four stages with eight priorities each, "every N frames", jobs that several processes share, and those for processes that sleep.
 - `ActorModule.calc`: what runs before physics, what after it, and what already with the graphics calculation. `PhysicsModule` gives its two processes, between which physics will be.
+- `ActorBase`: making an actor with its components in the order of the exe, its steps in a frame before and after physics, fading in and out, pause masks, going home, sleeping and being deleted when far, groups of actors that sleep and go together, and changing into another one of its kind.
+- `PreActor`, `ActorMgr`: the place of an actor in the map while it is not there itself, the 8 reasons to refuse one, the numbers of actors, groups by constraints.
+- `GameActor`: what TotK adds. Which time rate counts for it, its own pauses, the simple calculation of actors far away, when it goes to sleep and wakes, and in which order it calls the game's components, from a table that was taken out of the exe.
 - The settings of each module. They are kept by their offset in the exe's object, as most have no known name.
 
 ## Stand-ins
@@ -85,14 +99,19 @@ Where the exe does something that is not built yet, the library notes it in `Mod
 | System tasks | `createSystemTasks` |
 | Jobs of ActorAIGroupMgr, FootprintMgr, PhysicsModule and SoundModule | Kinds of jobs that are not the calculation of a module. They run at the right place and do nothing |
 | "physics: world" and "physics: sensors" | The work of physics, `phive::DynamicsFramework::scheduleCalc` |
-| "actors: ActorMgr..." | The end of `ActorModule::calc`: `processFarDeleteGroups`, `metaCalc`, `postCalc`, `PlacementMgr::calc` (stages 4 and 7) |
+| "actors: PreActorMgr..." | The end of `ActorModule::calc`: `metaCalc` and `postCalc` of the places, `PlacementMgr::calc` (stage 7) |
+| "actors: component ..." | A component without a library behind it. It holds its data and is asked everything at the right time |
+| "actors: PreActor::createActor" | Making the actor of a place by the map's own rules (stage 7) |
+| "actors: the models that stand in for actors" | `PreActorRenderer` |
+| "actors: the collision and the nav mesh of a PreActor" | What stays in the world while the actor is not there |
+| "GameActor: what is culled by area and system" | `AreaCullingMgr`, `SystemCullingMgr` |
+| "GameActor: which signboards..." | `CraftSignboardMgrComponent` |
 | Stages of gsys | The graphics work, for another library |
 | `SystemExtensionInfo::update` | Messages of the console: focus, docked or not |
 | Queue for parameter files | Pausing, resuming and waiting for it. Files are loaded at once here |
 | Loading threads | Moving the second one to another core during the startup |
 | Threads for loading at boot | `BootupBackgroundWorkMgr` |
 | Work in the background once actors are ready | 0x7101057d9c |
-| Actor class "GameActor" | Stage 4 |
 | Scenes and last settings | `GameSystem::initialize` (stage 5) |
 | Controllers | `sead::ControllerMgr`: reading them, once a frame |
 | Scenes, RSDB manager | Two methods of `GameSystem` that nothing calls yet |
@@ -104,7 +123,8 @@ Where the exe does something that is not built yet, the library notes it in `Mod
 - **Time of the graphics chip** is an input. Without it, a picture stays 1/30 s.
 - **Memory of processes.** Each has a heap in the exe. If there is no memory for it, the process is not made. Here that never happens by itself.
 - **Threads that create processes.** On the console they work at the same time as the frame. Here they do all that waits at the end of `RunFrame`.
-- **Time rates of a core.** The exe keeps a rate for what each core works on at the moment. Those rates come with the actors (stage 4); until then every core has the first one.
+- **What `GameActor` does not do yet.** What it can be eaten or cooked as (+0x5a8), the size of its box from the info table or the model (+0x350), the blackboard value "IsDisableOutOfCollisionPhysicalPause", and who fills the list of actors that keep it (+0x628). Nothing here reads them except the last one, which stays empty until something fills it.
+- **Arc cosine.** The exe takes it from the math library of the console. .NET's is used here; the last digit can differ.
 - **Names.** `IModule` in the exe has nine more methods, at +0xb0, +0xc0, +0xd0, +0xd8, +0xe8, +0xf0, +0xf8, +0x100 and +0x108. The startup does not call them. They are left out: two give a description and a tool name, and what the others are for is not known yet.
 - **Settings** marked as `function`, `class` or `object` are addresses in the exe, not something that can run.
 
@@ -119,12 +139,26 @@ Against the exe's own code in an emulator, all without a difference:
 | Job graphs with random calls and little room | 3,000 |
 | Runs of 40 whole frames: each job with its core and time, and the whole state after each frame. With random pauses and time rates, also from inside modules, both job orders, fixed and changing present interval, the game's tables, made-up ones and the file that the exe takes if the pause table is missing | 80 |
 | Long random series of requests to processes: every call, state and list after each step. In part of them, whole frames with the exe's own `ActorModule::calc` in between | 1,400 |
+| The same for actors of the class `ActorBase`: every call to a component, and the state of actor and place after each step | 800 |
+| The same for `GameActor`, with every call it makes to the game's components | 630 (390 are kept here) |
+| The same with `GameActor`'s own rules for sleeping, waking and going | 805 (565 are kept here) |
 | Random job graphs on three cores that take turns at random. In 1,000 of them jobs often leave the middle of the queue | 5,000 |
 | Runs of 60 frame times with random time rates, and 3 with rates that last 254 frames and longer | 203 |
 | Runs of 60 present intervals with other limits. In 300 of them a scene fixes the interval and lets it go again | 1,300 |
 | Made-up tables for pauses and time rates, also with parents and with missing cells | 600 |
 
-The processes of those cases are made up: the exe's own class, whose methods answer at random and send requests themselves. The two managers at the end of `ActorModule::calc` were left out of them.
+The processes of those cases are made up: the exe's own class, whose methods answer at random and send requests themselves. The managers of places at the end of `ActorModule::calc` were left out of them.
+
+The answers of what is not built are made up in those cases, for the exe and the library alike: whether an actor is in view or watched, whether its place is within reach, whether something stands in for it. Three things do not show in them. They were read in the exe but not compared: changing into another actor when that succeeds, calls to physics that the compiler wrote into `GameActor` itself, and what the game's own components do.
+
+`--romactors` makes every one of the 15,369 actors of the romfs with all its components, runs it for some frames and deletes it. The result: 15,180 actors have 258,662 components, and every one comes, runs and goes as it should. The other 189 do not come, and must not: they have no files, or files that the exe refuses too (four doors, whose shape list has an empty path). This shows that nothing breaks. What the 155 kinds of components without a library would do is not part of it.
+
+Mistakes were put into the library on purpose, to see whether the checks find them. Not all were found. These stayed without a difference, so the matching rules were read in the exe but the cases do not prove them:
+
+- Frames, 4 of 44: whether a core first looks at its own job (makes no difference), taking a heap away without going up in the list, the pause of actors while drawing, old jobs that were already handed out.
+- Processes, 8: 0xff as a priority that also refuses, looking after processes that nobody owns, ids of the user, counting the low jobs, waiting for the drawing, the pause of the calculation, a queue with workers of its own, the "unsafe" mark.
+- `ActorBase`, 14 of 37: how far away fading ends, asking before sleep while fading, three of four pauses for far actors, looking for the nearest traverser each time, making tied actors and pairs at once, the limits of ties, of pairs and of the 9th mask, keeping the home place on waking, the make-up timer, the reason for the end of a fade, skipping the drawing at 16, and the number -1.
+- `GameActor`, 6 of 23: what the LOD component pauses (two), that a place whose actor is absent is not asked, that a paused actor is not found to be far, user state 27 (the actor of one place taking over another), and `WantsDelete` asking for the actor to be deleted.
 
 In the emulator, the bodies of the modules' prepare and calculation methods, of the jobs in the stand-in table, of `GameSystem`'s methods and of the calls in the stand-in table are not run. Only their order is recorded.
 

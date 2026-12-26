@@ -62,6 +62,8 @@ public class ActorArg : ProcessArg
     public ActorCopyConfig? Copy { get; init; }
     /// <summary>The files of the actor.</summary>
     public Actor? Data { get; init; }
+    /// <summary>The actor has no pack, or no ActorParam in it.</summary>
+    public bool HasNoFiles { get; init; }
 }
 
 public sealed class ActorCopyConfig { public required Transform Home { get; init; } public Dictionary<int, (string Type, object Config)> Components { get; } = []; }
@@ -78,7 +80,7 @@ public partial class ActorBase : BaseProc
     /// <summary>Constructor (0x7100be7380).</summary>
     public ActorBase(ActorMgr actors, ProcessArg arg) : base(actors.Processes, arg)
     {
-        Actors = actors; Data = (arg as ActorArg)?.Data; _priority = (arg as ActorArg)?.CalcPriority; actors.OnMade(); Number = actors.NextNumber(); _nextPosition.X = NaN; _nextRotation.R00 = NaN; ActorFlags = ActorFlags.HidesPreActor | ActorFlags.Always17; _state = 0x01ff0000;
+        Actors = actors; Data = (arg as ActorArg)?.Data; _hasNoFiles = (arg as ActorArg)?.HasNoFiles == true; _priority = (arg as ActorArg)?.CalcPriority; actors.OnMade(); Number = actors.NextNumber(); _nextPosition.X = NaN; _nextRotation.R00 = NaN; ActorFlags = ActorFlags.HidesPreActor | ActorFlags.Always17; _state = 0x01ff0000;
     }
 
     public ActorMgr Actors { get; }
@@ -116,12 +118,14 @@ public partial class ActorBase : BaseProc
     internal byte Calculated;
     /// <summary>+0x4b1. Bit 0: it sleeps because it should not be there. Bit 1: physics has a home of its own. Bit 2: effects and sounds run.</summary>
     internal byte Presence;
+    /// <summary>GameActor writes the velocities in some cases by itself.</summary>
+    protected void ClearVelocities() => Velocity = AngularVelocity = LastVelocity = LastAngularVelocity = default;
     /// <summary>+0x3d0.</summary>
     public BaseProc? LinkedActor => _link.Process;
     public BoundingBox Bounds { get; set; } = new(new(float.MaxValue), new(-float.MaxValue));
 
     internal bool Has(ActorFlags f) => (ActorFlags & f) != 0;
-    private void Set(ActorFlags f, bool on) => ActorFlags = on ? ActorFlags | f : ActorFlags & ~f;
+    protected void Set(ActorFlags f, bool on) => ActorFlags = on ? ActorFlags | f : ActorFlags & ~f;
 
     // ---- components ----
     /// <summary>In the order of their slots. A component that has more than one slot is only in the one that it belongs to.</summary>
@@ -134,15 +138,15 @@ public partial class ActorBase : BaseProc
     /// <summary>Puts a component in its slot, and others in which it can be found as well.</summary>
     protected internal void AddComponent(int slot, Component c, params ReadOnlySpan<int> also) { _slots[slot] = c; _owner.Add(slot); _order.Add(c); foreach (int a in also) _slots.TryAdd(a, c); }
 
-    private BlackboardComponent? Blackboard => Get<BlackboardComponent>(ComponentSlots.Blackboard);
-    private ModelComponent? Model => Get<ModelComponent>(ComponentSlots.Model);
-    private ModelInfoComponent? ModelInfo => Get<ModelInfoComponent>(ComponentSlots.ModelInfo);
-    private ModelBindComponent? ModelBind => Get<ModelBindComponent>(ComponentSlots.ModelBind);
-    private ASComponent? AS => Get<ASComponent>(ComponentSlots.AS);
-    private PhysicsComponent? Physics => Get<PhysicsComponent>(ComponentSlots.Physics);
-    private XLinkComponent? XLink => Get<XLinkComponent>(ComponentSlots.XLink);
-    private XLinkSubComponent? XLinkSub => Get<XLinkSubComponent>(ComponentSlots.XLinkSub);
-    private LODComponent? LOD => Get<LODComponent>(ComponentSlots.LOD);
+    protected BlackboardComponent? Blackboard => Get<BlackboardComponent>(ComponentSlots.Blackboard);
+    protected ModelComponent? Model => Get<ModelComponent>(ComponentSlots.Model);
+    protected ModelInfoComponent? ModelInfo => Get<ModelInfoComponent>(ComponentSlots.ModelInfo);
+    protected ModelBindComponent? ModelBind => Get<ModelBindComponent>(ComponentSlots.ModelBind);
+    protected ASComponent? AS => Get<ASComponent>(ComponentSlots.AS);
+    protected PhysicsComponent? Physics => Get<PhysicsComponent>(ComponentSlots.Physics);
+    protected XLinkComponent? XLink => Get<XLinkComponent>(ComponentSlots.XLink);
+    protected XLinkSubComponent? XLinkSub => Get<XLinkSubComponent>(ComponentSlots.XLinkSub);
+    protected LODComponent? LOD => Get<LODComponent>(ComponentSlots.LOD);
 
     // ---- made ready ----
     /// <summary>prepare (0x7102453b94).</summary>
@@ -174,6 +178,7 @@ public partial class ActorBase : BaseProc
     private readonly ProcessJobLink?[] _jobs = new ProcessJobLink?[4];
     /// <summary>+0x20: the place of its jobs in each stage.</summary>
     public byte CalcPriority => (byte)(_priority ?? PreActor?.Info.CalcPriority ?? ActorCalcPriority.Default); private readonly ActorCalcPriority? _priority;
+    private readonly bool _hasNoFiles;
     protected virtual bool CreateBlackboardAccessor() => true;
     /// <summary>
     /// initializeActor_ (0x7100e58ce0): it stands where its PreActor says, and gets its components. They are made in the order of their slots, and made ready in the steps
@@ -183,7 +188,7 @@ public partial class ActorBase : BaseProc
     {
         if (PreActor is not { } p) return false;
         Transform = Home = p.Transform; Scale = p.Scale; Velocity = AngularVelocity = LastVelocity = LastAngularVelocity = default;
-        if (Data == null) return true;
+        if (_hasNoFiles) return false; if (Data == null) return true;
         if (Data.Refusals.Count > 0) return false;
         foreach (var c in Data.Components.OrderBy(c => c.Slot)) AddComponent(c.Slot, Actors.MakeComponent(this, c), [.. Enumerable.Range(0, Data.Slots.Count).Where(i => Data.Slots[i] == c && i != c.Slot)]);
         _order.Clear(); foreach (var c in Data.InitializeOrder) _order.Add(_slots[c.Slot]);
@@ -240,10 +245,10 @@ public partial class ActorBase : BaseProc
     protected virtual bool IsIgnitableActor() => true;
     /// <summary>0x290.</summary>
     protected virtual bool IsValidPresence() => true;
-    private ActorFlags PresenceBit => (Manager.Frame & 1) != 0 ? ActorFlags.PresentOdd : ActorFlags.PresentEven;
+    protected ActorFlags PresenceBit => (Manager.Frame & 1) != 0 ? ActorFlags.PresentOdd : ActorFlags.PresentEven;
     internal bool IsPresenceKnown => Has(ActorFlags.PresenceKnown);
     internal bool IsPresentBefore => Has((Manager.Frame & 1) != 0 ? ActorFlags.PresentEven : ActorFlags.PresentOdd);
-    private void UpdatePresence() { Set(PresenceBit, !PreActor!.Has(PreActorFlags.UsesPlacement) || Actors.Placement.IsPresent(this)); ActorFlags |= ActorFlags.PresenceKnown; }
+    protected void UpdatePresence() { Set(PresenceBit, !PreActor!.Has(PreActorFlags.UsesPlacement) || Actors.Placement.IsPresent(this)); ActorFlags |= ActorFlags.PresenceKnown; }
 
     // ---- begins, sleeps, pauses, goes ----
     /// <summary>onReset (0x7100eb6ea4).</summary>
@@ -273,7 +278,6 @@ public partial class ActorBase : BaseProc
     protected internal override void OnDelete() { if ((Calculated & 0x20) != 0) LeaveAI(); LOD?.RemoveFromList(); Physics?.RemoveFromWorld(); OnDeleteActor(); if (PreActor is { Actor: not null } p) p.ActorMark |= 1; }
     protected virtual void OnDeleteActor() { }
 
-    /// <summary>preFinalize (0x7100f485cc): the components can hold it up.</summary>
     /// <summary>preFinalize (0x7100f485cc): the components of the game are asked before those of the engine (the lists of getComponentFactory). All are asked, even when one says no.</summary>
     protected internal override bool PreFinalize() { bool all = true; foreach (var c in Owned().OrderBy(o => o.Slot < ComponentSlots.FirstOfGame).Select(o => o.Component).ToList()) all &= c.PreFinalize(); if (all && _registered) Actors.Unregister(this); return all; }
     protected internal override void OnFinalize() { if (PreActor is { Actor: not null } p) p.ActorMark |= 1; _pauseMasks.Clear(); _maskRoom = 0; }
@@ -341,8 +345,13 @@ public partial class ActorBase : BaseProc
     /// <summary>updateUserState (0x7101407150): with bit 26 it gets a PreActor of its own, away from the map.</summary>
     protected internal override ProcessFlags UpdateUserState(ProcessFlags state)
     {
-        if (((uint)state & 0x4000000) != 0 && PreActor is { } old && Actors.CreatePreActor(old.Info.Name, out _) is { } p) { old.ReferenceCount--; p.ReferenceCount++; p.Actor = this; PreActor = p; }
-        return 0;
+        if (((uint)state & 0x4000000) != 0) ChangePreActor((p, old) => p.CopyToDynamic(old, Actors)); return 0;
+    }
+    /// <summary>It goes on with a PreActor of its own.</summary>
+    protected bool ChangePreActor(Func<PreActor, PreActor, bool> takeOver)
+    {
+        if (PreActor is not { } old || Actors.CreatePreActor(old.Info.Name, out _, p => takeOver(p, old)) is not { } p) return false;
+        old.ReferenceCount--; p.ReferenceCount++; PreActor = p; return true;
     }
     /// <summary>turnDynamic (0x7102452d90): it does not depend on the map from here on.</summary>
     public bool TurnDynamic() => PreActor == null || PreActor.Has(PreActorFlags.IsDynamic) || CanTurnDynamic() && PushStateRequest((ProcessFlags)(1u << 26));
@@ -389,7 +398,7 @@ public partial class ActorBase : BaseProc
     /// <summary>updateFarDeleteGroup (0x71024536b0).</summary>
     protected virtual void UpdateFarDeleteGroup() { if (ModelBind?.FarDeletePartner is { } a) Actors.MakePair(this, a); }
     /// <summary>updateFarDelete (0x7100f46898).</summary>
-    private void UpdateFarDelete()
+    protected void UpdateFarDelete()
     {
         if ((_state & 0xc00) != 0) return;
         bool far = (_state & 0x3c0) == 0 && Actors.HasPlacement && IsFarDelete(); FarDelete.Update(Actors.CalcFrame, far); PreActor!.FarGroup?.Update(Actors.CalcFrame, far);
