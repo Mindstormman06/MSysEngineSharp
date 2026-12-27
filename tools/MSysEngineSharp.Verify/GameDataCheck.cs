@@ -44,6 +44,10 @@ static class GameDataCheck
 
     internal static T One(T t) => t is T.Bool64bitKey ? t : (T)((int)t & ~1);
     private static bool IsArray(T t) => t != T.Bool64bitKey && ((int)t & 1) != 0;
+    // For which kinds the exe has a function by itself, that looks among the flags with and without "Array"
+    private static readonly HashSet<T> GetOf = [T.Bool, T.BoolArray, T.Int, T.IntArray, T.Float, T.FloatArray, T.Enum, T.EnumArray, T.Vector3, T.String64, T.UInt, T.UIntArray, T.UInt64, T.String32], DirectOf = [T.Bool, T.BoolArray, T.Int, T.IntArray, T.Float, T.FloatArray, T.Enum, T.String64, T.String64Array],
+        SetOf = [T.Bool, T.Int, T.IntArray, T.Float, T.Enum, T.Vector3, T.String64, T.UInt, T.UInt64, T.Vector2Array, T.String32], AddOf = [T.Int, T.IntArray, T.Float, T.FloatArray, T.Vector3, T.Vector3Array];
+    private static T? Other(T t, HashSet<T> of) => t != T.Bool64bitKey && of.Contains((T)((int)t ^ 1)) ? (T)((int)t ^ 1) : null;
     private static string Bits(float f) => float.IsNaN(f) ? "7fc00000" : BitConverter.SingleToUInt32Bits(f).ToString("x8");
     internal static string Show(object? v) => v switch { null => "-", bool b => b ? "1" : "0", int i => i.ToString(CultureInfo.InvariantCulture), uint u => u.ToString("x8"), ulong l => l.ToString("x"), float f => Bits(f), Vector3 x => $"{Bits(x.X)} {Bits(x.Y)} {Bits(x.Z)}", Vector2 x => $"{Bits(x.X)} {Bits(x.Y)}", byte[] b => Convert.ToHexStringLower(b), string s => $"\"{SaveDataCheck.Shown(s)}\"", _ => v.ToString()! };
     private static string Room(GameDataMgr m, T t, uint h, object? v) => v is byte[] ? $" of {m.Store<byte[]>(t).Find(h)!.Room}" : "";
@@ -83,11 +87,11 @@ static class GameDataCheck
         T.Vector3 => new Vector3(Floats[r.Next(13)], Floats[r.Next(13)], Floats[r.Next(13)]),
         _ => Texts[r.Next(Texts.Length)],
     };
-    private static bool Set(GameDataMgr m, T t, uint h, int i, object v, bool add) => v switch
+    private static bool Set(GameDataMgr m, T t, uint h, int i, object v, bool add, bool both = false) => v switch
     {
-        bool x => Do(m, t, h, i, add, x), int x => Do(m, t, h, i, add, x), uint x => Do(m, t, h, i, add, x), ulong x => Do(m, t, h, i, add, x), float x => Do(m, t, h, i, add, x), Vector2 x => Do(m, t, h, i, add, x), Vector3 x => Do(m, t, h, i, add, x), byte[] x => Do(m, t, h, i, add, x), _ => Do(m, t, h, i, add, (string)v),
+        bool x => Do(m, t, h, i, add, both, x), int x => Do(m, t, h, i, add, both, x), uint x => Do(m, t, h, i, add, both, x), ulong x => Do(m, t, h, i, add, both, x), float x => Do(m, t, h, i, add, both, x), Vector2 x => Do(m, t, h, i, add, both, x), Vector3 x => Do(m, t, h, i, add, both, x), byte[] x => Do(m, t, h, i, add, both, x), _ => Do(m, t, h, i, add, both, (string)v),
     };
-    private static bool Do<V>(GameDataMgr m, T t, uint h, int i, bool add, V v) => i == int.MinValue ? add ? m.Add(t, h, v) : t == T.Vector2 ? m.Set(t, h, 0, v) /* the exe has only the setter with an index */ : m.Set(t, h, v) : add ? m.Add(t, h, i, v) : m.Store<V>(t + 1).Set(h, i, v);
+    private static bool Do<V>(GameDataMgr m, T t, uint h, int i, bool add, bool both, V v) => i == int.MinValue ? add ? m.Add(t, h, v) : t == T.Vector2 ? m.Set(t, h, 0, v) /* the exe has only the setter with an index */ : m.Set(t, h, v) : add ? m.Add(t, h, i, v) : both ? m.Set(t, h, i, v) : m.Store<V>(t + 1).Set(h, i, v);
     private static void Set(GameDataMgr m, T t, StructHandle s, uint name, object v, bool add) { switch (v) { case bool x: m.Set(t, s, name, x); break; case int x: if (add) m.Add(t, s, name, x); else m.Set(t, s, name, x); break; case float x: if (add) m.Add(t, s, name, x); else m.Set(t, s, name, x); break; case ulong x: m.Set(t, s, name, x); break; case Vector2 x: m.Set(t, s, name, x); break; case byte[] x: m.Set(t, s, name, x); break; case uint x: m.Set(t, s, name, x); break; case Vector3 x: m.Set(t, s, name, x); break; case string x: m.Set(t, s, name, x); break; } }
 
     internal static string Changes(GameDataMgr m)
@@ -150,12 +154,19 @@ static class GameDataCheck
             {
                 var (t, h) = pool[r.Next(pool.Count)]; var (_, n, c) = Look(m, t, h, -1); int i = n > 0 ? r.Next(Math.Min(n, 4)) : 0; bool add = r.Next(3) == 0 && (t is T.Int or T.IntArray or T.Float or T.FloatArray or T.Vector3 or T.Vector3Array);
                 if (IsArray(t) && t is not (T.Vector3Array or T.FloatArray) && r.Next(8) == 0) i = n + 1;
-                var v = Value(One(t), r, c); bool ok = t == T.Bool64bitKey ? m.SetKey(h, (bool)v) : Set(m, One(t), (uint)h, IsArray(t) ? i : int.MinValue, v, add);
+                var v = Value(One(t), r, c);
+                if (r.Next(4) == 0 && Other(t, add ? AddOf : SetOf) is { } w)
+                {
+                    if (IsArray(w)) i = r.Next(3) - 1; bool did = Set(m, One(t), (uint)h, IsArray(w) ? i : int.MinValue, v, add, true);
+                    o.Add($"{(add ? "add" : "set")} {t} as {w} {h:x} {i} {(IsArray(w) ? did ? "1" : "0" : "")}"); continue;
+                }
+                bool ok = t == T.Bool64bitKey ? m.SetKey(h, (bool)v) : Set(m, One(t), (uint)h, IsArray(t) ? i : int.MinValue, v, add);
                 o.Add($"{(add ? "add" : "set")} {t} {h:x} {i} {(IsArray(t) ? ok ? "1" : "0" : "")}");
             }
             else if (what < 8)
             {
                 var (t, h) = pool[r.Next(pool.Count)]; int n = Look(m, t, h, -1).Count, i = IsArray(t) ? r.Next(n + 2) - 1 : 0; bool direct = r.Next(2) != 0;
+                if (r.Next(4) == 0 && Other(t, direct ? DirectOf : GetOf) is { } w) { if (IsArray(w)) i = r.Next(3) - 1; o.Add($"get{(direct ? "Direct" : "")} {t} as {w} {h:x} {i} {Show(Get(m, One(t), (uint)h, IsArray(w) ? i : int.MinValue, direct))}"); continue; }
                 if (direct ? t is not (T.Bool or T.BoolArray or T.Int or T.IntArray or T.Float or T.FloatArray or T.Enum or T.String64 or T.String64Array) : t is T.String64Array) continue;
                 var value = t == T.Bool64bitKey ? m.TryGetKey(h, out bool k) ? k : null : Get(m, One(t), (uint)h, IsArray(t) ? i : int.MinValue, direct);
                 o.Add($"get{(direct ? "Direct" : "")} {t} {h:x} {i} {Show(value)}{(t == T.Bool64bitKey ? "" : Room(m, t, (uint)h, value))}");

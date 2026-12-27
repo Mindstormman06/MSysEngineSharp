@@ -74,7 +74,7 @@ sealed class ActorCheck : ProcessCheck
         protected override bool InitializeActor(MSysEngineSharp.Systems.EngineHeap heap)
         {
             bool ok = _c.Answer() < 9; base.InitializeActor(heap);
-            foreach (int x in _slots) AddComponent(x, x switch { 0 => new Blackboard(_c, this), 1 => new Model(_c, this), 2 => new ModelInfoComponent2(_c, this), 8 => new AS(_c, this), 10 => new Physics(_c, this), 13 => new XLink(_c, this), 14 => new XLinkSub(_c, this), 16 => new Reaction(_c, this), 17 => new EventMember(_c, this), 18 => new Performer(_c, this), 19 => new Beforehand(_c, this), _ => new Plain(_c, this, x) }, x == 23 ? [24] : []);
+            foreach (int x in _slots) AddComponent(x, x switch { 0 => new Blackboard(_c, this), 1 => new Model(_c, this), 2 => new ModelInfoComponent2(_c, this), 8 => new AS(_c, this), 10 => new Physics(_c, this), 13 => new XLink(_c, this), 14 => new XLinkSub(_c, this), 16 => new Reaction(_c, this), 17 => new EventMember(_c, this), 18 => new Performer(_c, this), 19 => new Beforehand(_c, this), 22 => new Lod(_c, this), _ => new Plain(_c, this, x) }, x == 23 ? [24] : []);
             Say($"initializeActor {No} {Bit(ok)}"); return ok;
         }
         protected internal override void FinishInitialization(ProcessResult result, ProcessArg arg)
@@ -129,7 +129,7 @@ sealed class ActorCheck : ProcessCheck
         protected override bool InitializeActor(MSysEngineSharp.Systems.EngineHeap heap)
         {
             bool ok = _c.Answer() < 9; base.InitializeActor(heap);
-            foreach (int x in _slots) AddComponent(x, x switch { 0 => new Blackboard(_c, this), 1 => new Model(_c, this), 2 => new ModelInfoComponent2(_c, this), 8 => new AS(_c, this), 10 => new Physics(_c, this), 13 => new XLink(_c, this), 14 => new XLinkSub(_c, this), 16 => new Reaction(_c, this), 17 => new EventMember(_c, this), 18 => new Performer(_c, this), 19 => new Beforehand(_c, this), _ => new Plain(_c, this, x) }, x == 23 ? [24] : []);
+            foreach (int x in _slots) AddComponent(x, x switch { 0 => new Blackboard(_c, this), 1 => new Model(_c, this), 2 => new ModelInfoComponent2(_c, this), 8 => new AS(_c, this), 10 => new Physics(_c, this), 13 => new XLink(_c, this), 14 => new XLinkSub(_c, this), 16 => new Reaction(_c, this), 17 => new EventMember(_c, this), 18 => new Performer(_c, this), 19 => new Beforehand(_c, this), 22 => new Lod(_c, this), _ => new Plain(_c, this, x) }, x == 23 ? [24] : []);
             Say($"initializeActor {No} {Bit(ok)}"); return ok;
         }
         protected internal override void FinishInitialization(ProcessResult result, ProcessArg arg)
@@ -186,6 +186,33 @@ sealed class ActorCheck : ProcessCheck
     sealed class Plain(ActorCheck c, ActorBase a, int slot) : Component(a, null)
     {
         readonly Teller _say = new(c, a, slot);
+        protected internal override void PostInitialize() => _say.Do("postInitialize");
+        protected internal override void Reset() => _say.Do("reset");
+        protected internal override void OnScale(Vector3 from, Vector3 to) => _say.Scale(from, to);
+        protected internal override void OnSleep() => _say.Do("sleep");
+        protected internal override void OnPause() => _say.Do("pause");
+        protected internal override void OnCancelPause() => _say.Do("cancelPause");
+        protected internal override bool PreFinalize() => _say.Finalize();
+        protected internal override void Finalize_() => _say.Do("finalize");
+        protected internal override void Dispose() => _say.Do("dispose");
+    }
+    // what the component of the exe has worked out is given; the rules that ActorBase and GameActor make of it are the ones compared
+    sealed class Lod(ActorCheck c, ActorBase a) : LODComponent(a, null)
+    {
+        readonly Teller _say = new(c, a, 22); readonly int _pre = ((Pre)a.PreActor!).No; public ulong Bits; public uint Low, Far, Every = 0; public int Own, Hold;
+        bool B(int i) => (Bits >> i & 1) != 0; bool L(int i) => (Low >> i & 1) != 0;
+        public override bool ForbidsSleepJob => _pre % 3 == 0;
+        protected internal override bool FixesPostCalcInterval => _pre % 2 == 1;
+        protected internal override bool RunsEveryFrame => Every == 1 && Own == 0;
+        protected internal override bool KeepsPostCalc => (Far >> 3 & 1) != 0;
+        protected internal override bool KeepsNear => (Far >> 17 & 1) != 0;
+        protected internal override bool IsKeptAwake => B(39);
+        protected internal override bool SkipsCalc => B(53);
+        protected internal override bool SkipsEffects => L(10);
+        protected internal override bool SkipsDraw => L(11);
+        protected internal override uint SimplePause => L(1) && L(2) ? B(19) ? 0x101u : 1 : 0;
+        protected internal override uint GetPauseMask() => (L(4) ? 0xe040u : 0) | (L(12) && B(19) || L(13) ? 0x100u : 0) | (L(5) && !B(62) ? (Hold & 4) != 0 ? 0x1000u : 0x800 : 0) | (L(7) ? 0x2000u : 0) | (L(8) ? 0x20000u : 0);
+        public string Shown => $"{Bit(DrawSkipRequested)} {Bit(LaterJobsAreOff)} {PushedPause:x} jobs {string.Join(' ', Enumerable.Range(0, 4).Select(j => Actor.JobInterval(j)?.ToString() ?? "-"))}";
         protected internal override void PostInitialize() => _say.Do("postInitialize");
         protected internal override void Reset() => _say.Do("reset");
         protected internal override void OnScale(Vector3 from, Vector3 to) => _say.Scale(from, to);
@@ -393,7 +420,7 @@ sealed class ActorCheck : ProcessCheck
         _out.Add($"gives {No(_m.Create(r))}"); r.Dispose();
     }
 
-    static readonly HashSet<string> OfActor = ["pos", "rot", "scale", "home", "mask", "unmask", "pre", "bits", "state", "fades", "xlink", "event", "fadeDelete", "fadeSleep", "fadePause", "cancelFade", "farpause", "pair", "wake", "force", "teleport", "direct", "homepos", "unignore", "skip", "use", "asks"];
+    static readonly HashSet<string> OfActor = ["pos", "rot", "scale", "home", "mask", "unmask", "pre", "bits", "state", "fades", "xlink", "event", "fadeDelete", "fadeSleep", "fadePause", "cancelFade", "farpause", "pair", "wake", "force", "teleport", "direct", "homepos", "unignore", "skip", "use", "asks", "lod"];
     protected override bool Request(string[] a)
     {
         if (a[0] is not ("mask" or "unmask")) return base.Request(a);
@@ -432,6 +459,7 @@ sealed class ActorCheck : ProcessCheck
             case "state": a!.StateBits = a.StateBits & ~H(1) | H(2); break;
             case "fades": if (a!.GetComponent(ComponentSlots.ModelInfo) is ModelInfoComponent mi) mi.Fade = (ModelInfoComponent.FadeFlags)N(1); break;
             case "xlink": if (a!.GetComponent(ComponentSlots.XLink) is XLinkComponent x) x.Flags = (XLinkComponent.XLinkFlags)N(1); break;
+            case "lod": if (a!.GetComponent(ComponentSlots.LOD) is Lod l) { l.Bits = Convert.ToUInt64(v[1], 16); l.Low = Convert.ToUInt32(v[2], 16); l.Hold = N(3); l.Every = (uint)N(4); l.Own = N(5); l.Far = Convert.ToUInt32(v[6], 16); } break;
             case "event": if (a!.GetComponent(ComponentSlots.EventMember) is EventMemberComponent e) e.IsAnimatedByEvent = v[1] == "1"; break;
             case "fadeDelete": Result(a!.RequestFadeOutDelete(N(1))); break;
             case "fadeSleep": Result(a!.RequestFadeOutSleep(N(1))); break;
@@ -464,6 +492,7 @@ sealed class ActorCheck : ProcessCheck
             Say($"a{i}", $"{(uint)a.ActorFlags:x} {a.StateBits:x} mask {a.PauseMask:x} calc {a.Calculated:x} {a.Presence:x} no {a.Number} far {a.FarDelete.Status:x} {Bit(a.FarDelete.Parent != null)} rate {B(a.TimeRate)}");
             Say($"m{i}", $"{Words(a.Transform)} home {Words(a.Home)}"); Say($"v{i}", $"{B(a.Velocity)} {B(a.AngularVelocity)} last {B(a.LastVelocity)} {B(a.LastAngularVelocity)} scale {B(a.Scale)}"); Say($"n{i}", $"{B(at)} {Turn(turn)}");
             Say($"c{i}", $"{(int)((a.GetComponent(2) as ModelInfoComponent)?.Fade ?? 0):x} {(uint)((a.GetComponent(13) as XLinkComponent)?.Flags ?? 0):x} {Bit((a.GetComponent(16) as Reaction)?.IsPaused == true)} {Bit((a.GetComponent(10) as Physics)?.ClothPaused == true)}");
+            if (a.GetComponent(ComponentSlots.LOD) is Lod l) Say($"l{i}", l.Shown);
         }
         foreach (var p in _pres) Say($"pre{p.No}", $"{(uint)p.Flags:x} mark {p.ActorMark} far {(p.FarGroup is { } g ? g.Status.ToString("x") : "-")}{(p.Simultaneous is { } w ? $" with {w.Checked:x} {Bit(w.Waits)}" : "")} place {Words(p.Transform)} {B(p.Scale)}");
         if (_sleep) for (int i = 0; i < _procs.Count; i++) if (Live(i) && B(((GameActor)_procs[i]).HomeTimer) + ((((GameActor)_procs[i]).GameFlags & GameActorFlags.SleepsWhenFar) != 0 ? " home" : "") is var h && (h != "00000000" || _hadTimer.Contains(i))) { _hadTimer.Add(i); Say($"t{i}", h); }

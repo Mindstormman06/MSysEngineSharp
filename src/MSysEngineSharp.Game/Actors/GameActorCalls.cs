@@ -33,6 +33,13 @@ public abstract class GameComponent(ActorBase actor, MSysROMSharp.Actor.ActorCom
     protected internal virtual (System.Numerics.Vector3? Position, float Sin, float Cos)? GetStartPlace() => null;
 }
 
+/// <summary>GameModelController (slot 80).</summary>
+public abstract class ModelController(ActorBase actor, MSysROMSharp.Actor.ActorComponent? data) : GameComponent(actor, data)
+{
+    /// <summary>+0xc0: a link to another actor, which is there.</summary>
+    protected internal virtual bool HasLinkedActor => false;
+}
+
 /// <summary>A component by which the actor can be attached to another one: EquipmentBase, Attachment and Shootable (slots 69, 36, 136).</summary>
 public abstract class Attachable(ActorBase actor, MSysROMSharp.Actor.ActorComponent? data) : GameComponent(actor, data)
 {

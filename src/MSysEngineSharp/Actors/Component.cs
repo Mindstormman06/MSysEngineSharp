@@ -209,6 +209,16 @@ public class LODComponent(ActorBase actor, ActorComponent? data) : Component(act
     public virtual bool ForbidsSleepJob => false;
     /// <summary>+0xb6, bit 5: the actor does not calculate.</summary>
     protected internal virtual bool SkipsCalc => false;
+    /// <summary>+0xae is 1 and +0x83 is 0: its jobs run in every frame, and none of them has an interval of its own. Then GameActor may end its frame early, see <see cref="LaterJobsAreOff"/>.</summary>
+    protected internal virtual bool RunsEveryFrame => false;
+    /// <summary>+0x5c, bit 3: postCalc runs also while the actor calculates only the least.</summary>
+    protected internal virtual bool KeepsPostCalc => false;
+    /// <summary>LODParam IsFixPostCalcJobInterval: the actor leaves the interval of that job alone.</summary>
+    protected internal virtual bool FixesPostCalcInterval => false;
+    /// <summary>+0xb6, bit 4: the actor took the later jobs out of this frame. Who sets the intervals puts them back.</summary>
+    public bool LaterJobsAreOff { get; set; }
+    /// <summary>+0xb8: what the actor's pause was last set to. It is remembered even if there was no room for it.</summary>
+    internal uint PushedPause;
     /// <summary>What the actor should leave out for being far away. 0: nothing.</summary>
     protected internal virtual uint GetPauseMask() => 0;
     /// <summary>+0xbc, bit 10.</summary>

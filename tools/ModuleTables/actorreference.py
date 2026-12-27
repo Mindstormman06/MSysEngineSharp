@@ -17,7 +17,7 @@ def request(r, inside):
     name = lambda: r.choice([0x11111111, 0x22222222, 0xa0b0c0d0, 0x33333333, 0x44444444, 0x55555555, 0x66666666, 0x77777777, 0x88888888, 0x99999999])
     v = {'mask': lambda: [name(), sum(1 << b for b in (2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 16, 17, 18, 20) if r.random() < r.choice([0, .1, .4]))], 'unmask': lambda: [name()], 'dep': lambda: [r.randrange(1000)], 'undep': lambda: [r.randrange(1000)], 'delete': lambda: [r.choice([0, 0, 1, 2, 3, 3, 3, 4, 5, 6, 8])], 'sleep': lambda: [r.randrange(11)], 'wake': lambda: [r.choice([1 << r.randrange(11), 0x7ff, 0x7ff]), 0], 'pause': lambda: [r.randrange(6)], 'unpause': lambda: [0x3f], 'reset': lambda: [], 'push': lambda: [r.choice([27, 28, 29, 30, 31])]}[k]()
     return ':'.join(map(str, [k, i, *v]))
-ALL = (0, 1, 2, 8, 10, 13, 14, 16, 17, 18, 19, 23)
+ALL = (0, 1, 2, 8, 10, 13, 14, 16, 17, 18, 19, 22, 23)
 def case(e, out, r, length):
     size = (40, 20, 60, 60, 8, 16, 16); e.start(*size); e.shown_a = {}; e.moved = (0,) * 12; out.append('case\t' + ' '.join(map(str, size))); calm = r.choice(['01234', '0123456', '012345678', '0', '34567']); talk = r.choice([0, 0, 0, .1, .4]); no = 0; places = []; bonds = []; loose = []; quiet = r.random() < .3
     def do(*a):
@@ -33,6 +33,10 @@ def case(e, out, r, length):
         if t % 3 == 0:
             for j in range(n):
                 if e.live(j) and r.random() < .4: do('asks', j, r.randrange(2))
+        for j in range(n):
+            if e.live(j) and r.random() < .06:
+                if r.random() < .15: do(*r.choice([('force', j, floats(*spot(r, places[j]), *turn(r)), r.randrange(2)), ('teleport', j, floats(*spot(r, places[j]), *turn(r))), ('direct', j, floats(r.choice([1, 2, .5, 3])), floats(*spot(r, places[j]), *turn(r))), ('homepos', j, floats(*spot(r))), ('unignore', j), ('skip', j, r.randrange(2)), ('use', j, r.randrange(2))]))
+                else: b = r.choice([.05, .3, .5]); far = r.random() < .5; do('lod', j, '%x' % sum(1 << x for x in (17, 19, 39, 53, 62) if r.random() < b * (.3 if x == 53 else 1)), '%x' % (sum(1 << x for x in (1, 2, 4, 5, 7, 8, 10, 11, 12, 13) if r.random() < b) | (6 if far else 0)), r.choice([0, 4]), r.choice([1, 1, 1, 0, 2, 3]), r.choice([0, 0, 0, 1]), '%x' % sum(1 << x for x in (3, 17) if r.random() < .3))
         k = r.random(); i = r.randrange(n) if n else 0
         live = [j for j in range(n) if e.live(j)]
         if loose and k < .5 and all(e.live(j) for j in loose):      # begin together

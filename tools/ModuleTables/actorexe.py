@@ -142,6 +142,7 @@ class ActorExe(ProcExe):
             if x == 8: e = s.zero(0x40); k = s.zero(0x200); s.w(m + 0x18, e); s.w(e + 0x18, k); s.comp[k] = s.comp[m]; u.mem_write(m + 0x98, struct.pack('<f', 1.5))
             if x == 10: s.w(m + 0x38, o)
             if x == 13: u.mem_write(m + 0x88, struct.pack('<I', 4))
+            if x == 22: d = s.zero(0x200); p = s.zero(0x200); i = s.pre_no[c['pre']]; s.w(m + 0x18, d); s.w(d + 0x150, p); u.mem_write(p + 0xbd, b'\1'); u.mem_write(p + 0x9c, bytes([i % 3 == 0])); u.mem_write(p + 0xe2, b'\1'); u.mem_write(p + 0xad, bytes([i % 2]))        # LODParam with its own AlwaysForbidCalcOnSleepJob and IsFixPostCalcJobInterval
         if 23 in c['comps']: s.w(arr + 8 * 24, s.q(arr + 8 * 23)); u.mem_write(own + 24, bytes([23]))
         q = s.put(bytes(order)); s.w(o + 0x220, n, arr, n, own, len(order), q); u.mem_write(o + 0x250, bytes([len(order)])); c['arr'] = arr
     def _ctrap(s, u, a, z, ud):
@@ -149,6 +150,7 @@ class ActorExe(ProcExe):
         n = OWN.get((x, k)) or COMMON.get(k)
         if not n: raise Exception('component %d method %x' % (x, k))
         if n == 'model': s.ret(s.q(m + 0x100)); return
+        if x == 22 and n == 'reset': u.mem_write(m + 0xb8, bytes(4))       # as its own onReset (0x7100d39708)
         if n == 'get':
             d = s.answer(); v = int(d == 8); s.log('c%d' % x, n, i, v); s.ret(v)
             if v: u.mem_write(s.x(1), struct.pack('<12f', *s.moved))
@@ -211,6 +213,9 @@ class ActorExe(ProcExe):
         elif k == 'xlink':
             m = s.q(s.q(o + 0x228) + 0x68) if s.q(o + 0x228) else 0
             if m: u.mem_write(m + 0x88, struct.pack('<I', n(1)))
+        elif k == 'lod':        # what this component found out: bits of +0xb0, +0xbc, +0xbf, +0xae, +0x83, +0x5c
+            m = s.q(s.q(o + 0x228) + 0xb0) if s.q(o + 0x228) else 0
+            if m: s.w(m + 0xb0, s.q(m + 0xb0) & ~LOD_BITS | int(v[1], 16)); u.mem_write(m + 0xbc, struct.pack('<H', int(v[2], 16))); u.mem_write(m + 0xbf, bytes([n(3)])); u.mem_write(m + 0xae, bytes([n(4)])); u.mem_write(m + 0x83, bytes([n(5)])); u.mem_write(m + 0x5c, struct.pack('<I', int(v[6], 16)))
         elif k == 'event':
             m = s.q(s.q(o + 0x228) + 0x88) if s.q(o + 0x228) else 0
             if m: u.mem_write(m + 0x20, bytes([n(1) << 4]))
@@ -243,6 +248,8 @@ class ActorExe(ProcExe):
             now = {'a%d' % i: '%x %x mask %x calc %x %x no %d far %x %d rate %08x' % (I(0x440), I(0x444), I(0x3fc), d[0x4b0], d[0x4b1], I(0x3f0), far, int(s.q(o + 0x450) != 0), I(0x280)),
                    'm%d' % i: '%s home %s' % (w(0x2b4, 12), w(0x284, 12)), 'v%d' % i: '%s last %s scale %s' % (w(0x320, 6), w(0x338, 6), w(0x2e4, 3)), 'n%d' % i: '%s' % (w(0x2f0, 12)),
                    'c%d' % i: '%x %x %d %x' % (s.b(m[0] + 0xb8) if m[0] else 0, s.i(m[1] + 0x88) if m[1] else 0, s.i(m[2] + 0x10) >> 1 & 1 if m[2] else 0, s.i(m[3] + 0x48) >> 4 & 1 if m[3] else 0)}
+            q = s.q(arr + 0xb0) if arr else 0
+            if q: now['l%d' % i] = '%d %d %x jobs %s' % (s.q(q + 0xb0) >> 60 & 1, s.q(q + 0xb0) >> 52 & 1, s.i(q + 0xb8), ' '.join(str(s.b(s.q(s.q(o + 0x258 + 8 * j) + 0x28) + 0x12)) if s.q(o + 0x258 + 8 * j) else '-' for j in range(4)))
             for k, x in now.items():
                 if s.shown_a.get(k, '') != x: s.log('=', k, x)
                 s.shown_a[k] = x
@@ -251,6 +258,7 @@ class ActorExe(ProcExe):
             if s.shown_a.get(-1 - k) != x: s.log('=', 'pre%d' % k, x)
             s.shown_a[-1 - k] = x
     shown_a = {}
+LOD_BITS = 1 << 17 | 1 << 19 | 1 << 39 | 1 << 53 | 1 << 62
 P_REQUESTS = {'mask': PUSH_MASK, 'unmask': ERASE_MASK}
 import procexe; procexe.REQUESTS.update(P_REQUESTS)
-STEPS = {'pos', 'rot', 'scale', 'home', 'mask', 'unmask', 'pre', 'bits', 'state', 'fades', 'xlink', 'event', 'fadeDelete', 'fadeSleep', 'fadePause', 'cancelFade', 'farpause', 'pair', 'wake', 'force', 'teleport', 'direct', 'homepos', 'unignore', 'skip', 'use', 'asks'}
+STEPS = {'pos', 'rot', 'scale', 'home', 'mask', 'unmask', 'pre', 'bits', 'state', 'fades', 'xlink', 'event', 'fadeDelete', 'fadeSleep', 'fadePause', 'cancelFade', 'farpause', 'pair', 'wake', 'force', 'teleport', 'direct', 'homepos', 'unignore', 'skip', 'use', 'asks', 'lod'}

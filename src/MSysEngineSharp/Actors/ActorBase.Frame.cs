@@ -90,7 +90,7 @@ public partial class ActorBase
     /// <summary>frameStartCalc_ (0x71008a9378): the pause masks.</summary>
     protected virtual void FrameStartCalc(in ActorCalcArg arg)
     {
-        if (LOD is { } lod) { uint m = lod.GetPauseMask(); if (m != _pauseMasks.GetValueOrDefault(LodMask)) if (m == 0) ErasePauseMask(LodMask); else PushPauseMask(LodMask, m); Set(ActorFlags.SkipsEffects, lod.SkipsEffects); }
+        if (LOD is { } lod) { uint m = lod.GetPauseMask(); if (m != lod.PushedPause) { if (m == 0) ErasePauseMask(LodMask); else PushPauseMask(LodMask, m); lod.PushedPause = m; } Set(ActorFlags.SkipsEffects, lod.SkipsEffects); }
         bool waited = Has(ActorFlags.PauseMaskWaits); ActorFlags &= ~ActorFlags.PauseMaskWaits;
         if (waited || Has(ActorFlags.PauseMaskChanged))
         {

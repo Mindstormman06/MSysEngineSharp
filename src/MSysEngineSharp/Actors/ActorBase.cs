@@ -194,6 +194,9 @@ public partial class ActorBase : BaseProc, AI.IAIActor
     }
     private Action<Jobs.JobRun> AsThis(Action<Jobs.JobRun> job) => run => Actors.Processes.RunFor(this, () => job(run));
     private readonly ProcessJobLink?[] _jobs = new ProcessJobLink?[4];
+    internal byte? JobInterval(int job) => _jobs[job]?.Job.Interval;
+    /// <summary>+0x258: preCalc, postCalc, postSensor and frameEndCalc run in every n-th frame. 0: not at all.</summary>
+    protected void SetJobInterval(int job, byte interval) { if (_jobs[job] is { } l) l.Job.Interval = interval; }
     /// <summary>+0x20: the place of its jobs in each stage.</summary>
     public byte CalcPriority => (byte)(_priority ?? PreActor?.Info.CalcPriority ?? ActorCalcPriority.Default); private readonly ActorCalcPriority? _priority;
     private readonly bool _hasNoFiles;
@@ -287,7 +290,7 @@ public partial class ActorBase : BaseProc, AI.IAIActor
         Physics?.ResetControllers(Transform, !again, old & (ActorFlags.ResetsPosition | ActorFlags.ResetsRotation));
         Model?.ResetMaterials(); Each(c => c.Reset()); Model?.ResetTransform(Transform);
         if (XLink is { } x && x.Flags.HasFlag(XLinkComponent.XLinkFlags.Follows)) { bool drawn = IsDrawable; x.SetTransform(Transform, Scale); XLinkSub?.SetActive(drawn); Presence = (byte)(Presence & ~4 | (drawn ? 4 : 0)); }
-        PreActor?.Presence?.SetCalculating(true); Reset(); Reinitialize(); Actors.OnReset(this); LOD?.ResetFlags(); Calculated = 0x20;
+        PreActor?.Presence?.SetCalculating(true); Reset(); Reinitialize(); Actors.OnReset(this); if (LOD is { } lod) { lod.PushedPause = 0; lod.ResetFlags(); } Calculated = 0x20;
     }
     /// <summary>reset_ (0x170).</summary>
     protected virtual void Reset() { }

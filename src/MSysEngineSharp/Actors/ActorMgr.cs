@@ -137,14 +137,14 @@ public class ActorMgr
         foreach (var g in _tied)
         {
             var links = g.Actors.Select(a => { var l = new BaseProcLink(); l.Connect(a); return l; }).ToArray();
-            FarDeleteNode? root = null; foreach (var l in links) if ((root = Find((ActorBase?)l.Process)) != null) break;
-            if ((root ?? Root()) is not { } to) continue; foreach (var l in links) if (l.Process is ActorBase a) Append(to, a);
+            FarDeleteNode? root = null; foreach (var l in links) if ((root = Find((ActorBase?)l.MadeProcess)) != null) break;
+            if ((root ?? Root()) is not { } to) continue; foreach (var l in links) if (l.MadeProcess is ActorBase a) Append(to, a);
         }
         _tied.Clear();
         foreach (var (a, b) in _pairs)
         {
-            if ((Find((ActorBase?)a.Process) ?? Find((ActorBase?)b.Process) ?? Root()) is not { } root) continue;
-            foreach (var l in (BaseProcLink[])[a, b]) if (l.Process is ActorBase x) { Append(root, x); x.ActorFlags |= ActorFlags.Paired; }
+            if ((Find((ActorBase?)a.MadeProcess) ?? Find((ActorBase?)b.MadeProcess) ?? Root()) is not { } root) continue;
+            foreach (var l in (BaseProcLink[])[a, b]) if (l.MadeProcess is ActorBase x) { Append(root, x); x.ActorFlags |= ActorFlags.Paired; }
         }
         _pairs.Clear();
     }

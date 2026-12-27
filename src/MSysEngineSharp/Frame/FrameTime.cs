@@ -39,9 +39,12 @@ public sealed class FrameTime
     public float GetRate(int i) => Fz.Mul(_rates[i].Current, Multiplier);
 
     /// <summary>What an actor with its own time rate does for as long as it calculates: the time of its core is by that rate. Gives the rate in relation to the first one.</summary>
-    public float PushRate(int core, int rate) { SetCore(core, rate); return Fz.Div(_rates[rate].Current, _rates[0].Current); }
+    public float PushRate(int core, int rate) { SetCore(core, rate); _pushed = core; return Fz.Div(_rates[rate].Current, _rates[0].Current); }
     /// <summary>updateCoreCounter (0x71007dd714).</summary>
-    public void PopRate(int core) => SetCore(core, 0);
+    public void PopRate(int core) { SetCore(core, 0); _pushed = -1; }
+    private int _pushed = -1;
+    /// <summary>getCounter (0x710065a508): the time of the core that asks, so that of the actor that calculates.</summary>
+    public (float DeltaFrame, float DeltaTime) Current => _pushed >= 0 ? _cores[_pushed] : (DeltaFrame, DeltaTime);
     private void SetCore(int core, int rate) { float f = Fz.Mul(RawDeltaFrame, GetRate(rate)); _cores[core] = (f, Fz.Mul(f, ThirtiethSecond)); }
 
     /// <summary>update (0x71007ede6c). Interval: refreshes of the screen (1/60 s) for this frame.</summary>

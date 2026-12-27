@@ -47,6 +47,8 @@ public sealed class BaseProcLink
     public bool IsValid => Id != -1 && _data!.Id == Id && _data.Process is { IsDeleting: false };
     /// <summary>getProc_ (0x710074ad6c).</summary>
     public BaseProc? Process => IsValid ? _data!.Process : null;
+    /// <summary>getStatic_ (0x7100bae08c): the same, but not while it is still being made.</summary>
+    internal BaseProc? MadeProcess => Process is { State: >= ProcessState.Initialized } p ? p : null;
 
     /// <summary>connect (0x7100809ecc).</summary>
     public bool Connect(BaseProc? process, int avoidDelete = 0)

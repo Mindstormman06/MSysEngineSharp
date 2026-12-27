@@ -71,6 +71,8 @@ public interface IGameActorPlacement
     bool IsWatched(Vector3 at, float margin) => false;
     /// <summary>0x710245ac6c: whether the model that stands in for the actor can be shown at once.</summary>
     bool HasStandInModel(PreActor actor);
+    /// <summary>+0x58 of the EventMgr: an event has the scene.</summary>
+    bool HasEvent => false;
 }
 
 /// <summary>
@@ -82,7 +84,7 @@ public class GameActor : ActorBase
     private const uint ExceptPouchActor = 0x7bf055fc, ExceptAutoBuilderActor = 0xe2c8d2ec, ExceptPlayer = 0xb95e7d6d, ExceptOpeningEventActor = 0xeb7181da, ExceptPlayerEquipment = 0x0778e566, ReverseRecorder = 0x4fe69c14;
     // names of pause masks; the exe has only the hashes
     private const uint FadeMask = 0xb0225ef5, LodCalcMask = 0x248e9a85, PhysicsMask = 0x992ea573;
-    private const int PlayerSlot = 117, NpcPlayerSlot = 118, EquipmentSlot = 69, AttachmentSlot = 36, ShootableSlot = 136, ModelControllerSlot = 80, OwnMatrixSlot = 73;
+    private const int PlayerSlot = 117, NpcPlayerSlot = 118, EquipmentSlot = 69, AttachmentSlot = 36, ShootableSlot = 136, ModelControllerSlot = 80, OwnMatrixSlot = 73, CombinedSlot = 52, DynamicActorsSlot = 64, SensorHitSlot = 133;
     private uint? _pauseFrame; private int _rate; private bool _fadeMasked;
     private readonly IGameActorPlacement? _place;
 
@@ -90,7 +92,7 @@ public class GameActor : ActorBase
     public GameActor(ActorMgr actors, ProcessArg arg, IGameActorPlacement? placement = null) : base(actors, arg) 
     {
         _place = placement; GameFlags = GameActorFlags.PlaceNotChecked;
-        // It does not run by itself: the LOD component gives it an interval when the actor's own jobs stop.
+        // it runs in place of postCalc, see FrameStartCalc
         SimpleJob = new(this, new("", SimplePostCalcJob) { Offset = (byte)Id, Interval = 0 }, 0, ProcessJobFlags.AtEnd | ProcessJobFlags.Low); Jobs[1, 0] = SimpleJob;
     }
     /// <summary>+0x4d0: a fifth job, for actors that are far away. The exe gives it no name.</summary>
@@ -290,16 +292,21 @@ public class GameActor : ActorBase
     protected override void FrameStartCalc(in ActorCalcArg a)
     {
         uint lod = LOD?.SimplePause ?? 0;
-        if (lod != 0) { PushPauseMask(LodCalcMask, lod); Put(GameActorFlags.LodPause, true); Put(GameActorFlags.LodPauseLong, (lod & 0x100) != 0); }
+        if (lod != 0)
+        {
+            bool longer = (lod & 0x100) != 0; if (!Is(GameActorFlags.LodPause) || longer != Is(GameActorFlags.LodPauseLong)) PushPauseMask(LodCalcMask, lod);
+            Put(GameActorFlags.LodPause, true); Put(GameActorFlags.LodPauseLong, longer);
+        }
         else if (Is(GameActorFlags.LodPause)) { ErasePauseMask(LodCalcMask); GameFlags &= ~(GameActorFlags.LodPause | GameActorFlags.LodPauseLong); }
         var w = Calls("frameStartCalc", a); base.FrameStartCalc(a); w.Rest(); UpdatePause(a.Pause);
+        if (LOD is not { FixesPostCalcInterval: true, RunsEveryFrame: false } l) { bool simple = lod != 0 && LOD?.KeepsPostCalc != true; SetJobInterval(1, simple ? (byte)0 : (byte)1); SimpleJob.Job.Interval = simple ? (byte)1 : (byte)0; }
     }
 
     /// <summary>preCalc_ (0x710062da0c).</summary>
     protected override void PreCalc(ActorCalcArg raw)
     {
         UpdatePause(raw.Pause); if (Is(GameActorFlags.Paused)) return; var a = Time(raw);
-        if ((PauseMask & Simple) != 0) { SimplePreCalc(a); return; }
+        if ((PauseMask & Simple) != 0) { SimplePreCalc(a); EndEarly(); return; }
         if (Is(GameActorFlags.PlaceNotChecked) && !PreActor!.Has(PreActorFlags.IsDynamic) && _place?.IsPlaceKnown(PreActor, Transform) == true) { if (_place.IsInvalid(PreActor, Transform)) RequestDelete(0); GameFlags &= ~GameActorFlags.PlaceNotChecked; }
         var w = Calls("preCalc", a); bool animates = (PauseMask & Animation) == 0;
         // An event can animate it while it is paused, but not against the bit 18. (In ActorBase the event wins, and it brings the retargeting along.)
@@ -312,13 +319,21 @@ public class GameActor : ActorBase
         w.Until(10, "engine::component::PhysicsComponent::calcGraphics"); Physics?.CalcGraphics(a.Seconds, a.Frames);
         w.Until(19, "ve8"); Get<BeforehandLoadEventComponent>(ComponentSlots.BeforehandLoadEvent)?.Calc(a.Frames);
         w.Until(ShootableSlot, "game::actor::ActorLinkBase::getReference"); if (ModelBind is { } bound) bound.PreCalc(a.Seconds); Physics?.PreUpdateMatrix(Transform, NextRotation.At(NextPosition));
-        w.Until(AttachmentSlot, "game::component::Attachment::disconnectAvoidDeleteActorLink"); UpdateKeeper(); w.Rest();
+        w.Until(AttachmentSlot, "game::component::Attachment::disconnectAvoidDeleteActorLink"); UpdateKeeper(); w.Rest(); EndEarly();
     }
     // of an actor that is far away, only what others could notice
     private void SimplePreCalc(in ActorCalcArg a)
     {
         foreach (int slot in (ReadOnlySpan<int>)[112, 103, ModelControllerSlot, EquipmentSlot, 93, 163, 98, 72, 144, 31, 153, 91, 90, 54, ShootableSlot]) Game(slot)?.Call("simplePreCalc", "", a);
-        GameFlags &= ~(GameActorFlags.EndsInPostCalc | GameActorFlags.EndsInPostSensor);
+    }
+    // the end of the frame comes along with an earlier job, if nobody waits for its own one
+    private void EndEarly()
+    {
+        GameFlags &= ~(GameActorFlags.EndsInPostCalc | GameActorFlags.EndsInPostSensor); if (LOD is not { RunsEveryFrame: true } lod) return;
+        bool stopped = (PauseMask & 0xc7) != 0, alone = !HasSlot(PlayerSlot) && !HasSlot(CombinedSlot) && !HasSlot(DynamicActorsSlot) && _place?.HasEvent != true && (Game(ModelControllerSlot) as ModelController)?.HasLinkedActor != true;
+        if (!alone && !stopped) return; if (stopped) Calculated |= 4;
+        bool early = stopped && !HasSlot(SensorHitSlot) && SimpleJob.Job.Interval == 0; if (alone) GameFlags |= early ? GameActorFlags.EndsInPostCalc : GameActorFlags.EndsInPostSensor;
+        if (early || !alone) SetJobInterval(2, 0); if (alone) SetJobInterval(3, 0); lod.LaterJobsAreOff = true;
     }
 
     // What holds the actor: as long as one of these does, it is not looked at for being far or asleep, and what it is attached to does not go either.
@@ -449,7 +464,7 @@ public class GameActor : ActorBase
     /// <summary>makeupCalc_ (0x710084167c).</summary>
     protected override void MakeupCalc(ActorCalcArg a)
     {
-        HomeTimer = MathF.Max(0, HomeTimer - Actors.System.Time.DeltaFrame); base.MakeupCalc(a);
+        HomeTimer = MathF.Max(0, HomeTimer - Actors.System.Time.Current.DeltaFrame); base.MakeupCalc(a);
         if ((PauseMask & 2) == 0) CallAll("makeupCalc", a); CheckWantsDelete();
     }
 

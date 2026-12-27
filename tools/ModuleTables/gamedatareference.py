@@ -26,8 +26,9 @@ ONE = dict(
     Vector2=(0, 0, 0x710199d728, 0), String32=(0x71012f1ed4, 0, 0x7100a13d58, 0))
 SET_ARRAY = dict(IntArray=0x710080f188, FloatArray=0x7100b9660c, Vector3Array=0x7100decf20, BoolArray=0x71007abb6c, EnumArray=0x710080fa74, String64Array=0x7100b65f48, UIntArray=0x710080ff30)        # of the store
 # Of the store as well. These kinds have no function of the manager, or only one for structs. The last ones put the value into the queue without looking for the flag.
+ONE['Vector2Array'] = (0, 0, 0x710199d728, 0)                                     # setVector2 of the symbol list looks among the arrays first, with an index
 SET_ARRAY |= dict(Vector2Array=0x7102421764, UInt64Array=0x7102427248, BinaryArray=0x71024257ec, WString16Array=0x7102427cc0, Binary=0x7102425774); PUSH = dict(String16=0x7100d262f0, WString16=0x7100bb2d70)
-ONE |= {t: (0, 0, 0, 0) for t in ('Vector2Array', 'String16', 'Binary', 'BinaryArray', 'UInt64Array', 'WString16', 'WString16Array')}
+ONE |= {t: (0, 0, 0, 0) for t in ('String16', 'Binary', 'BinaryArray', 'UInt64Array', 'WString16', 'WString16Array')}
 GET_OF_STORE = dict(UInt64Array=0x710110f4d0, Binary=0x71024251ac, BinaryArray=0x7102425224, WString16=0x710119944c, WString16Array=0x7102427804)
 IN_MEMORY = dict(Vector2=0x20, String16=0x38, Vector2Array=0x30, Vector3Array=0x30)                         # no function reads these: the place of the value, or of the pointer to all values, in the flag
 HALT, WAITING = 0x7100b747c0, 0x20                                                             # sead::system::Halt; GameDataStoreBase::getChangeRequestValue
@@ -39,6 +40,9 @@ BOOLS_IN_STRUCT = 0x7100f27028, 0x71015b07fc
 ITER, KEYED = 0x7100dd5a20, 0x710075aa4c                                                 # byaml::ByamlIter: constructor, tryGetIterByKey
 CHANGED = dict(Int=(0x71019e2648, 0x71019e275c), Enum=(0x71019e2314, 0x71019e2428)); CHANGED_IN_STRUCT = 0x7100ebaf2c
 GET_EXP, GET_EXP_DIRECT = 0x71008773c8, 0x71007d72c8
+def other(t, k):
+    """The kind with "Array" for one without it and the other way round, if the exe has that function (number k in ONE) for it: these look among both kinds of flags."""
+    o = t[:-5] if t.endswith('Array') else t + 'Array'; return o if o != 'Vector2' and ONE.get(o, (0, 0, 0, 0))[k] else None
 KINDS = ['Bool', 'BoolArray', 'Int', 'IntArray', 'Float', 'FloatArray', 'Enum', 'EnumArray', 'Vector3', 'Vector3Array', 'String64', 'String64Array', 'UInt', 'UIntArray', 'UInt64',
          'Vector2', 'Vector2Array', 'String16', 'String32', 'Binary', 'BinaryArray', 'UInt64Array', 'WString16', 'WString16Array', 'Bool64bitKey']
 TEXTS = ['', 'a', 'Weapon_Sword_001', 'Npc_Zelda', 'x' * 63, 'y' * 64, 'z' * 90, 'x' * 15, 'y' * 16, 'x' * 31, 'y' * 32, '\u00e9' * 40]
@@ -139,14 +143,21 @@ class GameData(P.Exe):
                 t, h, a = pool[r.next(len(pool))]; n = s.count(t, a); i = r.next(min(n, 4)) if n else 0; c = s.choices(t, a) if 'Enum' in t else ()
                 add = (ONE[t][3] if r.next(3) == 0 else 0)
                 if t not in ('Vector3Array', 'FloatArray') and 'Array' in t and r.next(8) == 0: i = n + 1
-                v = s.value(t, r, c)
+                v = s.value(t, r, c); o = other(t, 3 if add else 2) if r.next(4) == 0 else None
+                if o:                                                                              # with the function for the other kind
+                    if 'Array' in o: i = r.next(3) - 1
+                    f = ONE[o][3 if add else 2]; ok = s.fcall(f, v, m, h, i & 0xffffffff) if 'Float' in t else s.call(f, m, v, h, i & 0xffffffff)
+                    out.append('%s %s as %s %x %d %s' % ('add' if add else 'set', t, o, h, i, ok & 1 if 'Array' in o else '')); continue
                 if t in ('Float', 'FloatArray'): ok = s.fcall(add or (ONE[t][2] or SET_ARRAY[t]), v, m if add or ONE[t][2] else m + base(t), h, i)
                 elif t in PUSH: s.call(PUSH[t], m + base(t), s.put(struct.pack('<QQ', s.q(v), h)))
                 elif t in SET_ARRAY and not add: ok = s.call(SET_ARRAY[t], m + base(t), v, h, i)
                 else: ok = s.call(add or ONE[t][2], m, v, h, i)
                 out.append('%s %s %x %d %s' % ('add' if add else 'set', t, h, i, ok & 1 if 'Array' in t else ''))       # the others answer nothing
             elif what < 8:                                                                         # get
-                t, h, a = pool[r.next(len(pool))]; n = s.count(t, a); i = r.next(n + 2) - 1 if 'Array' in t else 0; direct = r.next(2)
+                t, h, a = pool[r.next(len(pool))]; n = s.count(t, a); i = r.next(n + 2) - 1 if 'Array' in t else 0; direct = r.next(2); o = other(t, direct) if r.next(4) == 0 else None
+                if o:
+                    if 'Array' in o: i = r.next(3) - 1
+                    out.append('get%s %s as %s %x %d %s' % (['', 'Direct'][direct], t, o, h, i, s.got(t, s.call(ONE[o][direct], m, s.o, h, i & 0xffffffff)))); continue
                 if t in GET_OF_STORE or t in IN_MEMORY:
                     if direct: continue
                     if t in GET_OF_STORE: v = s.got(t, s.call(GET_OF_STORE[t], m + base(t), s.o, h, i & 0xffffffff))
