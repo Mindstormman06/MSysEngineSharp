@@ -1,3 +1,4 @@
+using MSysROMSharp.Banc;
 using System.Numerics;
 using MSysROMSharp.AI;
 using MSysEngineSharp.Frame;
@@ -41,7 +42,7 @@ public static class ExpressionFunctions
                 if (v < to) { step += v; if (step < v || step >= to) m.Copy(a, a + 4); else m.SetFloat(a, step); } else if (v > to) { step = v - step; if (v < step || step <= to) m.Copy(a, a + 4); else m.SetFloat(a, step); }
             },
             ["(Vector3F).Cross( Vector3F, Vector3F )"] = (m, a, _) => m.SetVector(a, Cross(m.GetVector(a), m.GetVector(a + 12))),
-            ["(Vector3F).CalcAngle( Float, Vector3F )"] = (m, a, _) => { Vector3 x = m.GetVector(a), y = m.GetVector(a + 12); m.SetFloat(a, (float)Math.Atan2(MathF.Sqrt(Dot(Cross(x, y), Cross(x, y))), Dot(x, y))); },
+            ["(Vector3F).CalcAngle( Float, Vector3F )"] = (m, a, _) => { Vector3 x = m.GetVector(a), y = m.GetVector(a + 12); m.SetFloat(a, SdkMath.Atan2(MathF.Sqrt(Dot(Cross(x, y), Cross(x, y))), Dot(x, y))); },
             ["StepRate( Float )"] = (m, a, c) => m.SetFloat(a, c.Controller.Frames), ["IsEnter( Bool )"] = (m, a, c) => m.SetInt(a, c.Enters ? 1 : 0),
             ["GetBBCodeBool( Bool, Int )"] = (m, a, c) => m.SetBool(a, c.Blackboard[AIType.Bool, m.GetInt(a)].Bool), ["GetBBCodeInt( Int, Int )"] = (m, a, c) => m.SetInt(a, c.Blackboard[AIType.Int, m.GetInt(a)].Int),
             ["GetBBCodeFloat( Float, Int )"] = (m, a, c) => m.SetFloat(a, c.Blackboard[AIType.Float, m.GetInt(a)].Float), ["GetBBCodeString( String, Int )"] = (m, a, c) => m.SetString(a, c.Blackboard[AIType.String, m.GetInt(a)].String),
@@ -57,16 +58,16 @@ public static class ExpressionFunctions
         };
         foreach (string t in new[] { "Bool", "Int", "Float", "String", "Vector3F" }) f[$"GetBB{t}( {t}, String )"] = f[$"GetBB( {t}, String )"];
         f["Cast( Float, Int )"] = f["CastIntToFloat( Float, Int )"]; f["Cast( Int, Float )"] = f["CastFloatToInt( Int, Float )"];
-        One("Sqrt", MathF.Sqrt); One("Exp", x => (float)Math.Exp(x)); One("Log", x => (float)Math.Log(x)); One("Log2", x => (float)Math.Log(x) * 1.442695f); One("Log10", x => (float)Math.Log10(x));
-        One("Sin", x => (float)Math.Sin(x)); One("Cos", x => (float)Math.Cos(x)); One("Tan", x => (float)Math.Tan(x)); One("Atan", x => (float)Math.Atan(x));
-        One("Asin", x => x < -1 ? -MathF.PI / 2 : x > 1 ? MathF.PI / 2 : (float)Math.Asin(x)); One("Acos", x => x < -1 ? MathF.PI : x > 1 ? 0 : (float)Math.Acos(x));
-        f["Pow( Float, Float, Float )"] = (m, a, _) => m.SetFloat(a, (float)Math.Pow(m.GetFloat(a), m.GetFloat(a + 4)));
+        One("Sqrt", x => MathF.Sqrt(N(x))); One("Exp", x => SdkMath.Exp(x)); One("Log", x => SdkMath.Log(x)); One("Log2", x => SdkMath.Log(x) * 1.442695f); One("Log10", x => SdkMath.Log10(x));
+        One("Sin", x => SdkMath.Sin(x)); One("Cos", x => SdkMath.Cos(x)); One("Tan", x => SdkMath.Tan(x)); One("Atan", x => SdkMath.Atan(x));
+        One("Asin", x => x < -1 ? -MathF.PI / 2 : x > 1 ? MathF.PI / 2 : SdkMath.Asin(x)); One("Acos", x => x < -1 ? MathF.PI : x > 1 ? 0 : SdkMath.Acos(x));
+        f["Pow( Float, Float, Float )"] = (m, a, _) => m.SetInt(a, BitConverter.SingleToInt32Bits(SdkMath.Pow(BitConverter.Int32BitsToSingle(m.GetInt(a)), BitConverter.Int32BitsToSingle(m.GetInt(a + 4)))));
         Of("Length", v => MathF.Sqrt(Dot(v, v))); Of("LengthXZ", v => MathF.Sqrt(Flat(v))); Of("SquaredLength", v => Dot(v, v)); Of("SquaredLengthXZ", Flat);
         Two("Distance", (a, b) => MathF.Sqrt(Dot(a - b, a - b))); Two("SquaredDistance", (a, b) => Dot(a - b, a - b)); Two("Dot", Dot);
         Two("DistanceXZ", (a, b) => MathF.Sqrt(Flat(a - b))); Two("SquaredDistanceXZ", (a, b) => Flat(a - b));
         return f;
 
-        void One(string name, Func<float, float> g) => f[$"{name}( Float, Float )"] = (m, a, _) => m.SetFloat(a, g(m.GetFloat(a)));
+        void One(string name, Func<float, float> g) => f[$"{name}( Float, Float )"] = (m, a, _) => m.SetInt(a, BitConverter.SingleToInt32Bits(g(BitConverter.Int32BitsToSingle(m.GetInt(a)))));        // as it lies there: the console's functions deal with tiny numbers themselves
         void Of(string name, Func<Vector3, float> g) => f[$"(Vector3F).{name}( Float )"] = (m, a, _) => m.SetFloat(a, g(m.GetVector(a)));
         void Two(string name, Func<Vector3, Vector3, float> g) => f[$"(Vector3F).{name}( Float, Vector3F )"] = (m, a, _) => m.SetFloat(a, g(m.GetVector(a), m.GetVector(a + 12)));
     }

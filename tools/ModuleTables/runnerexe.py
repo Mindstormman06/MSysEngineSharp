@@ -12,6 +12,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'MSysROMSharp', 'tools', 'ParamSchema'))
 import ppexe as P
 from ppexe import *
+import sdkmath
 
 EXTRACT, LOAD_MODULES = 0x71009b6908, 0x71007a5cc4                                      # ai::Extractor
 CONSTRUCT, INITIALIZE, CALC = 0x710244ff0c, 0x7100778a14, 0x71007ddcc8                  # engine::ai::ControllerBase: constructor, (ai::) initialize, calcImpl_
@@ -88,9 +89,8 @@ class File:
         return out
 
 class RunnerExe(P.Exe):
-    libm = {'powf': math.pow, 'sinf': math.sin, 'cosf': math.cos, 'acosf': math.acos, 'tanf': math.tan, 'asinf': math.asin, 'atanf': math.atan, 'expf': math.exp, 'logf': math.log, 'log2f': math.log2, 'log10f': math.log10, 'atan2f': math.atan2, 'fmodf': math.fmod}
     def __init__(s):
-        super().__init__(); u = s.u; s.log = []; s.register()
+        super().__init__(); u = s.u; s.log = []; s.register(); sdkmath.use(s)
         u.mem_map(TRAP, 0x10000); u.mem_write(TRAP, RETURN * 0x4000); u.mem_map(AREA, 0x4000000); u.hook_add(UC_HOOK_CODE, s._trap, begin=TRAP, end=TRAP + 0xffff); s.area = AREA; s.traps = {}
         nothing, zero = s.keep(RETURN), s.keep(code(0xd2800000, 0xd65f03c0))
         # the manager: node classes, flags (bit 1 replacements, bit 2 the left root nodes), a thread's own value for changes
@@ -109,6 +109,10 @@ class RunnerExe(P.Exe):
         for o, a in {0x30: nothing, 0x38: s.parser(s.trap(s._parse_attachment)), 0x40: s.trap(lambda: s.attached('enter')), 0x48: s.trap(lambda: s.attached('update')), 0x50: s.trap(lambda: s.attached('leave')), 0x58: nothing}.items(): t[o // 8] = a
         s.attachment_table = s.keep(struct.pack('<12Q', *t))
         arg = s.keep(struct.pack('<2Q', s.trap(lambda: s.ret(s.files[s.x(1) & 0xffffffff][1])), zero)); s.create_arg = arg
+        # values that several AIs share: what the actor's or the scene's accessor finds. It is asked by kind (string, int, float, bool, vector, pointer); a text that it does not have is asked for once more
+        nil = s.trap(lambda: s.ret(0)); t = [nil] * 32
+        for o, k in {0x20: 3, 0x40: 0, 0x48: 2, 0x50: 1, 0x58: 4, 0x60: 5}.items(): t[o // 8] = s.trap(lambda k=k: s._shared(k))
+        t[0x28 // 8] = s.trap(lambda: s.ret(s.text(''))); s.accessor = s.keep(struct.pack('<Q', s.keep(struct.pack('<32Q', *t))) + bytes(0x40))
         s.itself = s.trap(lambda: s.ret(s.x(0)))
         s.top = s.q(s.heap + 0x40)
     # --- small helpers
@@ -120,14 +124,6 @@ class RunnerExe(P.Exe):
     def _trap(s, u, a, z, ud):
         f = s.traps.get(a)
         if f: f()
-    def _stub(s, u, a, z, ud):
-        n = s.names.get(a)
-        if n in s.libm:
-            v = [struct.unpack('<f', struct.pack('<I', u.reg_read(UC_ARM64_REG_S0 + i)))[0] for i in range(2)]; f = s.libm[n]
-            try: r = f(*v[:2 if n in ('powf', 'atan2f', 'fmodf') else 1]); r = bits(r)
-            except (ValueError, OverflowError): r = 0x7fc00000
-            u.reg_write(UC_ARM64_REG_S0, r); return
-        return super()._stub(u, a, z, ud)
     def thunk(s, trap):
         """node, arg: asks the stand-in, which returns the child to choose or -1, and chooses it with the exe's setChildNode."""
         return s.keep(code(0xa9be7bfd, 0xf9000bf3, 0xaa0003f3, *s.load(9, trap), 0xd63f0120, 0x3100041f, 0x54000100, 0x2a0003e1, 0xaa1303e0, 0x52800002, *s.load(9, SET_CHILD), 0xd63f0120, 0xf9400bf3, 0xa8c27bfd, 0xd65f03c0))
@@ -196,6 +192,19 @@ class RunnerExe(P.Exe):
     def _update(s): s.answer('update', False)
     def _leave(s): node = s.x(0); s.log.append('leave %s %s' % (s.label(node), s.nodes[node][0]))
     def _result(s): s.ret(s.nodes[s.x(0)][3])
+    def _shared(s, t):
+        k = (t, s.cstr(s.q(s.x(1))), s.cstr(s.q(s.x(2))))
+        if k not in s.shared:
+            h = 0x811c9dc5
+            for b in ('%d|%s|%s' % k).encode('utf8'): h = (h ^ b) * 0x01000193 & 0xffffffff
+            r = Script(h ^ s.seed); s.shared[k] = 0
+            if r.next(4): s.shared[k] = a = s.keep(bytes(0x18)); s.write(t, a, r.value(t, s.strings, s.limits))
+        s.ret(s.shared[k])
+    def ask(s, k, name, what):
+        "One function that asks the blackboard, by itself: its memory begins with the name or number of the entry, and the answer is there too."
+        if not hasattr(s, 'functions'): m, a = s.expressions, s.q(s.expressions + 8); s.functions = {s.cstr(s.q(s.q(a + 8 * j))): s.q(s.q(a + 8 * j) + 8) for j in range(s.i(m))}
+        at = s.keep(struct.pack('<Q', s.text(what)) if isinstance(what, str) else struct.pack('<q', what)) ; s.w(at + 8, 0, 0); s.call(s.functions[name], at, s.keep(bytes(0x18) + struct.pack('<2Q', s.q(s.contexts()[k] + 0x20), 0)))
+        to = name.split('(')[1].split(',')[0].strip(); s.log.append('answer ' + ('"%s"' % (s.cstr(s.q(at)) if s.q(at) else '') if to == 'String' else str(s.u.mem_read(at, 1)[0]) if to == 'Bool' else ' '.join('%08x' % x for x in struct.unpack('<3I', s.u.mem_read(at, 12))[:3 if to == 'Vector3F' else 1])))
     # --- a controller
     def open(s, files, seed, change=0):
         """files: the contents, the root file first, then the modules in the order in which the game loads them (order())."""
@@ -206,7 +215,7 @@ class RunnerExe(P.Exe):
         for k in range(1, 5): v = ((v ^ v >> 30) * 0x6c078965 + k) & 0xffffffff; r.append(v)      # sead::Random::init, from the seed instead of the clock
         s.u.mem_write(s.random, struct.pack('<4I', *r))
         c = s.controller = s.keep(bytes(0x300)); s.call(CONSTRUCT, c)
-        a = bytearray(0x1700); struct.pack_into('<3Q', a, 0, s.create_arg, s.heap, 0); struct.pack_into('<I', a, 0x38, len(files)); struct.pack_into('<Q', a, 0x130, s.creator); a[0x138] = 1; a[0x14d] = change; struct.pack_into('<I', a, 0x148, 1)
+        a = bytearray(0x1700); struct.pack_into('<3Q', a, 0, s.create_arg, s.heap, 0); struct.pack_into('<Q', a, 0x30, s.accessor if seed & 1 else 0); s.seed = seed; s.shared = {}; struct.pack_into('<I', a, 0x38, len(files)); struct.pack_into('<Q', a, 0x130, s.creator); a[0x138] = 1; a[0x14d] = change; struct.pack_into('<I', a, 0x148, 1 + (seed >> 1) % 4)
         s.call(INITIALIZE, c, s.keep(a), 0)
         # the actor, for Actor.Pos and the others: +0x1f8 of the controller. In it, +0x284 its home, +0x2b4 where it is, +0x2c0 its rotation
         r = Script(seed ^ 0x33333333); f3 = lambda n: struct.pack('<%df' % n, *[(r.next(401) - 200) / 8 for _ in range(n)]); actor = bytearray(0x600); actor[0x284:0x290] = f3(3); actor[0x2b4:0x2c0] = f3(3); actor[0x2c0:0x2e4] = f3(9); actor = s.keep(actor)

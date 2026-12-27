@@ -17,6 +17,8 @@ public sealed class AIBlackboard
         public (AIBlackboard Outer, int Index)? Outer; public (int Context, int Index)? Module; public AICell? Shared;
     }
 
+    // 0x710471b9a0 and what follows: one place for all blackboards. Nothing writes there
+    private static readonly AICell[] Nothing = Enum.GetValues<AIType>().Select(t => new AICell(t)).ToArray();
     private readonly Entry[][] _entries = new Entry[6][];
     private readonly AIController _controller;
     public IReadOnlyList<AIBlackboard> Outer { get; }
@@ -43,7 +45,9 @@ public sealed class AIBlackboard
                 foreach (var o in Outer) if (Array.FindIndex(o._entries[t], x => x.Data.Name == e.Data.Name && (x.Flags & (FromFile | OwnOnly | Inherited)) == 0) is var k and >= 0) { e.Outer = (o, k); break; }
             }
         // initializeDefaults (0x7100de8b98): entries with a file are shared by all that ask for the same name and file
-        foreach (var l in _entries) foreach (var e in l) if (e.Outer == null && (e.Flags & FromFile) != 0) e.Shared = _controller.Shared?.Invoke(e.Data);
+        // without anything to ask they keep the value of the file. If it is asked and has no such value, it is 0 or an empty text
+        foreach (var l in _entries) foreach (var e in l)
+            if (e.Outer == null && (e.Flags & FromFile) != 0 && _controller.Shared is { } ask) { e.Shared = ask(e.Data) ?? (e.Own.Type == AIType.String ? e.Own : Nothing[(int)e.Own.Type]); if (e.Shared == e.Own) e.Own.String = ""; }
     }
 
     /// <summary>Gives all entries of its own the values of the file.</summary>
@@ -63,6 +67,17 @@ public sealed class AIBlackboard
             return e.Outer is { } o ? o.Outer[type, o.Index] : e.Module is { } m ? _controller.Contexts[m.Context].Blackboard[type, m.Index] : e.Shared ?? e.Own;
         }
     }
+
+    /// <summary>
+    /// Where a value is written (set...ByIndex, 0x7100803208 for floats). Links count as for reading, but a shared value cannot be changed from here: what is written goes into the entry itself, where nobody reads it.
+    /// </summary>
+    public AICell Target(AIType type, int index)
+    {
+        var l = _entries[(int)type]; if (l.Length == 0) return new(type); var e = l[(uint)index < l.Length ? index : 0];
+        return e.Outer is { } o ? o.Outer.Target(type, o.Index) : e.Module is { } m ? _controller.Contexts[m.Context].Blackboard.Target(type, m.Index) : e.Own;
+    }
+    /// <summary>set...ByKey (0x71022cda44 for floats). null: there is no such entry.</summary>
+    public AICell? Target(AIType type, string name) => Find(type, name) is var i and >= 0 ? Target(type, i) : null;
 
     /// <summary>null: there is no such entry.</summary>
     public AICell? this[AIType type, string name] => Find(type, name) is var i and >= 0 ? this[type, i] : null;

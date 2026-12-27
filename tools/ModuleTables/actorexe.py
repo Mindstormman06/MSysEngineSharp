@@ -3,6 +3,7 @@
 # and the methods that exist for the classes above it (the names in the exe end with "_").
 import math
 from procexe import *
+import sdkmath
 
 ACTOR_CTOR, ACTOR_TABLE, NEXT_NUMBER, NUMBER_GUARD = 0x7100be7380, 0x71045fe1d8, 0x7104722778, 0x7104722780
 G_TRANSCEIVER, G_PRE_MGR, G_ACTOR_MGR, G_TRAVERSER = 0x710462e1b0, 0x710462e3c8, 0x710462e3f8, 0x710462fce0
@@ -34,7 +35,7 @@ class ActorExe(ProcExe):
         for a in (*STUBS, *DIRECT): u.mem_write(a, RETURN)
         for a, (c, n) in DIRECT.items(): s.hook(a, lambda c=c, n=n: s._direct(c, n))
         s.hook(0x7100d2c75c, lambda: s.ret(1)); s.hook(0x71012ba22c, lambda: s.log('resetAutoAnimation', s.no(s.x(0)))); s.hook(0x7100802df4, lambda: s.log('visibility', s.pre_no.get(s.x(1), '?')))
-        u.mem_write(ACOSF, RETURN); s.hook(ACOSF, lambda: u.reg_write(S0, struct.unpack('<I', struct.pack('<f', math.acos(struct.unpack('<f', struct.pack('<I', u.reg_read(S0)))[0])))[0]))        # from the console's math library: here the nearest float
+        sdkmath.use(s)
         u.mem_write(TIED, RETURN); s.hook(TIED, lambda: s.ret(s.tied[s.x(0)]))
         s.hook(RESET_VALUES, lambda: s.log('c0 resetValues'))
         s.hook(0x7100936ebc, lambda: s.log('disable', s.pre_no[s.x(0)])); s.hook(0x71007df91c, lambda: s.ret(1)); s.hook(0x7100bc5f0c, lambda: s.log('register')); s.hook(0x7100fb4548, lambda: s.log('unregister'))

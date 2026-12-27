@@ -198,9 +198,8 @@ Where the exe does something that is not built yet, the library notes it in `Mod
 - **Threads that create processes.** On the console they work at the same time as the frame. Here they do all that waits at the end of `RunFrame`.
 - **Loading a scene** takes no time by itself: it is done at the end of the same `RunFrame`. On the console it takes many frames.
 - **What `GameActor` does not do yet.** What it can be eaten or cooked as (+0x5a8), the size of its box from the info table or the model (+0x350), the blackboard value "IsDisableOutOfCollisionPhysicalPause", and who fills the list of actors that keep it (+0x628). Nothing here reads them except the last one, which stays empty until something fills it.
-- **Arc cosine.** The exe takes it from the math library of the console. .NET's is used here; the last digit can differ.
 - **AI.** The runner writes values at once. The exe can also hold back what nodes give until a later point, and mark what changed, for its tools; both are left out, and the marks make no difference to what runs. It makes every node of a context at the start or when a transition first needs it, not later on demand. The engine's own version of the module caller, which some modules get when they run in an actor, is not here yet.
-- **Sin, Cos, Tan, Asin, Acos, Atan, Atan2, Exp, Log and Pow** in expressions come from the math library of the console too. .NET's are used here; the last digit can differ.
+- **Shared values of AIs.** Of the 21,391 blackboard entries in the AI files of the game, 11,335 take their value from outside: from a value of the same name in the actor's blackboard, or from its game parameters (`.gdyml`). The runner asks `AIControllerArg.Shared` for them, at the same time and with the same outcome as the exe. The actor's blackboard component itself (`bb::Blackboard`) is a stand-in here, so the program has to give those values. Without `Shared` an entry keeps the value of its file.
 - **The main sequence.** How long an event lasts, what is pressed and whether there is a save come from the program. Loading takes no time, so the waits for it end at once. A step that is a stand-in answers its question with no, 0 or an empty text.
 - **Maps** load at once: the file is there in the next frame. The thread that builds them works between two frames.
 - **What the placement leaves out.** The cave streaming, the terrain and the forest; the fog and the effects of the ways into the depths; loading files before they are needed; the places for prefabs at the start of `BancLoadMgr`'s calculation and the second list of ten places at +0xc3cc; models that are baked into one; rails; which physics object belongs to a place (+0xac); the four far models of large dungeons that `BancLoadMgr` keeps by name. In the exe the numbers of the sky maps (+0xc2a0) are read before anything sets them. Here they start with "none".
@@ -221,7 +220,8 @@ Against the exe's own code in an emulator, all without a difference:
 | The same for actors of the class `ActorBase`: every call to a component, and the state of actor and place after each step | 800 |
 | The same for `GameActor`, with every call it makes to the game's components | 630 (390 are kept here) |
 | The same with `GameActor`'s own rules for sleeping, waking and going | 805 (565 are kept here) |
-| AI files of the game, each root file and part of the others, with commands, changed blackboard values and frames of different length: every value that a node reads, the order of all calls, and the state of all nodes after each frame. In part of them the settings of the built-in nodes are changed | 6,623 |
+| AI files of the game, each root file and part of the others, with commands, changed blackboard values and frames of different length: every value that a node reads, the order of all calls, and the state of all nodes after each frame. In part of them the settings of the built-in nodes are changed. In half of them some values are shared with other AIs, and change from outside. Expressions that ask the blackboard by name or number are called by themselves in between | 6,619 |
+| Small AI files made by chance, with 1 to 4 nodes that run at once: `Fork`, `Join`, `Alert`, transitions, children. In a longer run 8,000 more. (Six cases in all are left out: the exe itself reads a bad address in them) | 2,771 |
 | Changes of scenes, with components that answer at random, scenes that take a random time to load, pauses and requests at any time. In one of ten the sequence component by itself | 1,500 |
 | Long random series of what the game does with flags, on the game's own list: every getter, setter, struct, expression, reset and frame | 3,000 |
 | The places around a position: a made-up map with random links and groups, positions that jump and walk, actors that fail, all states of the search. Every call and state after each frame | 1,500 |
@@ -233,7 +233,7 @@ Against the exe's own code in an emulator, all without a difference:
 | What becomes of an actor when the player goes into the depths or comes back: whether it stays, goes, sleeps or is taken over. What components and managers say about it is made up | 20,000 |
 | Steps of the main sequence: one node or a menu or the selector by itself, for many frames, with random parameters, flags, buttons and requests. Every output, flag and state after each frame. 72 kinds of nodes, those that really do something | 12,000 |
 | What each of the 442 kinds of nodes asks its file for: name, type and place of every parameter, input and output | 442 |
-| Each expression function that does not need the console's math library, the blackboard or an actor, with random and odd numbers | 39 x 200 |
+| Each expression function that does not need the blackboard or an actor, with random and odd numbers. The math functions are the console's own on both sides. In a longer run 51 x 3,000 | 51 x 200 |
 | Random job graphs on three cores that take turns at random. In 1,000 of them jobs often leave the middle of the queue | 5,000 |
 | Runs of 60 frame times with random time rates, and 3 with rates that last 254 frames and longer | 203 |
 | Runs of 60 present intervals with other limits. In 300 of them a scene fixes the interval and lets it go again | 1,300 |
@@ -264,7 +264,7 @@ Mistakes were put into the library on purpose, to see whether the checks find th
 
 In the game data cases there are no flags of the kinds Vector2, 16- and 32-letter texts, wide texts, Binary, Int64 and lists of 64-bit numbers, and the queue of new values never gets full. Both were read in the exe only.
 
-No file of the game has a `Fork`, `Join` or `Alert` node. They were read in the exe and never ran in a comparison. The same goes for `GetBB` with a name, and for blackboard entries that several AIs share.
+No file of the game has a `Fork` or `Join` node or an expression that asks the blackboard by name; the made-up files and the single calls are there for them.
 
 For the hashes and masks there is another check, `tools/ModuleTables/constants.py`: each of the 205 long constants in the library is also in the exe's code or data. Two masks are written there in another way and were looked up by hand.
 

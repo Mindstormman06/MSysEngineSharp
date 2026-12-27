@@ -1,3 +1,4 @@
+using MSysROMSharp.Banc;
 using System.Numerics;
 
 namespace MSysEngineSharp.Actors;
@@ -45,7 +46,7 @@ public record struct Transform(float R00, float R01, float R02, float R10, float
         float length = MathF.Sqrt(rz * rz + (rw * rw + rx * rx + ry * ry)); if (length > Small) { length = 1f / length; (rw, rx, ry, rz) = (length * rw, length * rx, length * ry, length * rz); }
         if (rw < 0) (rw, rx, ry, rz) = (-rw, -rx, -ry, -rz);
         length = MathF.Sqrt(rz * rz + (ry * ry + rx * rx)); if (length <= Small) (rx, ry, rz) = (0, 0, 0); else { length = 1f / length; (rx, ry, rz) = (length * rx, length * ry, length * rz); }
-        float speed = rw > 1f ? 0 : (float)Math.Acos(rw); speed = (speed + speed) * 30f / frames; return new(rx * speed, ry * speed, rz * speed);
+        float speed = rw > 1f ? 0 : SdkMath.Acos(rw); speed = (speed + speed) * 30f / frames; return new(rx * speed, ry * speed, rz * speed);
     }
     private const float Small = 9.094947e-14f;
 }

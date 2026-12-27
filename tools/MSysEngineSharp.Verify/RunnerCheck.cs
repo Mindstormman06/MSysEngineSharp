@@ -22,12 +22,22 @@ sealed class RunnerCheck : IAINodeFactory
 
     private RunnerCheck(uint seed, AIFile[] files)
     {
-        _row = seed; _strings = files.SelectMany(f => f.Nodes).Where(n => n.Type == AINodeType.StringSelector).SelectMany(n => n.Children.SkipLast(1)).Where(c => c.Condition is { ValueBlackboard: null }).Select(c => (string)c.Condition!.Value!).Distinct().Order(StringComparer.Ordinal).ToArray();
+        _seed = _row = seed; _strings = files.SelectMany(f => f.Nodes).Where(n => n.Type == AINodeType.StringSelector).SelectMany(n => n.Children.SkipLast(1)).Where(c => c.Condition is { ValueBlackboard: null }).Select(c => (string)c.Condition!.Value!).Distinct().Order(StringComparer.Ordinal).ToArray();
         _limits = files.SelectMany(f => f.Nodes).Where(n => n.Type == AINodeType.F32Selector).SelectMany(n => n.Children.SkipLast(1)).SelectMany(c => new[] { c.Condition!.ValueBlackboard == null ? c.Condition.Value : null, c.Condition.MaxBlackboard == null ? c.Condition.Max : null })
             .OfType<float>().Where(v => v != 0).Distinct().Order().ToArray();
         // the actor: its home, its place, its rotation
         _row = seed ^ 0x33333333; Vector3 home = NextVector(), at = NextVector(); var r = Enumerable.Range(0, 9).Select(_ => NextFloat()).ToArray(); _row = seed;
-        _c = new(new() { Actor = new Someone(new(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], at), Transform.Identity.At(home)), Files = files, Factory = this, Random = new(seed), Report = t => { if (!t.EndsWith("compiled into the exe")) _out.Add("not built: " + t); } });
+        _c = new(new() { Actor = new Someone(new(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], at), Transform.Identity.At(home)), Files = files, Factory = this, SlotCount = 1 + (int)((seed >> 1) % 4), Shared = (seed & 1) != 0 ? Shared : null, Random = new(seed), Report = t => { if (!t.EndsWith("compiled into the exe")) _out.Add("not built: " + t); } });
+    }
+
+    // values that several AIs share: whether there is one, and which, comes from its name
+    private readonly uint _seed; private readonly Dictionary<(AIType, string, string), AICell?> _shared = [];
+    private AICell? Shared(AIBlackboardEntry e)
+    {
+        var k = (e.Type, e.Name, e.FileName!); if (_shared.TryGetValue(k, out var c)) return c;
+        uint h = 0x811c9dc5; foreach (byte b in Encoding.UTF8.GetBytes($"{(int)e.Type}|{e.Name}|{e.FileName}")) h = (h ^ b) * 0x01000193; uint row = _row; _row = h ^ _seed;
+        if (Next(4) != 0) { c = new(e.Type); if (e.Type != AIType.Pointer) c.Value = NextValue(e.Type); else c.Pointer = NextValue(e.Type); }
+        _row = row; return _shared[k] = c;
     }
 
     private sealed record Someone(Transform Transform, Transform HomeNow) : IAIActor;
@@ -101,14 +111,19 @@ sealed class RunnerCheck : IAINodeFactory
     private void Do(string line)
     {
         var w = line.Split(' ', 3); static float F(string s) => BitConverter.UInt32BitsToSingle(Convert.ToUInt32(s, 16));
-        switch (w[0])
+        switch (w[0].Split('\t')[0])
         {
             case "command": string name = w.Length > 2 ? w[2] : ""; _out.Add($"command {name} {(_c.SetCommand(name, w[1] == "1") ? 1 : 0)}"); break;
             case "calc": float f = F(w[1]); _c.Calc(f, (float)(f / 30.0)); State(); break;
             case "leave": _c.LeaveAll(); _out.Add("left"); State(); break;
             case "values": Values(); break;
+            case "shared": var q = line.Split('\t'); var st = (AIType)int.Parse(q[1]); var u = q[4].Split(' '); if (!_shared.TryGetValue((st, q[2], q[3]), out var cell) || cell == null) { _out.Add("not shared"); break; }
+                cell.Value = st switch { AIType.Int => int.Parse(q[4], CultureInfo.InvariantCulture), AIType.Bool => q[4] == "1", AIType.Float => F(q[4]), AIType.String => q[4][1..^1], _ => new Vector3(F(u[0]), F(u[1]), F(u[2])) }; break;
+            // one function of expressions that asks the blackboard, by itself
+            case "ask": var ask = line.Split('\t'); var mem = new ExpressionMemory(40); if (ask[3].StartsWith('#')) mem.SetInt(0, int.Parse(ask[3][1..])); else mem.SetString(0, ask[3]);
+                ExpressionFunctions.All[ask[2]](mem, 0, new(_c.Contexts[int.Parse(ask[1])], false)); _out.Add("answer " + (ask[2].Contains("String, ") && ask[2].Split('(')[1].StartsWith(" String") ? $"\"{mem.GetString(0)}\"" : string.Join(' ', Enumerable.Range(0, ask[2].Contains("( Vector3F") ? 3 : 1).Select(x => ask[2].Contains("( Bool") ? (mem.GetInt(0) & 0xff).ToString() : mem.GetInt(4 * x).ToString("x8"))))); break;
             case "set":
-                var a = line.Split(' ', 5); var t = (AIType)int.Parse(a[2]); var to = _c.Contexts[int.Parse(a[1])].Blackboard[t, a[3]]!; var v = a[4].Split(' ');
+                var a = line.Split(' ', 5); var t = (AIType)int.Parse(a[2]); var to = _c.Contexts[int.Parse(a[1])].Blackboard.Target(t, a[3])!; var v = a[4].Split(' ');
                 to.Value = t switch { AIType.Int => int.Parse(a[4], CultureInfo.InvariantCulture), AIType.Bool => a[4] == "1", AIType.Float => F(a[4]), AIType.String => a[4][1..^1], _ => new Vector3(F(v[0]), F(v[1]), F(v[2])) }; break;
         }
     }
@@ -118,7 +133,7 @@ sealed class RunnerCheck : IAINodeFactory
     private static Dictionary<string, SarcArchive> _packs = [];
     private static AIFile Open(ResourceSystem rom, string at)
     {
-        var w = at.Split('|'); var data = w[1].Length == 0 ? rom.Load(w[0]).Data : Pack(rom, w[1]).GetFile(w[0]); if (w.Length == 2) return new(data);
+        var w = at.Split('|'); var data = w[1].StartsWith('=') ? Convert.FromBase64String(w[1][1..]) : w[1].Length == 0 ? rom.Load(w[0]).Data : Pack(rom, w[1]).GetFile(w[0]); if (w.Length == 2) return new(data);
         // changed settings: offset=word
         var b = data.ToArray(); foreach (string x in w[2..]) { var p = x.Split('='); BitConverter.TryWriteBytes(b.AsSpan(Convert.ToInt32(p[0], 16)), Convert.ToUInt32(p[1], 16)); } return new(b);
     }

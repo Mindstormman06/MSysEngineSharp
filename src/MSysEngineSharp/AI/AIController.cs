@@ -15,7 +15,7 @@ public class AIControllerArg
     public int SlotCount { get; init; } = 1;
     /// <summary>Blackboards that the root file's own is linked to, such as that of an actor. At most 4.</summary>
     public IReadOnlyList<AIBlackboard> Blackboards { get; init; } = [];
-    /// <summary>Finds the value that all have in common for an entry with a file (BlackboardAccessor). null: there is none, so the entry keeps its own.</summary>
+    /// <summary>Finds the value that all have in common for an entry with a file (BlackboardAccessor). If it gives null, there is no such value: the entry is 0 or empty then. Without this function entries keep the value of the file.</summary>
     public Func<AIBlackboardEntry, AICell?>? Shared { get; init; }
     /// <summary>The functions of expressions, by the text in the files.</summary>
     public IReadOnlyDictionary<string, ExpressionFunction> Functions { get; init; } = ExpressionFunctions.All;

@@ -32,7 +32,7 @@ public class ModuleCallerNode(AIContext context, AINode data) : AIElement(contex
     protected override bool IsNoCalcChildren => true;
 
     // initializeModuleBlackboardInputs (0x71008cd2f0)
-    private void Link(AIContext m) { _links.Clear(); foreach (var (name, type, from) in _toBlackboard) if (m.Blackboard[type, name] is { } to) _links.Add((to, from)); Copy(); }
+    private void Link(AIContext m) { _links.Clear(); foreach (var (name, type, from) in _toBlackboard) if (m.Blackboard.Target(type, name) is { } to) _links.Add((to, from)); Copy(); }
     private void Copy() { foreach (var (to, from) in _links) to.CopyFrom(from); }
 
     // enterImpl_ (0x7100da0d48)
