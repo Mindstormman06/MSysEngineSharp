@@ -72,7 +72,13 @@ public sealed partial class BancLoadMgr
     }
     /// <summary>+0xed40: the forest that is loaded, 0 to 2. 3: none. Less than 0: that one goes (~Forest).</summary>
     public int Forest { get; private set; } = 3;
-    /// <summary>finalize (0x7101955bac): nothing of this scene counts any more. The maps themselves are the business of <see cref="BancMgr.DestroyAll"/>.</summary>
+    /// <summary>unloadBancParam (0x71011806a0): lets go of all that the scene has here. The maps themselves are the business of <see cref="BancMgr.DestroyAll"/>.</summary>
+    public void UnloadScene()
+    {
+        World.SetChanging(false); if (Is(MapFlags.IsUnloading)) { _actors.PreActors.Forbid(false); Around?.Forbid(false); } if (Is(MapFlags.IsFreeing)) _banc.RunThread();
+        foreach (var k in _skies) { var a = Alive(k.Actor); Release(k); if (a != null) World.Delete(a); k.Actor = null; } World.HasNoCollision = false; Reset();
+    }
+    /// <summary>What <see cref="UnloadScene"/> does to the numbers: nothing of this scene counts any more. The maps themselves are the business of <see cref="BancMgr.DestroyAll"/>.</summary>
     public void Reset()
     {
         _scene = null; Maps.Flags = 0; Maps.Layer = 0; Maps.VisibleHoles = 0; Maps.CurrentHole = null; Maps.Skies = []; Array.Clear(_views); _skies = []; _large.Clear(); CurrentSky = PreviousSky = CurrentDungeon = CurrentHole = -1; SmallSkies = (-1, -1); CaveDepth = 0; HoleBodies = 0;

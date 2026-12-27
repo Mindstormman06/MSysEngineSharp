@@ -52,15 +52,18 @@ public sealed class JobTable
 /// <summary>Jobs that do one thing on all cores: a job that sets it up, then one job for each core.</summary>
 public static class JobGroups
 {
+    private sealed class SetUpJob(string name, Action? work) : Job(name) { public override void Invoke(JobRun run) { base.Invoke(run); work?.Invoke(); } }
+
     /// <summary>ActorAIGroupMgr (0x7100f8725c) and FootprintMgr (0x7100f87504).</summary>
     /// <param name="graph">Where to.</param>
     /// <param name="name">"ActorAIGroupMgr" or "FootprintMgr".</param>
     /// <param name="userId">The user id of the job that sets it up.</param>
     /// <param name="before">A job that waits for all of them.</param>
-    public static void Register(DependencyJobGraph graph, string name, byte? userId, ushort before = DependencyJobGraph.NoJob)
+    /// <param name="setUp">What all of them do together. Null: nothing here.</param>
+    public static void Register(DependencyJobGraph graph, string name, byte? userId, ushort before = DependencyJobGraph.NoJob, Action? setUp = null)
     {
-        var (setUp, work) = name switch { "ActorAIGroupMgr" => ("SetupJob", "Job"), "FootprintMgr" => ("SetupAddQuadJob", "AddQuadJob"), _ => throw new ArgumentException(name) };
-        ushort first = graph.RegisterJob(new(new($"{name}::{setUp}"), 0, userId));
+        var (begin, work) = name switch { "ActorAIGroupMgr" => ("SetupJob", "Job"), "FootprintMgr" => ("SetupAddQuadJob", "AddQuadJob"), _ => throw new ArgumentException(name) };
+        ushort first = graph.RegisterJob(new(new SetUpJob($"{name}::{begin}", setUp), 0, userId));
         for (int i = 0; i < ModuleSystem.CoreCount; i++)
         {
             ushort id = graph.RegisterJob(new(new($"{name}::{work}")));

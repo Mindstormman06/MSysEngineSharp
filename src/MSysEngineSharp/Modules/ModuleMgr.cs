@@ -13,7 +13,7 @@ public class ModuleMgr
     /// <summary>The place to plug in a module: slot → what makes it. A slot without one gets a stand-in.</summary>
     public Dictionary<int, Func<ModuleSystem, ModuleInfo, IModule>> Factories { get; } = new()
     {
-        [ActorModule.Slot] = (s, i) => new ActorModule(s, i), [Scenes.SceneModule.Slot] = (s, i) => new Scenes.SceneModule(s, i), [15] = (s, i) => new PhysicsModule(s, i), [24] = (s, i) => new SoundModule(s, i),
+        [ActorModule.Slot] = (s, i) => new ActorModule(s, i), [BancModule.Slot] = (s, i) => new BancModule(s, i), [Scenes.SceneModule.Slot] = (s, i) => new Scenes.SceneModule(s, i), [15] = (s, i) => new PhysicsModule(s, i), [24] = (s, i) => new SoundModule(s, i),
         [GameData.GameDataModule.Slot] = (s, i) => new GameData.GameDataModule(s, i),
     };
 

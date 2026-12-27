@@ -124,6 +124,10 @@ public class ActorMgr
     /// <summary>PreActorRenderer::updatePreActorVisibility: the model of the PreActor.</summary>
     protected internal virtual void UpdateVisibility(PreActor p) { Trace?.Invoke("visibility", p); System.StandIns.Report("actors: the models that stand in for actors (PreActorRenderer)"); }
     /// <summary>PreActor::disable (0x7100936ebc).</summary>
+    /// <summary>deleteAllActors (0x71010930dc): all that have begun are asked to go.</summary>
+    public void DeleteAll(int reason) { foreach (var a in Processes.All.OfType<ActorBase>().ToArray()) if (a.State >= ProcessState.Initialized) a.RequestDelete(reason); }
+    /// <summary>clearActorLists (0x7101093170), which clears nothing: whether none is left that has begun.</summary>
+    public bool HasNoActors => !Processes.All.OfType<ActorBase>().Any(a => a.State >= ProcessState.Initialized);
     protected internal virtual void Disable(PreActor p) { if (Trace != null) Trace("disable", p); else PreActors.Disable(p); }
     /// <summary>PreActor::enable (0x7100b22298): it is in use again.</summary>
     protected internal virtual void Enable(PreActor p) { if (Trace != null) Trace("enable", p); else PreActors.Enable(p); }

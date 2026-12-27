@@ -77,8 +77,8 @@ public sealed class RomfsMapFiles(ResourceSystem resources) : IMapFiles
 {
     public MapFileState Poll(BancEntity map, out BancFile? file)
     {
-        file = null; if (!resources.Exists(BancPath.ToResource(map.Path))) return MapFileState.Missing;
-        file = resources.LoadBanc(map.Path, map.Transform); return MapFileState.Ready;
+        file = null; string path = BancPath.ToResource(map.Path); if (!resources.Exists(path)) return MapFileState.Missing;
+        file = resources.LoadBanc(path, map.Transform); return MapFileState.Ready;
     }
 }
 

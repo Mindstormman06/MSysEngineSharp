@@ -1,5 +1,8 @@
 using MSysEngineSharp.Frame;
+using MSysEngineSharp.Actors;
 using MSysEngineSharp.Game.Actors;
+using MSysEngineSharp.Game.Maps;
+using MSysEngineSharp.GameData;
 using MSysEngineSharp.Game.Scenes;
 using MSysEngineSharp.Modules;
 using MSysEngineSharp.Scenes;
@@ -38,9 +41,38 @@ public class ZeldaGameSystem : GameSystem
     public Sequence.MainSequence? MainSequence { get; init; }
 
     /// <summary>0x71010c28dc.</summary>
-    public override void RegisterActorClasses() { if (System.Modules[ActorModule.Slot].Module is ActorModule { Actors: { } actors }) actors.RegisterClass("GameActor", (mgr, arg) => new GameActor(mgr, arg, ActorPlacement)); }
+    public override void RegisterActorClasses()
+    {
+        if (System.Modules[ActorModule.Slot].Module is not ActorModule { Actors: { } actors }) return; actors.RegisterClass("GameActor", (mgr, arg) => new GameActor(mgr, arg, ActorPlacement));
+        if (PlacesActors) PreparePlacement(actors);
+    }
     /// <summary>What <see cref="GameActor"/> asks the map. Null: nothing is known about it.</summary>
     public IGameActorPlacement? ActorPlacement { get; set; }
+
+    /// <summary>The scene loads its maps, and the actors in them come and go with the player. False: no map is loaded.</summary>
+    public bool PlacesActors { get; init; } = true;
+    /// <summary>The rules for which actors are there. What it asks about the weather, the camera and what hides actors can be set in it.</summary>
+    public ActorPresenceJudge? PresenceJudge { get; private set; }
+    /// <summary>What the game takes from the maps.</summary>
+    public MapFiller? MapFiller { get; private set; }
+    /// <summary>What the loading of the maps asks of the rest of the game. Null: a <see cref="MapWorld"/>, in which everything is ready at once.</summary>
+    public Func<ActorMgr, MapWorld>? CreateMapWorld { get; init; }
+    /// <summary>game::scene::gLastTraverseGroupID: the searches of one scene go on counting where those of the last one ended.</summary>
+    internal int LastTraverseId;
+
+    private GameDataMgr? GameData => (System.Modules[GameDataModule.Slot].Module as GameDataModule)?.Manager;
+    // the functions and classes in the settings of the modules 9 and 11
+    private void PreparePlacement(ActorMgr actors)
+    {
+        var data = new ActorGameData(() => GameData); actors.GameData ??= data; PresenceJudge = new(actors) { Save = data }; actors.SetPlacement(PresenceJudge); ActorPlacement ??= PresenceJudge; actors.PreActors.Groups.Interval = 4;
+        MapFiller = new(actors, PresenceJudge) { Data = () => GameData }; if (System.Modules[SceneModule.Slot].Module is SceneModule scenes) scenes.ComponentFactories.TryAdd("BancLoadMgr", (s, i, p) => new BancLoadComponent(s, i, p, this));
+        if (System.Modules[BancModule.Slot].Module is BancModule { Maps: { } maps }) { maps.Game = MapFiller; maps.SetPosition = at => PresenceJudge.SetPosition(0, at); }
+        Missing("weather, camera and what hides actors, for the rules of the placement");
+    }
+    /// <summary>In FormalScene::start: SetupPlacementMgrInitArg (0x71011670cc) and ActorModule::initPlacementMgr (0x7101167018).</summary>
+    internal void BeginPlacement() { if (PresenceJudge is { } j) j.Actors.Around = new(j.Actors, j, PlacementMgr.Settings.Game, LastTraverseId + 1); }
+    /// <summary>ActorModule::onSceneDestroy (0x710198f0b8).</summary>
+    internal void EndPlacement() { if (PresenceJudge?.Actors is { Around: { } p } a) { LastTraverseId = p.TraverseId; a.Around = null; } }
 
     /// <summary>0x710109321c: the classes of scenes, that caches are cleared between them, and settings of modules that are not built.</summary>
     public override void Initialize() { if (System.Modules[SceneModule.Slot].Module is SceneModule scenes) scenes.ClearsCaches = true; MainSequence?.Attach(System); Missing("last settings"); }

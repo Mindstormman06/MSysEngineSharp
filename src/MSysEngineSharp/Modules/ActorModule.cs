@@ -30,7 +30,7 @@ public class ActorModule(ModuleSystem system, ModuleInfo info) : StandInModule(s
     /// <summary>+0x158 to +0x161: the process after which physics is through, and which of its jobs that is. <see cref="PhysicsModule"/> sets it.</summary>
     public (BaseProc? Process, int Stage, int Priority) PhysicsProcess { get; set; } = (null, 0, 3);
     /// <summary>PlacementMgr+0x11c, bit 17: while it is set, processes that sleep do nothing at all.</summary>
-    public bool SkipsSleepJobs { get; set; }
+    public bool SkipsSleepJobs { get => _skips || Actors.Around is { } p && (p.Flags & PlacementFlags.Together) != 0; set => _skips = value; } private bool _skips;
     /// <summary>+0x154 and +0x150: <see cref="BaseProcMgr.Frame"/> of this frame and of the one before. They stay while "Custom_ActorCalc" is paused.</summary>
     public uint CalcFrame { get; private set; }
     public uint PreviousCalcFrame { get; private set; }
@@ -44,11 +44,19 @@ public class ActorModule(ModuleSystem system, ModuleInfo info) : StandInModule(s
         var s = arg.Settings; ushort At(int o, ushort none) => s?.TryGetNumber(o, 2, out uint v) == true ? (ushort)v : none;
         SystemJobsWithDraw = s?.TryGetNumber(0x288, 1, out uint with) == true && (with & 1) != 0; StartProcesses(ProcessSettings.From(s), At(0x28a, 0x800), At(0x28e, 0x800));
         if (s?.TryGetNumber(0x94, 4, out uint tied) == true) Actors.ConstraintGroupRoom = (int)tied; if (s?.TryGetNumber(0x98, 4, out uint pairs) == true) Actors.PairRoom = (int)pairs;
-        System.BetweenFrames += () => Processes.Requests.Run(); base.Prepare(arg);
+        InitializePlacement(s); System.BetweenFrames += () => Actors.Around?.RunThread(); System.BetweenFrames += () => Processes.Requests.Run(); base.Prepare(arg);
     }
     internal void StartProcesses(ProcessSettings settings, int jobs, int low)
     {
         PreviousCalcFrame = CalcFrame = 0; Processes = new(settings, System.Threads, System); _physicsQueue = new(Processes, jobs, low, Processes.Jobs); _postPhysics = new PostPhysicsJob(this); Actors = new(System, Processes, () => (CalcFrame, PreviousCalcFrame));
+    }
+
+    // PreActorMgr::initialize (0x710116eff0)
+    private void InitializePlacement(ModuleSettings? s)
+    {
+        if (s == null || !s.TryGet<uint[]>(0x100, out var room) || !s.TryGet<uint[]>(0x120, out var kinds)) return; var groups = s.TryGet<uint[]>(0x110, out var g) ? g : [];
+        Actors.PreActors.Initialize([.. room.Select((n, i) => ((int)n, (int)kinds.ElementAtOrDefault(i), (int)groups.ElementAtOrDefault(i)))]);
+        if (s.TryGetNumber(0x280, 4, out uint list)) Actors.PreActors.Groups.ListRoom = (int)list; if (s.TryGetNumber(0x284, 4, out uint requests)) Actors.PreActors.Groups.RequestRoom = (int)requests;
     }
 
     /// <summary>calc (0x7100a85380). It waits in between, so it is one of steps.</summary>
@@ -62,7 +70,7 @@ public class ActorModule(ModuleSystem system, ModuleInfo info) : StandInModule(s
         foreach (var e in _physicsQueue.RunAll()) yield return e;
         yield return System.ActorEvent;             // drawing is over
         foreach (var e in m.Jobs.RunAll()) yield return e;
-        Actors.ProcessFarDeleteGroups(); System.StandIns.Report("actors: PreActorMgr::metaCalc and postCalc, PlacementMgr::calc");
+        Actors.ProcessFarDeleteGroups(); Actors.PreActors.Groups.MetaCalc(); Actors.PreActors.Groups.PostCalc(); Actors.Around?.Calc();
     }
 
     private sealed class PostPhysicsJob(ActorModule m) : ProcessJob("PostPhysicsJob", _ => m.PostPhysics()) { internal override bool IsOwn => false; }
@@ -101,11 +109,14 @@ public class ActorModule(ModuleSystem system, ModuleInfo info) : StandInModule(s
     public ushort EntryJobsBgGraphicsId { get; private set; } = DependencyJobGraph.NoJob;
 
     /// <summary>registerActorAIGroupMgrJobs: the manager of the game has these among the system jobs. Otherwise they go before the job of this module.</summary>
-    public void RegisterAIGroupJobs(DependencyJobGraph graph, byte userId) { _aiGroupJobs = true; JobGroups.Register(graph, "ActorAIGroupMgr", userId); }
+    public void RegisterAIGroupJobs(DependencyJobGraph graph, byte userId) { _aiGroupJobs = true; JobGroups.Register(graph, "ActorAIGroupMgr", userId, setUp: PreCalcAIGroups); }
+    // ActorAIGroupMgr::SetupJob (0x71008ef20c), and the jobs that share its work
+    private void PreCalcAIGroups() { if (WithoutProcesses || Actors == null) return; var g = Actors.PreActors.Groups; g.IsPaused = System.Pause.IsPaused(AIGroupPause); g.PreCalc(); }
+    private const uint AIGroupPause = 0xa2c8c520;
 
     public override void RegisterGSysCalcJobs(DependencyJobGraph graph, GSysJobManager gsys, EngineHeap heap)
     {
-        if (!_aiGroupJobs) JobGroups.Register(graph, "ActorAIGroupMgr", null, graph.GetId(Slot));
+        if (!_aiGroupJobs) JobGroups.Register(graph, "ActorAIGroupMgr", null, graph.GetId(Slot), PreCalcAIGroups);
         ushort start = StartBaseProcId = graph.RegisterJob(new(new FrameJob("StartBaseProc", _ => StartProcessJobs())));
         graph.AddDependency(gsys.GetBeginId(5), start);
         ushort entry = EntryJobsBgGraphicsId = graph.RegisterJob(new(new FrameJob("EntryJobsBgGraphics", _ => EntryJobs())));

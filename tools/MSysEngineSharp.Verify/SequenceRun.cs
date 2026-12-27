@@ -6,6 +6,8 @@ using MSysEngineSharp.Scenes;
 using MSysROMSharp.FileSystem;
 using MSysROMSharp.Hashing;
 using MSysROMSharp.Messages;
+using MSysEngineSharp.Actors;
+using System.Numerics;
 
 
 
@@ -36,8 +38,28 @@ internal static class SequenceRun
             var c = (system.Modules[SceneModule.Slot].Module as SceneModule)?.CurrentScene?.Sequence?.Controller;
             if (main && map.Contains("/OpeningField.") && ++played == 60) Console.WriteLine($"{system.FrameCount,5}   event {Leaves}: {sequence.Events.Request(Leaves)}");
             if (reached < 0 && map.Contains("/MainField.") && main) reached = k; if (reached >= 0 && k > reached + 60) break;
+            if (args.Contains("counts") && k % 10 == 0) Console.WriteLine($"{system.FrameCount,5}   {World(system, game)}");
         }
+        if (args.Contains("walk") && reached >= 0) Walk(system, game);
         Console.WriteLine($"{nodes} nodes ran. Main field: {(reached >= 0 ? $"in frame {reached}" : "not reached")}"); foreach (var s in system.StandIns.Used.Keys.Where(k => k.StartsWith("sequence", StringComparison.Ordinal) || k.StartsWith("AI", StringComparison.Ordinal) || k.StartsWith("menus", StringComparison.Ordinal)).Order(StringComparer.Ordinal)) Console.WriteLine("  stand-in: " + s);
         return reached >= 0 ? 0 : 1;
+    }
+
+    private static string World(ModuleSystem system, ZeldaGameSystem game)
+    {
+        var actors = ((ActorModule)system.Modules[ActorModule.Slot].Module).Actors!; var maps = ((BancModule)system.Modules[BancModule.Slot].Module).Maps!; var all = actors.Processes.All.OfType<ActorBase>().ToArray();
+        return $"maps {maps.Entities.Count(e => e.IsBound)}, places {actors.PreActors.Sets.Sum(s => s.Actors.Count)}, actors {all.Length} ({all.Count(a => a.PreActor is { } p && !p.Has(PreActorFlags.IsDynamic))} of a map), search {actors.Around?.State.ToString() ?? "none"}, at {game.PresenceJudge?.GetPosition(0)}; {actors.Around?.Flags}, search {actors.Around?.TraverseId}, found {actors.Around?.Found.Actors.Count}, queue {actors.Processes.Requests.Waiting}/{actors.Processes.Requests.WaitingDeletes}";
+    }
+    // goes over the map and lists which actors came and went
+    private static void Walk(ModuleSystem system, ZeldaGameSystem game)
+    {
+        var actors = ((ActorModule)system.Modules[ActorModule.Slot].Module).Actors!; var at = game.PresenceJudge!.GetPosition(0) ?? default; HashSet<ulong> Now() => [.. actors.Processes.All.OfType<ActorBase>().Where(a => a.PreActor is { } p && !p.Has(PreActorFlags.IsDynamic)).Select(a => a.PreActor!.Hash)];
+        Console.WriteLine($"walk: {World(system, game)}"); var before = Now(); HashSet<ulong> start = [.. before];
+        foreach (var by in new Vector3[] { default, new(100, 0, 0), new(100, 0, 0), new(200, 0, 0), new(600, 0, 0), new(-1000, 0, 0) })
+        {
+            at += by; game.PresenceJudge.SetPosition(0, at); var time = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 400; i++) system.RunFrame(0); var now = Now();
+            Console.WriteLine($"by {by}: {now.Except(before).Count()} came, {before.Except(now).Count()} went; {World(system, game)}; {time.ElapsedMilliseconds} ms"); before = now;
+        }
+        Console.WriteLine($"back where it began: {start.Except(before).Count()} are missing, {before.Except(start).Count()} are more");
     }
 }

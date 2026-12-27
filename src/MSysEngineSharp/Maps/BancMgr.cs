@@ -174,7 +174,7 @@ public sealed class BancMgr
         if (pre.Find(e.Set) is not { } set) return true; var of = new Dictionary<BancActor, PreActor>(ReferenceEqualityComparer.Instance); int begin = set.Actors.Count;
         foreach (var a in file.Actors)
         {
-            var p = pre.Create(set, a.Info, p => { p.Hash = a.Hash; p.Transform = ToTransform(a.Transform); p.Scale = a.Scale; Game?.Fill(e, a, p); }); if (p == null) continue; of[a] = p; e.Actors.TryAdd(a.Hash, p);
+            var p = pre.Create(set, a.Info, p => { p.Hash = a.Hash; p.Transform = ToTransform(a.Transform); p.Scale = a.Scale; Place(p, a); Game?.Fill(e, a, p); }); if (p == null) continue; of[a] = p; e.Actors.TryAdd(a.Hash, p);
         }
         e.Range = set.Actors.Count > begin ? (begin, set.Actors.Count - 1) : (-1, -1);
         foreach (var g in file.SimultaneousGroups) { var m = Members(g); var made = new SimultaneousGroup(m) { CreatePriority = g.CreatePriority ?? ActorCreatePriority.Normal, HasAIGroup = g.HasAIGroup }; foreach (var p in m) p.Simultaneous = made; }
@@ -187,6 +187,9 @@ public sealed class BancMgr
         groups.Publish(e.Set); return true;
         List<PreActor> Members(BancActorGroup g) => [.. g.Members.Where(of.ContainsKey).Select(a => of[a])];
     }
+
+    // the second half of 0x71024618fc
+    private static void Place(PreActor p, BancActor a) { if ((p.Info.Flags & ActorInfoFlags.NoUseIActorPresenceJudgeIfBanc) == 0) p.Flags |= PreActorFlags.UsesPlacement; if (a.IsBakeable) p.Flags |= PreActorFlags.IsBakeable; }
 
     /// <summary>The same matrix in the form of the processes.</summary>
     public static Transform ToTransform(Matrix34 m) => new(m.M(0, 0), m.M(0, 1), m.M(0, 2), m.M(1, 0), m.M(1, 1), m.M(1, 2), m.M(2, 0), m.M(2, 1), m.M(2, 2), m.Translation);

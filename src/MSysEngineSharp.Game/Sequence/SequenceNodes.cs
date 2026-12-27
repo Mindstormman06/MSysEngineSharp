@@ -1,7 +1,10 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text;
+using MSysEngineSharp.Actors;
 using MSysEngineSharp.AI;
+using MSysEngineSharp.Game.Maps;
+using MSysEngineSharp.Modules;
 using MSysEngineSharp.GameData;
 using MSysEngineSharp.Scenes;
 using MSysROMSharp.AI;
@@ -49,7 +52,7 @@ public sealed class SequenceNodes(MainSequence sequence, SequenceComponent compo
 
     private void Fill()
     {
-        GameDataNodes(); ValueNodes(); MapNodes(); ScreenNodes(); EventNodes(); SystemNodes();
+        GameDataNodes(); ValueNodes(); MapNodes(); PlacementNodes(); ScreenNodes(); EventNodes(); SystemNodes();
     }
 
     // ---- game data. A name becomes its hash; an index below 0 is none
@@ -143,7 +146,7 @@ public sealed class SequenceNodes(MainSequence sequence, SequenceComponent compo
             string path = n.Text("BancParam"); if (path.Length == 0) path = Scene.StartupMap; if (path.Length == 0) return false;
             sequence.Map = sequence.System.Resources.LoadBancScene(path); sequence.MapPath = path; n.Set("BancParam", path); return true;
         });
-        _steps["SeqOneShotUnloadBancParam"] = new(_ => { if (Component(6) == null) return false; sequence.System.StandIns.Report("sequence: BancLoadMgr::unloadBancParam"); return true; });
+        _steps["SeqOneShotUnloadBancParam"] = new(_ => { if (Component(6) is not { } c) return false; if (c is BancLoadComponent m) m.Loader?.UnloadScene(); else sequence.System.StandIns.Report("sequence: BancLoadMgr::unloadBancParam"); return true; });
         // it looks until there is one, and keeps that
         SequenceNode.Work current = n => { if (n.State == null && sequence.Map is { } m) { n.State = m; n.SetPointer("GameBancParam", m); } return null; }; _steps["SeqQueryGetCurrentGameBancParam"] = new(n => { n.State = null; return current(n); }, current);
         Ask("SeqQueryGetBoolFromGameBancParam", n => { if (Param(n)?.Value is bool v) n.Set("Value", v); });
@@ -169,6 +172,49 @@ public sealed class SequenceNodes(MainSequence sequence, SequenceComponent compo
         _steps["SeqOneShotTearDownStaticCompoundBodyMgr"] = TearDown(9); _steps["SeqOneShotTearDownTeraRigidBodyMgr"] = TearDown(5);
         _steps["SeqOneShotSetSequenceInitializeEnd"] = new(n => { sequence.IsInitializeEnd = n.Bool("IsEnd"); return true; });
         Do("SeqOneShotSetValidAutoSave", n => { if (Component(10) != null) sequence.IsAutoSaveValid = n.Bool("IsValid"); });
+    }
+    // ---- maps and their actors. Without a placement these are done at once
+
+    private ActorMgr? Actors => (sequence.System.Modules[ActorModule.Slot].Module as ActorModule)?.Actors;
+    private BancModule? Banc => sequence.System.Modules[BancModule.Slot].Module as BancModule;
+    private PlacementMgr? Around => Actors?.Around;
+    private BancLoadMgr? Loader => (Component(6) as BancLoadComponent)?.Loader;
+    private void Together() { if (Around is { } p) p.Flags |= PlacementFlags.Together; }
+
+    private void PlacementNodes()
+    {
+        Do("SeqExecuteInitializeActorPresenceJudge", n => { if (sequence.Judge is { } j) j.ShowsAll = n.Bool("IsTurnToActorAll"); });
+        Do("SeqExecuteSetupBancLoadMgr", _ => { Together(); if (sequence.Map is { } m) Loader?.Setup(m); });
+        Do("SeqOneShotFinishSetupBancLoadMgr", _ => Loader?.FinishSetup());
+        Do("SeqOneShotLoadBancLoadMgr", n =>
+        {
+            if (Loader is not { } l) return; var at = n.Vector("TraverseBasePos"); sequence.Judge?.SetPosition(0, at); if (n.Bool("IsStopOnSleep")) Together();
+            if (n.Bool("IsRequestLoadStatic")) { bool below = l.BeginAt(at); l.LoadFixed(!below, true, null, FixedLoad.All); }
+        });
+        _steps["SeqExecuteSetForbidTraverse"] = new(_ => { Around?.Forbid(true); return null; }, _ => Around?.IsFinished != false ? true : null);
+        Do("SeqOneShotResetForbidTraverse", _ => Around?.Forbid(false));
+        _steps["SeqExecuteTraverseAround"] = new(_ => { Around?.ResetState(); Around?.SearchAround(true); return null; }, _ => Around is not { State: not 6 } ? true : null);
+        Do("SeqOneShotSetForceTraverseInterval", n => { if (Around is { } p) p.Interval = n.Float("Interval"); }); Do("SeqOneShotResetForceTraverseInterval", _ => { if (Around is { } p) p.Interval = 300; });
+        Do("SeqOneShotPlacementMgrTryTurnToActorEventIfActorExists", n => { if (Around is { } p) p.Flags = n.Bool("IsTryTurnToActorEvenIfActorExists") ? p.Flags | (PlacementFlags)0x40000 : p.Flags & ~(PlacementFlags)0x40000; });
+        Do("SeqOneShotEndTraversedActorIgniteSimultaneouslySection", _ => { if (Around is { } p && (p.Flags & PlacementFlags.Together) != 0) { p.Flags &= ~PlacementFlags.Together; Actors!.PreActors.EndTogether(true); } });
+        // all is there in 16 frames after one another
+        _steps["SeqExecuteWaitCreateActor"] = new(n => { n.State = 0; return null; }, n =>
+        {
+            if (Around is not { } p || Banc?.Maps is not { } maps) return true; var q = Actors!.Processes.Requests;
+            bool good = p.State == 6 && (p.Flags & PlacementFlags.IsSearching) == 0 && maps.Entities.All(e => !e.IsBusy) && maps.Entities.Any(e => e.IsBound) && (!n.Bool("IsWaitBaseProcRequestEmpty") || q.Waiting == default) && !q.IsBusy;
+            int k = good ? (int)n.State! + 1 : 0; n.State = k; return k > 15 ? true : null;
+        });
+        _steps["SeqExecuteDeleteAllActor"] = new(n => { if (Actors is { } b) b.IsBlocked = true; Around?.Forbid(true); n.State = false; return null; }, n =>
+        {
+            if (Actors is not { } a) return true; a.DeleteAll(4); if (Around is { } p && !p.IsFinished && !(bool)n.State!) return null; n.State = true;
+            var q = a.Processes.Requests; return a.HasNoActors && !q.IsBusy && q.WaitingDeletes == 0 && q.Waiting == default ? true : null;
+        });
+        Do("SeqOneShotAfterDeleteAllActor", _ => { if (Actors is { } a) a.IsBlocked = false; Around?.Forbid(false); });
+        _steps["SeqExecuteDeleteMap"] = new(n => { Around?.Forbid(true); n.State = false; return null; }, n =>
+        {
+            if ((bool)n.State!) { sequence.Map = null; sequence.MapPath = ""; Around?.Forbid(false); return true; }
+            if (Around?.IsFinished != false) { Banc?.Maps?.DestroyAll(); n.State = true; } return null;
+        });
     }
     private const float DegToRad = MathF.PI / 180;
     private SceneComponent? Component(int slot) => slot < Scene.Components.Count ? Scene.Components[slot] : null;

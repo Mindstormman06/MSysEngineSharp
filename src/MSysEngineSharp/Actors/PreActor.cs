@@ -45,6 +45,8 @@ public enum PreActorFlags : uint
     WakesActor = 1 << 26,
     /// <summary>It is made asleep. Bit 26 and this one are also set by the actor before it.</summary>
     StartsAsleep = 1 << 27,
+    /// <summary>The map says that it can be a part of the static compound.</summary>
+    IsBakeable = 1 << 28,
     /// <summary>Its actor is to go (delete reason 5).</summary>
     DeletesActor = 1 << 29,
     EffectsAtEnd = 1 << 30,

@@ -25,14 +25,15 @@ public class FormalScene(SceneModule module, SceneJobs jobs) : Scene(module)
     {
         base.Initialize(arg); if (StartupMap.Length == 0) StartupMap = "MinimumField.bcett.byml";
         foreach (string m in Managers) Missing($"{m}::initialize");
-        Missing("what ActorPresenceJudge knows of BancLoadMgr and AreaCullingMgr");
+        Missing("what ActorPresenceJudge knows of AreaCullingMgr");
     }
     /// <summary>0x7101166f90.</summary>
-    protected internal override void Start(in SceneArg arg) { Missing("ActorModule::initPlacementMgr"); base.Start(arg); }
+    protected internal override void Start(in SceneArg arg) { (Module.System.Game as ZeldaGameSystem)?.BeginPlacement(); base.Start(arg); }
     /// <summary>0x710198ef2c.</summary>
     protected internal override void Destroy()
     {
-        foreach (string m in (string[])["AttentionMgr::onSceneDestroy", "PouchMgr::deleteInstance", "GameLodMgr::deleteInstance", "TravelerMgr::deleteInstance", "HorseInnMgr::deleteInstance", "TextureDataMgr::clearTextureCache", "UMiiConstructionMgr::destroyInstance", "ActorModule::onSceneDestroy"]) Missing(m);
+        foreach (string m in (string[])["AttentionMgr::onSceneDestroy", "PouchMgr::deleteInstance", "GameLodMgr::deleteInstance", "TravelerMgr::deleteInstance", "HorseInnMgr::deleteInstance", "TextureDataMgr::clearTextureCache", "UMiiConstructionMgr::destroyInstance"]) Missing(m);
+        (Module.System.Game as ZeldaGameSystem)?.EndPlacement();
         base.Destroy();
     }
 
