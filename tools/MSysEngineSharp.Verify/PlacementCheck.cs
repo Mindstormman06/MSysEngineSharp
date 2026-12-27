@@ -32,7 +32,7 @@ sealed class PlacementCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
         All.Request = (p, r) => { bool ok = Answer() < 9; Say($"create {No(p)} {Bit(r.StartsAsleep)} {Bit(r.Begins == true)} {Bit(r.MayBegin)} {(int)r.Queue} {Bit(ok)}"); return ok; }; All.OnWake = a => Say($"wake {_made.First(m => m.Value == a).Key} 1");
         _actors.Around = _around = new(_actors, this, new() { MinX = g[0], MinZ = g[1], MaxX = g[2], MaxZ = g[3], SmallestSquare = int.Parse(v[1]), PreActors = int.Parse(v[2]), Found = I(v[3]), AIGroups = int.Parse(v[4]), Distance = F(v[5]), DistanceType = Types[int.Parse(v[6])], Squares = int.Parse(v[7]) }) { Renderer = this };
         _around.Searched += _ => Say("searched"); _around.Reset += () => Say("forgotten"); _around.OnUpdateQueue = () => _queued = true;
-        if (maps != 0) _maps = new(_actors, _files = new(this, s), maps, sets.Length) { RetryFrames = 1, SetPosition = v => Say($"position {B(v.X)} {B(v.Y)} {B(v.Z)}") }; Show();
+        if (maps != 0) _maps = new(_actors, _files = new(this, s), maps, sets.Length) { RetryFrames = 1, SetPosition = v => Say($"position {B(v.X)} {B(v.Y)} {B(v.Z)}"), Judged = (set, how) => Say($"judge {set} {how}") }; if (_maps != null) _actors.Processes.Requests.MapCancelled = set => Say($"cancel {set}"); Show();
     }
 
     readonly BancMgr? _maps; readonly MapFiles? _files; static readonly HashSet<string> OfPlacement = ["emptying", "searched", "forgotten", "collision", "nav", "visibility", "leave"];

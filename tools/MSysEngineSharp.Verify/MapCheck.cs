@@ -26,7 +26,7 @@ sealed class MapCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
         _actors.PreActors.Request = (p, r) => { Say($"make {_names[p]}"); return true; };
         _actors.Around = _around = new(_actors, this, new() { MinX = -5000, MinZ = -4000, MaxX = 5000, MaxZ = 4000, SmallestSquare = 100, PreActors = 100, Found = [1000, 1000, 1000, 1000], AIGroups = 100 }) ; _banc = new(_actors, new Files(this)); _world = new(this, _actors); _load = new(_actors, _banc, _world);
         if (!Scenes.TryGetValue(v[1], out var scene)) Scenes[v[1]] = scene = s.Resources.LoadBancScene(v[1])!; _load.Setup(scene);
-        foreach (var e in v[2].Split(';', StringSplitOptions.RemoveEmptyEntries)) Event(e.Split(' ')); _load.FinishSetup(); _m.Requests.Trace = null; _m.Requests.MapCancelled = () => Say("cancel"); _m.Requests.Reordered = () => Say("order"); _load.WorkForCheck = () => (Ask("highest") is int h and not int.MinValue ? h : null, Ask("waits"), Ask("makes") != 0, Ask("deletes") != 0);
+        foreach (var e in v[2].Split(';', StringSplitOptions.RemoveEmptyEntries)) Event(e.Split(' ')); _load.FinishSetup(); _m.Requests.Trace = null; _m.Requests.MapCancelled = _ => Say("cancel"); _m.Requests.Reordered = () => Say("order"); _load.WorkForCheck = () => (Ask("highest") is int h and not int.MinValue ? h : null, Ask("waits"), Ask("makes") != 0, Ask("deletes") != 0);
     }
     void Say(string s) => _said.Add(s);
     // the PreActors of the large dungeons, by number, and what is made up about them

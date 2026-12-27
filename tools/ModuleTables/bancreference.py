@@ -36,11 +36,12 @@ class BancExe(PlacementExe):
             if groups and i not in s.has_groups: [(s.step(['group', str(q), '1', '000', '-1']), s.w(s.q(s.groups_ai[-1][0]), *[QT + KINDS.index('group') * 0x200 + 8 * k for k in range(9)])) for _ in range(groups)]; s.has_groups.add(i); s.quiet = False; s.ret(1); return
             for _ in range(actors): s.step(['pre', str(q), '0', '1', '0', '0,0', '0', '0', '0', '0'])
             s.step(['publish', str(q)]); s.quiet = False; s.ret(0)
+        def judged(): c, e = s.q(s.x(1)), s.q(s.q(s.x(1) + 8)); s.log('judge', struct.unpack('<i', s.u.mem_read(e + 0x278, 4))[0], struct.unpack('<i', s.u.mem_read(c, 4))[0])
         def timed(): s.waiting_build = True; s.ret(1)         # as if something else came: the case says when it goes on
         def peek():
             if s.bmail: s.w(s.x(0), s.bmail[0])
             s.ret(int(bool(s.bmail)))
-        for a, f in {LOAD: load, COMPOSE: compose, CANCEL: cancel, MAKE_PLACES: lambda: None, MAKE_ACTORS: make, TIMED_PEEK: timed, PEEK: peek, EACH_PROCESS: lambda: None, CANCEL_REQUESTS: lambda: None, DELETE_LINKS: lambda: None, UNLOADER: lambda: s.log('unloads')}.items(): stub(a, f)
+        for a, f in {LOAD: load, COMPOSE: compose, CANCEL: cancel, MAKE_PLACES: lambda: None, MAKE_ACTORS: make, TIMED_PEEK: timed, PEEK: peek, EACH_PROCESS: lambda: judged(), CANCEL_REQUESTS: lambda: s.log('cancel', s.x(1) & 0xffffffff), DELETE_LINKS: lambda: None, UNLOADER: lambda: s.log('unloads')}.items(): stub(a, f)
         for g in (G_BANC, G_ARES): s.cells[g] = s.q(g)
         u.ctl_flush_tb(); return s
     def no(s, e): return (e - s.maps) // SIZE

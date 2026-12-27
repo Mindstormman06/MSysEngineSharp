@@ -91,7 +91,7 @@ public sealed class ProcessRequestQueue
     internal void AskForCheck(int create, int delete) { for (int i = 0; i < 3; i++) { _threads[i].Asked[(int)Message.Create] = i < create; _threads[i].Asked[(int)Message.Delete] = i < delete; } }
 
     /// <summary>For the checker: a message to a thread, and that a thread takes one.</summary>
-    internal Action<string>? Trace; internal Action? MapCancelled, Reordered;
+    internal Action<string>? Trace; internal Action<int?>? MapCancelled; internal Action? Reordered;
     /// <summary>For the checker: gets the requests instead of the queue.</summary>
     internal Func<ProcessCreateRequest, ProcessQueueKind, bool>? Taker;
     /// <summary>Threads that still have something to make or to delete.</summary>
@@ -130,7 +130,7 @@ public sealed class ProcessRequestQueue
 
     /// <summary>What a map does when it goes (0x7101959800, isAIGroupAwaitingCreation): actors of maps that nobody waits for are not made any more.</summary>
     /// <param name="set">Of which set. Null: of any.</param>
-    public void CancelMap(int? set = null) { MapCancelled?.Invoke(); foreach (var r in _rings[0].Concat(_rings[1]).Concat(_heap)) if (r.Unit == null && r.Set is { } s && (set ?? s) == s && r.IsWaiting) r.IsCancelled = true; }
+    public void CancelMap(int? set = null) { MapCancelled?.Invoke(set); foreach (var r in _rings[0].Concat(_rings[1]).Concat(_heap)) if (r.Unit == null && r.Set is { } s && (set ?? s) == s && r.IsWaiting) r.IsCancelled = true; }
     /// <summary>0x7101959a48: the highest priority of what the threads make right now (+0x158 of each). Null: they make nothing. What still waits does not count.</summary>
     public int? HighestPriority => _threads.Max(t => t.At);
 

@@ -123,10 +123,12 @@ public sealed class BancMgr
     }
     private void SetOwner(int set, int to) => _sets[(uint)set < _sets.Length ? set : 0] = to;
 
+    internal Action<int, int>? Judged;
     /// <summary>JudgeActorForBancEntity (0x7102461860): the actors of a set go.</summary>
     /// <param name="set">Whose actors.</param><param name="reason">0: all of them. 1: those stay that can go on without the map. 2: of these, only those that are not where they belong.</param>
     internal void JudgeActors(int set, int reason)
     {
+        Judged?.Invoke(set, reason);
         foreach (var a in _actors.Processes.All.OfType<ActorBase>().ToArray())
         {
             if (a.State is < ProcessState.Initialized or > ProcessState.Sleep || a.PreActor is not { } p || p.Index != set) continue;
