@@ -55,7 +55,9 @@ static class GameDataCheck
     }
     private static object? Get(GameDataMgr m, T t, uint h, int i, bool direct)
     {
-        object? G<V>() where V : notnull => (i == int.MinValue ? direct ? m.TryGetDirect<V>(t, h, out var v) : m.TryGet(t, h, out v) : direct ? m.TryGetDirect(t, h, i, out v) : m.TryGet(t, h, i, out v)) ? v : null;
+        object? G<V>() where V : notnull => (i == int.MinValue ? direct ? m.TryGetDirect<V>(t, h, out var v) : m.TryGet(t, h, out v)
+            : t is T.Vector2 or T.Vector3 or T.Binary or T.UInt64 or T.WString16 ? m.Store<V>(t + 1).TryGet(h, i, out v)      // the exe has no getter of the manager for these arrays, only that of the list
+            : direct ? m.TryGetDirect(t, h, i, out v) : m.TryGet(t, h, i, out v)) ? v : null;
         return t switch { T.Bool => G<bool>(), T.Int => G<int>(), T.Float => G<float>(), T.Enum or T.UInt => G<uint>(), T.Vector2 => G<Vector2>(), T.Vector3 => G<Vector3>(), T.UInt64 => G<ulong>(), T.Binary => G<byte[]>(), _ => G<string>() };
     }
     private static object? Waiting(GameDataMgr m, T t, uint h, int i)
@@ -85,7 +87,7 @@ static class GameDataCheck
     {
         bool x => Do(m, t, h, i, add, x), int x => Do(m, t, h, i, add, x), uint x => Do(m, t, h, i, add, x), ulong x => Do(m, t, h, i, add, x), float x => Do(m, t, h, i, add, x), Vector2 x => Do(m, t, h, i, add, x), Vector3 x => Do(m, t, h, i, add, x), byte[] x => Do(m, t, h, i, add, x), _ => Do(m, t, h, i, add, (string)v),
     };
-    private static bool Do<V>(GameDataMgr m, T t, uint h, int i, bool add, V v) => i == int.MinValue ? add ? m.Add(t, h, v) : m.Set(t, h, v) : add ? m.Add(t, h, i, v) : m.Store<V>(t + 1).Set(h, i, v);
+    private static bool Do<V>(GameDataMgr m, T t, uint h, int i, bool add, V v) => i == int.MinValue ? add ? m.Add(t, h, v) : t == T.Vector2 ? m.Set(t, h, 0, v) /* the exe has only the setter with an index */ : m.Set(t, h, v) : add ? m.Add(t, h, i, v) : m.Store<V>(t + 1).Set(h, i, v);
     private static void Set(GameDataMgr m, T t, StructHandle s, uint name, object v, bool add) { switch (v) { case bool x: m.Set(t, s, name, x); break; case int x: if (add) m.Add(t, s, name, x); else m.Set(t, s, name, x); break; case float x: if (add) m.Add(t, s, name, x); else m.Set(t, s, name, x); break; case ulong x: m.Set(t, s, name, x); break; case Vector2 x: m.Set(t, s, name, x); break; case byte[] x: m.Set(t, s, name, x); break; case uint x: m.Set(t, s, name, x); break; case Vector3 x: m.Set(t, s, name, x); break; case string x: m.Set(t, s, name, x); break; } }
 
     private static string Changes(GameDataMgr m)

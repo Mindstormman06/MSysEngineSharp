@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using MSysROMSharp.Actor;
+using MSysROMSharp.Banc;
+using MSysEngineSharp.Maps;
 using MSysEngineSharp.Actors;
 using MSysEngineSharp.Modules;
 using MSysEngineSharp.Processes;
@@ -19,7 +21,7 @@ sealed class PlacementCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
     const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
     static readonly DistanceType[] Types = [.. Enum.GetValues<DistanceType>()];
 
-    PlacementCheck(string head, ModuleSystem s, ActorInfo[] infos) : base("case\t40 20 60 60 8 16 16", s)
+    PlacementCheck(string head, ModuleSystem s, ActorInfo[] infos, int maps = 0) : base("case\t40 20 60 60 8 16 16", s)
     {
         var v = head.Split('\t')[1].Split(' '); _actor.Actors = _actors = new(this, s, _m); _actors.SetPlacement(new Wanted()); _infos = infos; var g = I(v[0]);
         (int, int, int)[] sets = [.. new[] { v[8], v[9] }.Where(t => t != "-").SelectMany(t => t.Split(';')).Select(t => I(t.Replace('.', ','))).Select(t => (t[0], t[1], t[2]))]; All.Initialize(sets);
@@ -28,10 +30,12 @@ sealed class PlacementCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
         if (v[14] == "1") All.BeforeTurn = p => Say($"before {No(p)}"); All.Emptying += q => Say($"emptying {q.Index} {q.Actors.Count}");
         All.Request = (p, r) => { bool ok = Answer() < 9; Say($"create {No(p)} {Bit(r.StartsAsleep)} {Bit(r.Begins == true)} {Bit(r.MayBegin)} {(int)r.Queue} {Bit(ok)}"); return ok; }; All.OnWake = a => Say($"wake {_made.First(m => m.Value == a).Key} 1");
         _actors.Around = _around = new(_actors, this, new() { MinX = g[0], MinZ = g[1], MaxX = g[2], MaxZ = g[3], SmallestSquare = int.Parse(v[1]), PreActors = int.Parse(v[2]), Found = I(v[3]), AIGroups = int.Parse(v[4]), Distance = F(v[5]), DistanceType = Types[int.Parse(v[6])], Squares = int.Parse(v[7]) }) { Renderer = this };
-        _around.Searched += _ => Say("searched"); _around.Reset += () => Say("forgotten"); _around.OnUpdateQueue = () => _queued = true; Show();
+        _around.Searched += _ => Say("searched"); _around.Reset += () => Say("forgotten"); _around.OnUpdateQueue = () => _queued = true;
+        if (maps != 0) _maps = new(_actors, _files = new(this, s), maps, sets.Length) { RetryFrames = 1, SetPosition = v => Say($"position {B(v.X)} {B(v.Y)} {B(v.Z)}") }; Show();
     }
 
-    void Say(string s) => _out.Add(s);
+    readonly BancMgr? _maps; readonly MapFiles? _files; static readonly HashSet<string> OfPlacement = ["emptying", "searched", "forgotten", "collision", "nav", "visibility", "leave"];
+    void Say(string s) { if (_maps == null || !OfPlacement.Contains(s.Split(' ')[0])) _out.Add(s); }
     int Say(string s, int v) { Say($"{s} {v}"); return v; }
     static int No(PreActor p) => ((Pre)p).No;
     bool Ask(string s, PreActor p, bool v) { Say($"{s} {No(p)} {Bit(v)}"); return v; }
@@ -65,6 +69,46 @@ sealed class PlacementCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
         protected override void CalcMeta() => c.Say($"share {no}"); protected override void SyncShared() => c.Say($"share {no}"); protected override void OnPaused() => Paused = true;
     }
 
+    // the maps of bancreference.py. When a file is there, the case says
+    sealed class MapFiles(PlacementCheck c, ModuleSystem system) : IMapFiles
+    {
+        static readonly (string Path, int Groups, int Actors)[] Maps = [("Banc/BossVehicle/KogaWithRide_Floater_00_Dynamic", 0, 0), ("Banc/LargeDungeon/Merged/Mrg_3d4241ed_10737322039731046523", 0, 2), ("Banc/MainField/Merged/Mrg_J-3_MrgD100_AO-BH-BC-1A9A1166", 0, 4),
+            ("Banc/MainField/DeepHole/Set_DragonRail_Static", 1, 5), ("Banc/MainField/Cave/Well_0042_GroupSet_000_Static", 2, 11), ("Banc/MainField/Sky/Eldin_SkyIsland01_Static", 4, 13)];
+        public readonly Dictionary<BancEntity, char> State = []; public Queue<char> Next = [];
+        public bool Begin(BancEntity map) { char a = Next.TryDequeue(out char x) ? x : 'r'; c.Say($"asks {map.Index} {"rpm".IndexOf(a)}"); State[map] = a; return a != 'x'; }
+        public MapFileState Poll(BancEntity map, out BancFile? file)
+        {
+            file = null; if (State[map] == 'p') return MapFileState.Pending; if (State[map] == 'm') return MapFileState.Missing; var m = Maps[int.Parse(map.Path)]; file = system.Resources.LoadBanc(m.Path + ".bcett.byml");
+            if (file.Actors.Count != m.Actors || file.AIGroups.Count != m.Groups) throw new InvalidDataException($"{m.Path} has {file.AIGroups.Count} groups and {file.Actors.Count} actors"); return MapFileState.Ready;
+        }
+    }
+    int? MapStep(string n, string[] v)
+    {
+        var m = _maps!; int N(int i) => int.Parse(v[i]); Func<BancEntity, bool> Which(int i) => e => (N(i) >> e.Index & 1) != 0;
+        switch (n)
+        {
+            case "files": _files!.Next = new(v[0]); break;
+            case "file": _files!.State[m.Entities[N(0)]] = v[1][0]; break;
+            case "find": return m.FindFree();
+            case "ask": return m.Request(N(0), v[1], N(2));
+            case "shared": return m.RequestShared(N(0), v[1], N(2), N(3) != 0);
+            case "add": return Bit(m.AddActors(N(0)));
+            case "unload": return Bit(m.Unload(N(0)));
+            case "invalidate": return Bit(m.Unload(N(0), N(1)));
+            case "later": return Bit(m.RequestUnload(() => Say("unloads")));
+            case "own": m.DestroyOwn(Which(0)); break;
+            case "set": m.DestroyShared(N(0), v[1] == "-" ? null : Which(1)); break;
+            case "all": m.DestroyAll(); break;
+            case "calc": m.Calc(); break;
+            case "thread": m.RunThread(); break;
+            case "position": m.NextPosition = new(F(v[0]), 0, F(v[1])); break;
+            case "refs": All.Sets[N(0)].ReferenceCount = N(1); break;
+            case "deletions": All.ProcessDeletions(false); break;
+            default: throw new InvalidDataException(n);
+        }
+        return null;
+    }
+
     // ---- what is asked ----
 
     void ITraverseJudge.OnStartTraverse(int id) => Say("starts"); void ITraverseJudge.OnEndTraverse() => Say("ends");
@@ -86,7 +130,7 @@ sealed class PlacementCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
     protected override void Step(string line)
     {
         var a = line.Split(' ')[1..]; var v = a[1..]; Pre P(int i) => _pres[int.Parse(v[i])]; int N(int i) => int.Parse(v[i]); int? result = null;
-        switch (a[0])
+        if (a[0][0] == ':') result = MapStep(a[0][1..], v); else switch (a[0])
         {
             case "answers": SetAnswers(v[0]); break;
             case "place": _at[N(0)] = v[1] == "-" ? null : new(F(v[1]), 0, F(v[2])); break;
@@ -136,6 +180,12 @@ sealed class PlacementCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
     void Show()
     {
         string List<T>(IEnumerable<T> l, Func<T, string> f) => string.Join(' ', l.Select(f)) is { Length: > 0 } s ? s : "-"; string G(AIGroupId g) => $"{g.Set}.{g.Index}"; var p = _around;
+        if (_maps is { } m)
+        {
+            foreach (var e in m.Entities) Line($"m{e.Index}", $"{(int)e.State | e.Step << 3 | e.Reason << 6:x} {Bit(e.IsBound)} {e.Set} {e.Kind} {Bit(e.IsFixed)} {Bit(e.OnlyGroups)}");
+            Line("sets", string.Join(' ', m.Sets)); Line("done", Bit(m.IsUnloadDone).ToString()); Line("next", m.NextPosition is { } to ? $"{B(to.X)} {B(to.Z)}" : "-"); Line("bmail", List(m.Messages, x => x)); Line("placement", $"{(uint)p.Flags:x}");
+            foreach (var x in All.Sets) Line($"s{x.Index}", $"{(uint)x.Flags:x} {x.Actors.Count} {All.Groups[x.Index].Count} {x.ReferenceCount}"); return;
+        }
         Line("placement", $"{(uint)p.Flags:x} {p.State} {B(p.UntilNext)} {B(p.CoolDown)} {B(p.RenderWait)} {p.TraverseId} {p.FirstSearch} {B(p.Interval)}"); Line("cells", string.Join(' ', p.Cells)); Line("mail", List(p.Messages, m => m));
         for (int k = 0; k < 3; k++) Line($"found{k}", List(p.Found[(TraverseKind)k], x => No(x).ToString())); Line("near", List(p.FoundAIGroups, G)); Line("list", List(All.Groups.List, G));
         foreach (var x in _pres) if (x.Has(PreActorFlags.IsDynamic) || x.Home?.Actors.Contains(x) == true) Line($"p{x.No}", $"{(uint)x.Flags:x} {x.TraverseId} {x.TraverseLevel} {x.ModelAlpha} {x.ActorMark} {Bit(x.Actor != null)}");
@@ -147,11 +197,11 @@ sealed class PlacementCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
 
     public new static int Run(string[] args)
     {
-        ActorInfo[]? infos = null;
-        return Run(args, "Placement-1.2.1.txt.gz", "series of steps with the placement", (head, s) =>
+        ActorInfo[]? infos = null; bool maps = args[0] == "--bancmodule";
+        return Run(args, maps ? "BancModule-1.2.1.txt.gz" : "Placement-1.2.1.txt.gz", maps ? "series of steps with the maps" : "series of steps with the placement", (head, s) =>
         {
             if (infos == null) { var all = s.Resources.ActorInfos.Names.Select(n => s.Resources.ActorInfos.Find(n)!); ActorInfo[] Two(bool far) => [.. all.Where(i => i.Flags.HasFlag(ActorInfoFlags.IsFarActor) == far).Take(2)]; var (n, f) = (Two(false), Two(true)); infos = [n[0], f[0], n[1], f[1]]; }
-            return new PlacementCheck(head, s, infos);
+            if (maps) { var t = head.Split('\t', ' '); return new PlacementCheck($"{t[0]}\t{string.Join(' ', t[2..])}", s, infos, int.Parse(t[1])); } return new PlacementCheck(head, s, infos);
         });
     }
 }

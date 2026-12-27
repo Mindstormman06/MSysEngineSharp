@@ -235,8 +235,8 @@ def made(seed):
                  Vector2=lambda: dict(x=F(r.choice([0, 1])), y=F(r.choice([0, -2]))), Vector3=lambda: dict(x=F(r.choice([0, 1])), y=F(r.choice([0, -2])), z=F(3)), String16=lambda: r.choice(names), String32=lambda: r.choice(names), String64=lambda: r.choice(names), WString16=lambda: r.choice(names))
     def flag(t):
         while True:
-            h = r.choice(H[t]) if H.get(t) and r.random() < .05 else hashes()
-            if used.get(h, t) == t or r.random() < .7 and {used[h], t} in ({'Bool', 'BoolArray'}, {'Enum', 'EnumArray'}): break
+            twin = t[:-5] if t.endswith('Array') else t; h = r.choice(H[t]) if H.get(t) and r.random() < .05 else r.choice(H[twin]) if H.get(twin) and r.random() < .3 else hashes()
+            if used.get(h, t) == t or r.random() < .7 and t == used[h] + 'Array': break
         H.setdefault(t, []).append(h); used.setdefault(h, t); return dict(Hash=U(h), ResetTypeValue=I(r.choice([0, 1, 0x10, 0x11, 0x150, 0x3ff])), SaveFileIndex=I(r.choice([-1, 0, 1])))
     for t in KINDS[:-1]:
         one = t.replace('Array', ''); data[t] = l = []
@@ -257,9 +257,9 @@ def made(seed):
         data['Struct'].append(dict(Hash=U(h), ResetTypeValue=I(0), SaveFileIndex=I(-1), DefaultValue=m, **(dict(Size=U(r.randrange(1, 5))) if r.random() < .6 else {})))
     es = r.sample(range(1, 1 << 32), 12); data['BoolExp'] = []
     for k, h in enumerate(es):
-        steps = []; depth = 0
-        for _ in range(r.choice([1, 2, 3, 5, 9, 40] if r.random() < .3 else [3, 5, 7])):
-            op = r.choice([3, 4]) if depth > 1 and r.random() < .5 else r.choice([0, 8, 1, 9, 11, 12, 13, 14, 5, 10] if r.random() < .93 else [2, 3, 4, 5, 6, 7, 15]); x = lambda ts: r.choice(H[r.choice(ts)]) if r.random() < .93 else 77
+        steps = []; depth = 0; long = r.random() < .05
+        for _ in range(r.randrange(31, 36) if long else r.choice([1, 2, 3, 5, 9, 40] if r.random() < .3 else [3, 5, 7])):
+            op = r.choice([0, 8]) if long else r.choice([3, 4]) if depth > 1 and r.random() < .5 else r.choice([0, 8, 1, 9, 11, 12, 13, 14, 5, 10] if r.random() < .93 else [2, 3, 4, 5, 6, 7, 15]); x = lambda ts: r.choice(H[r.choice(ts)]) if r.random() < .93 else 77
             if op in (3, 4, 5): steps.append([L(op)]); depth -= op != 5
             elif op in (0, 8): steps.append([L(op), L(x(['Bool', 'BoolArray']))] + [L(r.randrange(8))] * (op == 8)); depth += 1
             elif op == 10: steps.append([L(op), L(r.choice(es[k + 1:] or [77]))]); depth += 1

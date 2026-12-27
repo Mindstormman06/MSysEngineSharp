@@ -5,6 +5,7 @@
 //        MSysEngineSharp.Verify --actors <romfs folder> [Actors-1.2.1.txt.gz]         the same for actors
 //        MSysEngineSharp.Verify --gameactors <romfs folder> [GameActors-1.2.1.txt.gz] the same for actors of the class GameActor
 //        MSysEngineSharp.Verify --placement <romfs folder> [Placement-1.2.1.txt.gz] the same for what is around the player: PreActors and AI groups
+//        MSysEngineSharp.Verify --bancmodule <romfs folder> [BancModule-1.2.1.txt.gz] the same for loading maps and taking them away
 //        MSysEngineSharp.Verify --presence <romfs folder> [Presence-1.2.1.txt.gz] the same for the rules of the game: which actors are there
 //        MSysEngineSharp.Verify --maps <romfs> [Maps-1.2.1.txt.gz]           the same for which maps are loaded around a position
 //        MSysEngineSharp.Verify --fill <romfs> [Fill-1.2.1.txt.gz]           the same for what a map puts into its actors
@@ -21,7 +22,7 @@ if (args.Length > 1 && args[0] == "--frames") return FrameCheck.Run(args);
 if (args.Length > 1 && args[0] == "--processes") return ProcessCheck.Run(args);
 if (args.Length > 1 && args[0] == "--actors") return ActorCheck.Run(args);
 if (args.Length > 1 && args[0] is "--gameactors" or "--sleepingactors") return ActorCheck.Run(args);
-if (args.Length > 1 && args[0] == "--placement") return PlacementCheck.Run(args);
+if (args.Length > 1 && args[0] is "--placement" or "--bancmodule") return PlacementCheck.Run(args);
 if (args.Length > 1 && args[0] == "--presence") return JudgeCheck.Run(args);
 if (args.Length > 1 && args[0] == "--maps") return MapCheck.Run(args);
 if (args.Length > 1 && args[0] == "--fill") return FillCheck.Run(args);
@@ -34,4 +35,4 @@ if (args.Length > 1 && args[0] == "--steps") return StepCheck.Run(args);
 if (args.Length > 3 && args[0] == "--file") return GameDataCheck.WriteFile(args);
 if (args.Length > 2 && args[0] == "--aifiles") return RunnerCheck.WriteFiles(args);
 if (args.Length > 1 && args[0] == "--show") return StartupCheck.Show(args);
-Console.WriteLine("usage: --startup <romfs> [reference file] | --frames <romfs> [reference file] | --processes <romfs> [reference file] | --actors <romfs> [reference file] | --gameactors <romfs> [reference file] | --placement <romfs> [reference file] | --presence <romfs> [reference file] | --romactors <romfs> | --runner <romfs> [reference file] | --scenes <romfs> [reference file] | --gamedata <romfs> [reference file] | --steps <romfs> [reference file] | --sequence <romfs> [new|save] [frames] [all] | --file <romfs> <path> <output file> | --aifiles <romfs> <folder> | --show <romfs> [engine]"); return 2;
+Console.WriteLine("usage: --startup <romfs> [reference file] | --frames <romfs> [reference file] | --processes <romfs> [reference file] | --actors <romfs> [reference file] | --gameactors <romfs> [reference file] | --placement <romfs> [reference file] | --bancmodule <romfs> [reference file] | --presence <romfs> [reference file] | --romactors <romfs> | --runner <romfs> [reference file] | --scenes <romfs> [reference file] | --gamedata <romfs> [reference file] | --steps <romfs> [reference file] | --sequence <romfs> [new|save] [frames] [all] | --file <romfs> <path> <output file> | --aifiles <romfs> <folder> | --show <romfs> [engine]"); return 2;

@@ -40,6 +40,7 @@ public sealed class BancMgr
     /// <summary>The thread still has something to do.</summary>
     public bool IsThreadBusy => _messages.Count != 0;
     private PlacementMgr? Around => _actors.Around;
+    internal IEnumerable<string> Messages => _messages.Select(m => m == Message.Build ? "build" : "unload");
 
     // ---- asking for maps ----
 
@@ -61,8 +62,8 @@ public sealed class BancMgr
         e.IsBound = true; e.Path = path; e.State = MapState.Loading; e.IsFixed = false; set(e); e.OnlyGroups = onlyGroups; e.Transform = transform; return entity;
     }
 
-    /// <summary>0x71024612c8: a map that was loaded without its actors gets them.</summary>
-    public bool AddActors(int entity) { var e = this[entity]; if (!e.IsLoaded || !e.OnlyGroups) return false; e.OnlyGroups = false; e.State = MapState.Loading; return true; }
+    /// <summary>0x71024612c8: a map that was loaded without its actors gets them. True also if it has them already.</summary>
+    public bool AddActors(int entity) { var e = this[entity]; if (!e.IsLoaded) return false; if (!e.OnlyGroups) return true; e.OnlyGroups = false; e.State = MapState.Loading; return true; }
 
     /// <summary>
     /// unloadBancEntity (0x7100b1dcb4), and with another reason invalidateBancEntity (0x7100b1e300): takes a map away that has a set of its own. That takes some frames.

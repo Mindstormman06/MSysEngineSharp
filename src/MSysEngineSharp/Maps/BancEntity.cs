@@ -58,8 +58,8 @@ public sealed class BancEntity
     /// <summary>State 1 to 4 (checkBancEntityAvailable, 0x7101955ea8, is 1).</summary>
     public bool IsLoading => State is >= MapState.Requested and <= MapState.Building;
 
-    // onDestroy_ (0x7100b1e508)
-    internal void Destroy() { State = MapState.Ready; Step = Reason = 0; IsBound = IsFixed = OnlyGroups = false; Path = ""; Transform = null; Set = NoSet; Kind = 0; File = Loaded = null; Actors.Clear(); Range = AIGroups = (-1, -1); }
+    // onDestroy_ (0x7100b1e508). OnlyGroups stays as it was; the next request sets it
+    internal void Destroy() { State = MapState.Ready; Step = Reason = 0; IsBound = IsFixed = false; Path = ""; Transform = null; Set = NoSet; Kind = 0; File = Loaded = null; Actors.Clear(); Range = AIGroups = (-1, -1); }
     public override string ToString() => $"{Index} {State} {Path}";
 }
 
