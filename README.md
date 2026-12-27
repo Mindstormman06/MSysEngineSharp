@@ -84,6 +84,15 @@ scenes.SequenceNodes = component => myNodes;                                    
 scenes.RequestChangeScene("Work/Scene/FormalScene.engine__scene__SceneParam.gyml");                    // false: it changes already
 ```
 
+What the game remembers (health, places visited, everything a save has) are flags in a `GameDataMgr`. A new value counts from the next frame on:
+
+```csharp
+var data = ((GameDataModule)system.Modules[GameDataModule.Slot].Module).Manager!;
+data.Set(GameDataType.Int, Murmur3.Hash("PlayerStatus.MaxLife"), 40);          // false: there is no such flag
+data.TryGetStruct(Murmur3.Hash("PlayerStatus"), out var player);
+data.TryGet(GameDataType.Int, player, Murmur3.Hash("MaxLife"), out int life);   // the same flag, by its struct
+```
+
 Another game than TotK derives from `GameSystem`. If its `GetModuleMgr` gives null, only the engine's modules are made, as in the exe.
 
 ## What is built
@@ -108,6 +117,7 @@ Another game than TotK derives from `GameSystem`. If its `GetModuleMgr` gives nu
 - `AIController`: the runner for AI, Logic and Sequence files. Commands, nodes that enter, update and leave, queries, attachments, transitions, modules with their inputs, outputs and children, blackboards that are linked to each other, all kinds of nodes without a name, and expressions with all 73 functions that the exe registers.
 - `SceneModule`: the first scene from the game's settings, and the change of scenes over several frames, with all that is asked, left, finalized, destroyed, loaded and started on the way.
 - `Scene` and `FormalScene`: the 55 components, their files, when each one is made, starts, calculates, draws and goes, and on which of three modules it calculates. `SequenceComponent` runs the AI file of the scene, also in the background while the game loads.
+- `GameDataMgr`: all flags of `GameData/GameDataList` with their start values, structs and expressions of bools; new values that wait for the end of the frame, the list of what changed, and the resets by kind.
 - The settings of each module. They are kept by their offset in the exe's object, as most have no known name.
 
 ## Stand-ins
@@ -141,6 +151,7 @@ Where the exe does something that is not built yet, the library notes it in `Mod
 | "scene: reports of too little memory..." | The end of `FormalScene::calc` |
 | "scene: BlackboardAccessor" | How a scene reaches shared blackboards |
 | ParamViewerScene, RsdbViewerScene, "scene: SceneSelector" | Scenes and a menu for the developers. The game's files do not use them |
+| "game data: save files" | Reading and writing saves. The flags always have their start values at the start |
 | Controllers | `sead::ControllerMgr`: reading them, once a frame |
 | RSDB manager | A method of `GameSystem` that nothing calls yet |
 
@@ -176,6 +187,7 @@ Against the exe's own code in an emulator, all without a difference:
 | The same with `GameActor`'s own rules for sleeping, waking and going | 805 (565 are kept here) |
 | AI files of the game, each root file and part of the others, with commands, changed blackboard values and frames of different length: every value that a node reads, the order of all calls, and the state of all nodes after each frame. In part of them the settings of the built-in nodes are changed | 6,623 |
 | Changes of scenes, with components that answer at random, scenes that take a random time to load, pauses and requests at any time. In one of ten the sequence component by itself | 1,500 |
+| Long random series of what the game does with flags, on the game's own list: every getter, setter, struct, expression, reset and frame | 3,000 |
 | Each expression function that does not need the console's math library, the blackboard or an actor, with random and odd numbers | 39 x 200 |
 | Random job graphs on three cores that take turns at random. In 1,000 of them jobs often leave the middle of the queue | 5,000 |
 | Runs of 60 frame times with random time rates, and 3 with rates that last 254 frames and longer | 203 |
@@ -197,6 +209,10 @@ Mistakes were put into the library on purpose, to see whether the checks find th
 
 - Scenes, 8 of 40. None of them can make a difference: they concern a scene that calculates while it leaves, a component in two slots, a second read of the controllers in a frame, and loading that is done in one go here.
 - AI runner, 14 of 42: an attachment that runs for each of its nodes, leaving a node before or after its child is forgotten, clearing "child failed" on entering and "cut off" on choosing, the start values that an expression gets, an attachment whose blackboard entry has a double name, the frame counter after 4 billion frames, the join node, a state end without a command, a result of several slots, the number that tells a new caller, `SplitTiming` with one child for two times, users of a module's queries after it is left, and which of several callers a blackboard entry belongs to. Several of these cannot make a difference with the files of the game.
+
+- Game data, 10 of 45: steps of expressions that the game's list does not use (`EnumArray` and the two that compare its order), expressions that are broken, arrays in the structs of an array, and lists of values that are shorter than their flag says
+
+In the game data cases there are no flags of the kinds Vector2, 16- and 32-letter texts, wide texts, Binary, Int64 and lists of 64-bit numbers, and the queue of new values never gets full. Both were read in the exe only.
 
 No file of the game has a `Fork`, `Join` or `Alert` node. They were read in the exe and never ran in a comparison. The same goes for `GetBB` with a name, and for blackboard entries that several AIs share.
 

@@ -18,6 +18,7 @@ Needs Python with `unicorn` and `zstandard`, a decompressed image of the 1.2.1 e
 | `ModuleTables/runnerexe.py` | Runs the exe's AI runner on AI files, with made-up nodes in place of those with a name |
 | `ModuleTables/runnerreference.py` | Writes the cases for the AI runner, about 6 minutes. It needs the AI files in a folder: `--aifiles` |
 | `ModuleTables/sceneexe.py` | Runs the exe's scene module, `FormalScene` and its three job modules with made-up components, and writes the cases, about 2 minutes. With `table`: writes the lists of scene components |
+| `ModuleTables/gamedatareference.py` | Runs the exe's `GameDataMgr` on the game's list and writes its cases. It needs the unpacked list: `--file` |
 | `MSysEngineSharp.Verify` | Compares the library with those cases, a few seconds |
 
 ```
@@ -39,6 +40,7 @@ dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --gameactors <ro
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --sleepingactors <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --runner <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --scenes <romfs>
+dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --gamedata <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --romactors <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --show <romfs> [engine]
 ```

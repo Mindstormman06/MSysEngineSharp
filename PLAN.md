@@ -79,6 +79,8 @@ The layer under actors: states, parent links and requests.
 
 `Sequence/FormalSequence.root.ainb` takes the game from boot to the field. It uses 139 files, 4,190 nodes and 442 named node types.
 
+- The game data store that these nodes read and write is done, and matches the exe.
+
 - First the node types on the path from boot to the main field, then the rest.
 - Many of them wait for terrain, physics, nav mesh or menus. Until those libraries exist, each such wait is a listed stand-in.
 - **Done when:** the library goes from boot to the main field by the game's own sequence, with every stand-in it used listed.

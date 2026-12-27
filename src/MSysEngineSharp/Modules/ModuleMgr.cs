@@ -14,6 +14,7 @@ public class ModuleMgr
     public Dictionary<int, Func<ModuleSystem, ModuleInfo, IModule>> Factories { get; } = new()
     {
         [ActorModule.Slot] = (s, i) => new ActorModule(s, i), [Scenes.SceneModule.Slot] = (s, i) => new Scenes.SceneModule(s, i), [15] = (s, i) => new PhysicsModule(s, i), [24] = (s, i) => new SoundModule(s, i),
+        [GameData.GameDataModule.Slot] = (s, i) => new GameData.GameDataModule(s, i),
     };
 
     /// <summary>getMaxJobCount (0x7102af1328).</summary>
