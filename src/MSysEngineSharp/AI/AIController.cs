@@ -81,7 +81,13 @@ public class AIController
 
     internal AIElement CreateNode(AIContext c, AINode n)
     {
-        if (n.Flags.HasFlag(AINodeFlags.ModuleCaller)) return new ModuleCallerNode(c, n);
+        if (n.Flags.HasFlag(AINodeFlags.ModuleCaller))
+        {
+            // a class of the exe comes before the file (0x710077a08c)
+            if (_arg.Factory?.CreateNode(c, n) is { } compiled) return compiled;
+            if (_arg.Files.FirstOrDefault(f => f.Name == n.Name) is { Nodes.Count: 0 }) Report($"AI: the module {n.Name}, which is compiled into the exe");
+            return new ModuleCallerNode(c, n);
+        }
         switch (n.Type)
         {
             case AINodeType.S32Selector: return new S32SelectorNode(c, n); case AINodeType.F32Selector: return new F32SelectorNode(c, n); case AINodeType.StringSelector: return new StringSelectorNode(c, n);

@@ -47,7 +47,7 @@ public abstract class AIElement : AIParameters
     protected bool Has(AIElementFlags f) => (Flags & f) != 0;
     private void Set(AIElementFlags f, bool on) => Flags = on ? Flags | f : Flags & ~f;
 
-    private protected void SkipOwnUpdates()
+    protected void SkipOwnUpdates()
     {
         bool c = Data.Children.Count == 0, a = !Has(AIElementFlags.HasAttachments), t = !Has(AIElementFlags.HasTransitions);
         Skips = (byte)(6 | (a ? 8 : 0) | (t ? 16 : 0) | (c ? 32 : 0) | (c && a && t ? 1 : 0));

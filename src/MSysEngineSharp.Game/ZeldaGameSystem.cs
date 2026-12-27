@@ -32,7 +32,10 @@ public class ZeldaGameSystem : GameSystem
     public GameBootFlags BootFlags { get; private set; }
 
     /// <summary>0x7102841874.</summary>
-    public override ModuleMgr? GetModuleMgr() => ModuleMgr;
+    public override ModuleMgr? GetModuleMgr() { if (!_registered && MainSequence is { } s) { _registered = true; s.Register(this); } return ModuleMgr; }
+    private bool _registered;
+    /// <summary>Makes the game's own main sequence run. Set it before the modules are made. null: its nodes are stand-ins.</summary>
+    public Sequence.MainSequence? MainSequence { get; init; }
 
     /// <summary>0x71010c28dc.</summary>
     public override void RegisterActorClasses() { if (System.Modules[ActorModule.Slot].Module is ActorModule { Actors: { } actors }) actors.RegisterClass("GameActor", (mgr, arg) => new GameActor(mgr, arg, ActorPlacement)); }
@@ -40,7 +43,7 @@ public class ZeldaGameSystem : GameSystem
     public IGameActorPlacement? ActorPlacement { get; set; }
 
     /// <summary>0x710109321c: the classes of scenes, that caches are cleared between them, and settings of modules that are not built.</summary>
-    public override void Initialize() { if (System.Modules[SceneModule.Slot].Module is SceneModule scenes) scenes.ClearsCaches = true; Missing("last settings"); }
+    public override void Initialize() { if (System.Modules[SceneModule.Slot].Module is SceneModule scenes) scenes.ClearsCaches = true; MainSequence?.Attach(System); Missing("last settings"); }
 
     /// <summary>0x7101057c90.</summary>
     public override void PostPrepareModule(int slot)

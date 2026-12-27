@@ -1,0 +1,443 @@
+# TotK 1.2.1. The nodes of Sequence/*.ainb: name, kind (O: does one thing, Q: asks for values, S: chooses a child, E: anything else), when it says that it is done, what is above it, "fails": it can fail, its parameters in the order in which the exe reads them (i: input, p: property, o: output, c: child; type; name; offset in the exe's object), some of what it calls in the exe, its action (110)
+ExecuteOneShotRequestGameScreenCapture	E	update	-	-	i:Int:Target:32	ScreenCaptureMgr::requestScreenCapture	-
+ExecuteOneShotRequestGameScreenCaptureResize	E	update	-	-	i:Int:Target:32	ScreenCaptureMgr::requestScreenCaptureResize	-
+OneShotRequestOpenSimpleInfoIfNeed	O	enter	once	-	-	gmd::GameDataMgr::getBool gmd::GameDataMgr::setBool SimpleInfoMgr::requestSimpleInfo	19a434c
+OneShotSyncAlbumDetail	O	enter	once	-	-	-	19a4760
+QueryMathAddS32	E	none	-	-	i:Int:InputA:40 i:Int:InputB:48 o:Int:Result:56	-	1a2cee4
+SeqCalcSavePlayerForward	O	none	repeat	-	i:Float:rad:32 o:Vector3:forwad:40	-	28254f4
+SeqExecuteAddNonStructGameDataFloat	E	none	-	-	i:Int:GameDataIndex:40 i:String:GameDataFullName:48 i:Float:Value:64	-	199143c
+SeqExecuteApplyEnvSet	E	update	-	-	i:Int:ModelSceneType:40 i:String:EnvSetName:48	gsys::ModelSceneEnv::applyEnvSetFromIndex	-
+SeqExecuteAutoSaveMgrGameClearSave	E	update	-	-	-	scene::component::AutoSaveMgr::executeGameClearSave	-
+SeqExecuteBancLoadMgrWaitForDeleteForestResourcesFinished	E	update	-	fails	-	scene::component::BancLoadMgr::isDeleteForestResourcesFinished	-
+SeqExecuteCalcUnusedAlbumSerialNumber	E	enter	-	fails	o:Int:SerialNumber:32	gmd::GameDataMgr::getStruct gmd::GameDataMgr::getStructStructArraySize gmd::GameDataMgr::getStructStructByIndex gmd::GameDataMgr::getStructInt	-
+SeqExecuteCancelSleepMergeTarAndWaitResourceStable	E	update	-	-	-	BaseProcLinkBase::connect_ BaseProcLinkBase::~BaseProcLinkBase BaseProcLinkBase::getStatic_ actor::ActorBase::getComponent<component::LODComponent>	-
+SeqExecuteClearMap	E	update	-	-	-	UIMapScreen::clearMap	3822f4c
+SeqExecuteClearScalableFontTextureCache	E	update	-	-	-	GameUIModule::lockScalableFont GameUIModule::lockScalableFont GameUIModule::lockScalableFont	-
+SeqExecuteCloseAndUnloadScreen	E	update	-	-	i:String:ScreenName:40 i:Bool:IsUnloadRequest:56	GameUIModule::requestUnloadScreen GameUIModule::unloadScreen GameUIModule::unloadScreen GameUIModule::requestUnloadScreen	-
+SeqExecuteCloseScreen	E	update	-	-	i:String:ScreenName:40	-	-
+SeqExecuteCommitSave	E	update	-	-	-	gmd::SaveDataMgr::commitSaveData	-
+SeqExecuteCreateActor	E	update	-	fails	i:String:ActorName:64 i:Vector3:InitPos:80 i:Bool:IsSleep:88 i:Bool:IsNoDeleteOnSwitchingMainAndMinus:96 i:Pointer:OverwriteParam:104 o:Pointer:ActorLink:112	actor::ActorMgr::requestCreateActorAsync BaseProcHandle::clearUnit BaseProcUnit::acquire BaseProcLinkBase::connect BaseProcHandle::clearOnFailure	-
+SeqExecuteCreatePoolActors	E	update	-	-	-	combine::CombinedActorIntegrator::createActor combine::SoftBond::createActorAndSetEffect	-
+SeqExecuteDebugExecutePrintPropertyString	E	enter	-	-	p:String:DebugPrintString:32 p:Bool:IsPrintWhenEnter:48 p:Bool:IsPrintWhenUpdate:56 p:Bool:IsPrintWhenLeave:64	-	-
+SeqExecuteDefragmentationForTexture	E	enter	-	-	-	agl::TextureDataMgr::defragmentMemory	-
+SeqExecuteDeleteActorByResetGimmick	E	update	-	-	i:Vector3:CenterPos:40 i:Float:NoDeleteDistanceIfStable:48 i:Int:ResetGimmickOption:56	pp::rsdb::TagTable::getTagIndex actor::GameActor::getComponent<component::Coupler> actor::PreActor::turnToPreActor BaseProc::requestDelete	-
+SeqExecuteDeleteAllActor	E	update	-	-	-	actor::ActorMgr::deleteAllActors actor::PreActorRenderer::isExistLoadingOrWaitComposeModel actor::ActorMgr::clearActorLists actor::PlacementMgr::isTraverseFinished	-
+SeqExecuteDeleteMap	E	update	-	-	-	actor::PlacementMgr::isTraverseFinished banc::BancModule::destroyMap banc::BancModule::destroyPlacementGroups banc::BancModule::destroyGameBancParam actor::PlacementMgr::resetForbidTraverse	-
+SeqExecuteDestroyTerrainSystem	E	update	-	-	-	terrain::TerrainModule::completeDestroyTerrainSystem terrain::TerrainModule::requestDestroyTerrainSystem	-
+SeqExecuteEventFadeOut	E	update	-	fails	i:Bool:IsNoPlayAnime:32 i:Int:Color:40 i:Int:Length:48	ScreenMgr::getScreen<UIEventFadeScreen> ScreenMgr::getScreen<UIEventFadeScreen> Screen::isOpen	-
+SeqExecuteFinalizeNavMeshMgr	E	update	-	fails	-	-	-
+SeqExecuteFinishSetupStaticCompoundBodyMgr	E	update	-	fails	-	scene::component::StaticCompoundBodyMgr::finishSetup scene::component::StaticCompoundBodyMgr::finishSetup	-
+SeqExecuteGenericDummyAction	E	enter	-	-	-	-	-
+SeqExecuteGenericWaitFrame	E	update	-	-	p:Int:Frame:40	-	-
+SeqExecuteInitializeActorPresenceJudge	E	enter	-	fails	i:Bool:IsTurnToActorAll:32	-	-
+SeqExecuteKeepRequestEvent	E	update	-	-	i:String:EventName:32 i:Bool:IsBancParamValue:48	event::EventMgr::requestEvent BaseProcLinkBase::~BaseProcLinkBase	-
+SeqExecuteLoadAndOpenScreen	E	update	-	-	i:String:ScreenName:40	GameUIModule::loadScreen Screen::isClosed Screen::isClosing	-
+SeqExecuteLoadFile	E	update	-	fails	i:String:FilePath:72 o:Pointer:Data:88 o:Int:Size:96 o:Pointer:ResBinder:104	ares::ResourceBinder::tryLoadAsync ares::ResourceBinder::isLoaded ares::ResourceBinder::compose ares::ResourceBinder::getResource<sead::DirectResource> ares::ResourceBinder::isFinished	-
+SeqExecuteLoadLayoutArchive	E	update	-	-	i:String:ArchiveCategory:32	ArcResourceMgr::loadArchive	-
+SeqExecuteLoadSaveData	E	update	-	-	i:Int:LoadType:32 i:Int:Index:40	-	-
+SeqExecuteLoadTemporarySave	E	update	-	-	-	scene::FormalScene::getComponent<scene::AutoSaveMgrComponent> scene::component::AutoSaveMgr::requestLoadTemporarySave scene::FormalScene::getComponent<scene::AutoSaveMgrComponent> scene::component::AutoSaveMgr::isNotBusy	-
+SeqExecuteLockScalableFont	E	update	-	-	i:String:Font:32 i:String:LockGlyphs:48	GameUIModule::lockScalableFont GameUIModule::lockScalableFont	-
+SeqExecuteLockScalableFontGlitter	E	update	-	-	-	GameUIModule::lockScalableFont GameUIModule::lockScalableFont	-
+SeqExecuteOpenLoadingFade	E	update	-	fails	i:Bool:IsLoadingFromSaveData:32	-	-
+SeqExecuteOpenScreen	E	update	-	fails	i:String:ScreenName:40	-	-
+SeqExecuteOwnedHorseWaitCreateHorses	E	update	-	fails	-	scene::component::OwnedHorseMgr::createHorses scene::component::OwnedHorseMgr::createHorses	-
+SeqExecuteRequestBloodyMoonIfMemoryShortage	E	none	-	-	-	-	-
+SeqExecuteResetGameData	E	update	-	-	i:Int:ResetType:32	-	-
+SeqExecuteResetGameDataAllForDebug	E	none	-	fails	i:Bool:IsShowOptionTelop:32 i:Bool:IsKeepFormalFlag:40	-	-
+SeqExecuteSaveFile	E	update	-	fails	i:Pointer:Data:40 i:Int:Size:48 i:String:FilePath:56 i:Bool:IsNeedCommit:72	gmd::SaveDataMgr::requestSave gmd::SaveDataMgr::commitSaveData	-
+SeqExecuteSaveGameData	E	update	-	-	i:Int:SlotIndex:40 i:Int:SaveTarget0:48 i:Int:SaveTarget1:56 i:Int:ValidTargetNum:64	scene::component::AutoSaveMgr::isNotBusy scene::component::AutoSaveMgr::isNotBusy scene::component::AutoSaveMgr::saveOptionData scene::component::AutoSaveMgr::saveGameData	-
+SeqExecuteSavePictureBookTexture	E	update	-	fails	i:String:TextureType:40 i:String:ActorName:56	RenameFile	-
+SeqExecuteSceneRequestCancelSleepResidentActors	E	update	-	-	i:Vector3:CancelSleepPos:72 i:Vector3:CancelSleepRot:80	sinf cosf s2 s0 scene::component::ResidentActorMgr::tryCancelSleep scene::component::ResidentActorMgr::tryCancelSleep	-
+SeqExecuteSceneRequestSleepResidentActors	E	update	-	-	-	scene::component::ResidentActorMgr::trySleepResidentActors scene::component::ResidentActorMgr::trySleepResidentActors	-
+SeqExecuteSerializeCaption	E	update	-	-	o:Pointer:SerializedCaption:40 o:Int:Size:48	ScreenCaptureMgr::requestSerializeImage ScreenCaptureMgr::getImageData	-
+SeqExecuteSetForbidTraverse	E	update	-	-	-	-	-
+SeqExecuteSetIsEnableUpdateSensor	E	update	-	fails	i:Bool:IsEnable:32	ares::thread::OnThreadUnit::isFinished	-
+SeqExecuteSetSequenceCalcSystem	E	update	-	-	i:Bool:IsLowPriority:32	-	-
+SeqExecuteSetStaminaGaugeVisibleOffTemporary	E	none	-	-	-	-	-
+SeqExecuteSetupBancLoadMgr	E	enter	-	-	i:Vector3:TraverseBasePos:32	scene::component::BancLoadMgr::setup	-
+SeqExecuteSuspend3DLayer	E	update	-	-	-	pouchcontent::PouchMgr::commitIcons graphics::LayerManager::suspend3DLayer	-
+SeqExecuteTransferPrequelSaveData	E	enter	-	-	i:String:HorseDataBasePath:32	prequelsavedata::TransferData	-
+SeqExecuteTraverseAround	E	update	-	-	-	actor::PlacementMgr::executeTraverseAround	-
+SeqExecuteUpdatePhotographNum	E	none	-	-	-	ScreenMgr::getScreen<UICameraPointerScreen>	-
+SeqExecuteUpdatePlacementShopInfoScreen	E	update	-	-	-	attention::AttentionMgr::updatePlacementShopInfoScreen	-
+SeqExecuteUpdatePreActorFlag	E	update	-	-	i:Bool:UpdateStaticPreActor:32 i:Bool:UpdateDynamicPreActor:40 i:Bool:UpdateDeadFlag:48 i:Bool:ResetPreActorDeadFlag:56 i:Bool:ResetDisableUntilUntraverse:64	actor::PreActorMgr::updateStaticPreActorFlag actor::PreActorMgr::updateDynamicPreActorFlag	-
+SeqExecuteWaitAutoSave	E	update	-	-	-	scene::component::AutoSaveMgr::isNotBusy	-
+SeqExecuteWaitBootupBackgroundWorkMgr	E	update	-	-	i:Int:WaitState:32	combine::CombineModule::checkSoftBondActorsReady	-
+SeqExecuteWaitCaptionMgrStable	E	update	-	-	-	-	-
+SeqExecuteWaitCreateActor	E	update	-	-	i:Bool:IsWaitBaseProcRequestEmpty:40	actor::PreActorRenderer::isExistLoadingOrWaitComposeModel BaseProcMgr::isBaseProcRequestEmpty	-
+SeqExecuteWaitCreateTerrainSystem	E	update	-	-	-	-	-
+SeqExecuteWaitEventStart	E	update	-	-	-	-	-
+SeqExecuteWaitFadeSceneForGraphics	E	update	-	-	-	-	-
+SeqExecuteWaitFinishLoadLayoutArchive	E	update	-	-	-	UIModule::isFinishLoadLayoutArchive UIModule::isFinishLoadLayoutArchive	-
+SeqExecuteWaitGraphicsSetup	E	update	-	-	-	gfx::IsSetup	-
+SeqExecuteWaitLoadEventSetting	E	update	-	-	i:String:EventName:32	event::EventResourceMgr::requestEventSettingPreload event::EventResourceMgr::getEventSetting	-
+SeqExecuteWaitLoadedGlobalResidentEvent	E	update	-	-	-	-	-
+SeqExecuteWaitMapLowResTexStable	E	update	-	-	-	-	-
+SeqExecuteWaitNavMeshMgrStable	E	update	-	-	-	-	-
+SeqExecuteWaitScalableFontUpdateCount	E	update	-	-	-	-	-
+SeqExecuteWaitScreenAnimEnd	E	update	-	-	i:String:AnimName:40 i:String:ScreenName:56	LayoutEx::findAnimator	-
+SeqExecuteWaitScreenButtonInput	E	update	-	fails	i:String:ScreenName:216 o:String:InputButton:232	ButtonHitCallback::finalize	-
+SeqExecuteWaitShortCutDecide	E	update	-	-	i:String:ScreenName:40	ScreenMgr::getScreen<UIShortCutScreen> UIShortCutScreen::isDecide ScreenMgr::getScreen<UIShortCutMainItemScreen> UIShortCutMainItemScreen::isDecide ScreenMgr::getScreen<UIShortCutScreen> UIShortCutScreen::isDecide	-
+SeqExecuteWaitStaticCompoundBodyMgrStable	E	update	-	fails	-	-	-
+SeqExecuteWaitTeraRigidBodyMgrStable	E	update	-	fails	-	-	-
+SeqExecuteWaitTerrainResourceStable	E	update	-	-	i:Vector3:LoadingPosition:32 i:Int:WaitLevelRendering:40 i:Int:WaitLevelCollision:48	AcquireReadLock tera::Scene::setPos ReleaseReadLock terrain::TerrainModule::isStable	-
+SeqExecuteWaitVolumeStatsStable	E	update	-	-	i:Vector3:LoadCenterPos:32	-	-
+SeqGetPlayerPos	O	none	repeat	-	o:Vector3:Pos:32	-	19cf2ac
+SeqOndeShotSetDoCommandForceCloseMode	O	enter	once	-	i:Bool:IsForceClose:32	ScreenMgr::getScreen<UIDoCommandScreen>	19a4a98
+SeqOneShotAddNonStructGameDataInt	O	enter	oneshot	-	i:Int:GameDataIndex:40 i:String:GameDataFullName:48 i:Int:Value:64	-	19a5e84
+SeqOneShotAddPouchContent	O	enter	once	-	i:String:Actor:32 i:Int:Num:48 i:Bool:IsNeedEquip:56	rsdb::ActorInfoTable::getRow PouchActorInfoTable::getRow pouchcontent::Category::fromText pouchcontent::PouchMgr::addToPouch	19a6b6c
+SeqOneShotAdjustSceneHeap	O	enter	once	-	-	-	2814a94
+SeqOneShotAfterDeleteAllActor	O	enter	once	-	-	-	2814bb4
+SeqOneShotBancLoadMgrRequestDeleteForestResources	O	enter	once	fails	-	scene::component::BancLoadMgr::requestDeleteForestResources	11fbda8
+SeqOneShotBootupBackgroundWorkMgrSetStartState	O	enter	once	-	i:Int:StartState:32	-	2814fa4
+SeqOneShotCancelSleepByResetGimmick	O	enter	once	-	-	-	19a7778
+SeqOneShotCarryMaterialFromMaterialRecipeCard	O	enter	once	-	o:Bool:IsSuccess:32	pouchcontent::PouchMgr::isEnableCarryItems pouchcontent::PouchMgr::existsInPouch pouchcontent::PouchMgr::getPouchIndex pouchcontent::PouchMgr::addCarryItem ScreenMgr::getScreen<UIPouchScreen> UIPouchScreen::carryMaterialsFromRecipeCard	19a7bf8
+SeqOneShotChallengeRegisterStepStartEvent	O	enter	once	-	-	challenge::ChallengeModule::registerStepStartEvent	ccb5ac
+SeqOneShotChallengeSyncToGameData	O	enter	once	-	-	-	2815374
+SeqOneShotChangeAlbumModeDetail	O	enter	once	-	-	-	19a898c
+SeqOneShotChangeAlbumModeList	O	enter	once	-	-	-	19a8ec8
+SeqOneShotChangeAppMenuOverlayMode	O	enter	once	-	i:Bool:IsSpecialMode:32 i:Int:ModeType:40	-	19a919c
+SeqOneShotChangeScenery	O	enter	once	-	i:String:SceneryName:32 i:Pointer:GameBancParam:48	banc::GameBancParam::getTerrainSceneName banc::GameBancParam::getWorldMgrName banc::GameBancParam::getRenderingMode	128134c
+SeqOneShotChemicalElapseWorld	O	enter	once	-	-	chm::ChemicalModule::elapseWorld	19a9dfc
+SeqOneShotClearMemoryShortageFlags	O	enter	once	-	-	-	2815974
+SeqOneShotClearMessageLog	O	enter	once	-	-	MessageLogMgr::clearMessageLog	115dea0
+SeqOneShotClearPickUp	O	enter	once	-	-	-	122e15c
+SeqOneShotClearPouch	O	enter	once	-	i:Int:PouchType:32	pouchcontent::PouchMgr::clearPouch	dd63c8
+SeqOneShotClearTextureCacheAll	O	enter	once	-	-	agl::TextureDataMgr::clearTextureCache	19aaa04
+SeqOneShotCloseCompanionLifePartsScreen	O	enter	once	-	i:Bool:IsDirect:32	-	1087788
+SeqOneShotCloseInstantTipsAppMenu	O	enter	once	-	-	-	19aada0
+SeqOneShotClosePlayerStatus3DIfNeed	O	enter	once	-	-	-	28160d4
+SeqOneShotCloseScenery	O	enter	once	-	i:String:NextSceneryName:32 i:Float:FadeTime:48	alto::GetComponent<alto::Scenery> alto::Scenery::closeScenery	106105c
+SeqOneShotCloseScreen	O	enter	once	-	i:String:ScreenName:32 i:Bool:IsDirect:48	-	19ab560
+SeqOneShotCreateSceneComponent	E	enter	-	-	i:String:ComponentName:32	scene::IScene::createComponent	-
+SeqOneShotCreateTerrainSystem	O	enter	oneshot	-	-	terrain::GameTerrainModule::createTerrainSystem	ec9f08
+SeqOneShotCtrlGuideSetIsEnebleInEvent	O	enter	once	-	i:Bool:IsEnable:32	-	11eb018
+SeqOneShotDRequestCaptureBeforeShortCutBG	O	enter	once	-	-	ScreenMgr::getScreen<UIShortCutBGScreen> Screen::unpauseLower	19ad620
+SeqOneShotDestroyBootupBackgroundWorkMgr	O	enter	once	-	-	system::BootupBackgroundWorkMgr::finalize system::BootupBackgroundWorkMgr::deleteInstance	1122bc4
+SeqOneShotDisableAutoPlacementMgr	O	enter	once	-	-	scene::component::AutoPlacementMgr::setStatus scene::component::AutoPlacementMgr::cancelAll	1148080
+SeqOneShotDisableMergeTarUseTraversePosCamera	O	enter	once	-	-	-	19ac8a8
+SeqOneShotDoOnEventStartBalloonMessage	O	enter	once	-	-	-	122b1d4
+SeqOneShotDoShortCutOutBefore	O	enter	once	-	i:String:ScreenName:32 i:Bool:IsCancel:48	ScreenMgr::getScreen<UIShortCutScreen> UIShortCutScreen::doOutBefore ScreenMgr::getScreen<UIShortCutMainItemScreen> UIShortCutMainItemScreen::doOutBefore	19ad308
+SeqOneShotDoneBloodyMoonWorldMgr	O	enter	once	-	-	wm::World::resetBloodyMoonTimer	10a8c9c
+SeqOneShotDoneLoadingWorldMgr	O	enter	once	-	-	-	2816c34
+SeqOneShotEffectCloseSceneEnd	O	enter	once	-	-	effect::GameEffectModule::closeSceneEnd	10d4d44
+SeqOneShotEffectCloseSceneStart	O	enter	once	-	-	effect::EffectModule::deleteEmitterSets	121aae4
+SeqOneShotEmitAppError	O	enter	once	-	i:String:Error:32	-	28171a4
+SeqOneShotEnable3DLayerBgOnly	O	enter	once	-	i:Bool:Enable:32	-	f66fe4
+SeqOneShotEnd	O	enter	once	-	-	-	2817524
+SeqOneShotEndMonitorRecord	O	enter	once	-	-	-	2817614
+SeqOneShotEndTraversedActorIgniteSimultaneouslySection	O	enter	once	-	-	actor::PreActorMgr::endTraversedActorIgniteSimultaneouslySection	1207ff0
+SeqOneShotEventEnterSequence	O	enter	once	-	-	event::EventMgr::enterSequence	19ae8f0
+SeqOneShotEventExistScene	O	enter	once	-	-	event::EventMgr::exitScene	11a4bdc
+SeqOneShotEventExitSequence	O	enter	once	-	-	event::EventMgr::exitScene event::EventMgr::exitSequence challenge::ChallengeModule::onExitScene	19aebf4
+SeqOneShotExtractSelectingSpecialParts	O	enter	once	-	i:Bool:IsPouch:32	ScreenMgr::getScreen<UIPouchScreen> pouchcontent::PouchMgr::extractFromPouch ScreenMgr::getScreen<UIShortCutScreen> UIShortCutScreen::getReservedDropInfo pouchcontent::PouchMgr::getReservedDrop pouchcontent::PouchMgr::extractStackFromPouch	19aedb4
+SeqOneShotFinalizeCaveMarkerMgr	O	enter	once	fails	-	scene::component::CaveMarkerMgr::disable wm::World::Time::setMin	117a964
+SeqOneShotFinalizeChemical	O	enter	once	-	-	chm::IElement::remove	19af5a4
+SeqOneShotFinalizeLightBallBudMgr	O	enter	once	-	-	-	28182a4
+SeqOneShotFinalizeVolumeStats	O	enter	once	-	-	vstats::VolumeStatsModule::finalizeWorld	119ba0c
+SeqOneShotFinalizeWorldMgr	O	enter	once	-	-	wm::Module::loadWorld	19afa6c
+SeqOneShotFinishSetupBancLoadMgr	O	enter	once	-	-	scene::component::BancLoadMgr::finishSetup	1201480
+SeqOneShotFinishStartupLogo	O	enter	once	-	-	-	10d4f74
+SeqOneShotForbitNextOpenDirectSound	O	enter	once	-	-	-	19aff60
+SeqOneShotForceIntervalFrameFromSmallDungeonParam	O	enter	once	-	-	framework::PresentationInfo::setPresentInterval scene::SmallDungeonParam::getType	19b011c
+SeqOneShotGameSafetyMgrStartTempSaveRequest	O	enter	once	-	-	scene::component::GameSafetyMgr::startTempSaveRequest	19b05d0
+SeqOneShotGameSafetyMgrStopSafety	O	enter	once	-	-	scene::component::GameSafetyMgr::leaveSafety	120193c
+SeqOneShotGenericReserveBootEvent	O	enter	oneshot	-	i:String:BootEventName:32 i:Bool:IsBancParamValue:48	event::EventMgr::reserveBootEvent	11d59c4
+SeqOneShotGenericStartLoadGlobalResidentEvent	O	enter	once	-	i:String:ResidentEventListPath:32	event::EventMgr::initializeResidentEventLoadThread	11577c4
+SeqOneShotInitializeAutoPlacementMgr	O	enter	once	-	i:Bool:IsEnable:32 i:String:AutoPlacementSequencePath:40	scene::component::AutoPlacementMgr::setStatus scene::component::AutoPlacementMgr::initializeSequenceAI	1034130
+SeqOneShotInitializeCaveMarkerMgr	O	enter	once	fails	i:Bool:IsEnable:32	scene::component::CaveMarkerMgr::disable scene::component::CaveMarkerMgr::syncWithGameData scene::component::CaveMarkerMgr::setEnable	1299154
+SeqOneShotInitializeChallengeFollower	O	enter	once	-	i:Bool:IsEnable:32	scene::component::ChallengeFollowerMgr::enable	11c1014
+SeqOneShotInitializeChemical	O	enter	once	-	-	-	28194e4
+SeqOneShotInitializeDebugSignBoard	O	enter	once	-	i:Pointer:GameBancParam:32	-	2819604
+SeqOneShotInitializeEnergyGaugeMgr	O	enter	once	-	-	scene::component::EnergyGaugeMgr::initialize scene::component::EnergyGaugeMgr::setEnergyMax	11de67c
+SeqOneShotInitializeFallJunkBox	O	enter	once	-	i:Bool:IsEnable:32	-	28197d4
+SeqOneShotInitializeLODModule	O	enter	once	-	i:Bool:IsEnableCalcSkip:32	-	2819b24
+SeqOneShotInitializeLightBallBudMgr	O	enter	once	-	i:Bool:IsEnableSave:32	-	2819974
+SeqOneShotInitializeNavMeshMgrAsSingleMode	O	enter	oneshot	fails	-	banc::BancModule::getGameBancParam pp::DocumentBinder::~DocumentBinder banc::GameBancParam::getNavMeshSceneName banc::GameBancParam::getNavMeshSceneName	19b1db8
+SeqOneShotInitializeNavMeshMgrAsTerrainMode	O	enter	oneshot	fails	-	banc::BancModule::getGameBancParam pp::DocumentBinder::~DocumentBinder banc::GameBancParam::getNavMeshSceneName banc::BancParam::getWorldAabbMax banc::BancParam::getWorldAabbMin banc::GameBancParam::getNavMeshUnitSize	19b22a4
+SeqOneShotInitializeOwnedHorseMgr	O	enter	once	fails	i:Bool:IsEnable:32	scene::component::OwnedHorseMgr::preInitialize scene::component::OwnedHorseMgr::initialize	f4a888
+SeqOneShotInitializeStaticCompoundBodyMgr	O	enter	once	fails	i:Bool:IsSetBasePos:32 i:Vector3:BasePos:40	scene::component::StaticCompoundBodyMgr::initialize	1270c04
+SeqOneShotInitializeTeraRigidBodyMgr	O	enter	oneshot	fails	i:Bool:IsSetBasePos:32 i:Vector3:BasePos:40	scene::component::TeraRigidBodyMgr::initialize	11b48dc
+SeqOneShotInitializeVolumeStats	O	enter	once	-	i:String:WorldParamName:32 i:Pointer:GameBancParam:48	banc::GameBancParam::getBanc pp::PropMap::getPropImpl vstats::VolumeStatsModule::initialize	11dad64
+SeqOneShotInitializeWorldMgr	O	enter	once	-	i:Pointer:GameBancParam:32	wm::Module::initializeWorldMgr	1145cbc
+SeqOneShotInitializeWorldMgrSaveData	O	enter	once	-	-	wm::Module::initializeSaveData	19b3274
+SeqOneShotLavaSolidMgrReset	O	enter	once	-	-	-	12b54b4
+SeqOneShotLayerViewport	O	enter	once	-	i:Int:LayerTag:32 i:Float:MinX:40 i:Float:MinY:48 i:Float:MaxX:56 i:Float:MaxY:64	gfx::LayerTagHash::value graphics::LayerManager::getLayerByHash s0 s1	19b362c
+SeqOneShotLightBallBudMgrLoadFromGameData	O	enter	once	-	-	-	1133284
+SeqOneShotLightBallBudMgrRequestCreateNeighborBuds	O	enter	once	-	i:Vector3:BasePos:32	-	11b9fa8
+SeqOneShotLoadBancLoadMgr	O	enter	once	-	i:Vector3:TraverseBasePos:32 i:Bool:IsRequestLoadStatic:40 i:Bool:IsStopOnSleep:48	scene::component::BancLoadMgr::loadByTraversePos scene::component::BancLoadMgr::loadBanc actor::PlacementMgr::setStopOnSleep	128da50
+SeqOneShotLoadBancParam	E	enter	-	fails	i:String:BancParam:32 o:String:BancParam:48	banc::BancModule::loadBancParam scene::IScene::getGameBancParam pp::DualHashMurmur64 pp::HashRequestQueue::pushHash	-
+SeqOneShotLoadScreen	O	enter	oneshot	-	i:String:ScreenName:32	WaitLightEvent UIModule::loadScreen	19b4090
+SeqOneShotManualSsetCaptionData	O	enter	once	-	i:Int:SaveSlotIndex:32	Caption::setNewSlot CaptionMgr::setLatestSlotIndex CaptionMgr::sortCaptions	19b4338
+SeqOneShotNotifyLoadStart	O	enter	once	-	-	scene::component::LoadProgressMgr::onLoadStart	124ce64
+SeqOneShotOnloadGameSaveDataWorldMgr	O	enter	once	-	-	wm::Module::onLoadGameSaveData	110f1d4
+SeqOneShotOpenAppMenuOverlay	O	enter	once	-	i:String:Preset:32	-	19b48e0
+SeqOneShotOpenPauseMenuOverlay	O	enter	once	-	i:String:Preset:32	ScreenMgr::getScreen<UIPauseMenuOverlayScreen>	19b5020
+SeqOneShotOpenPlacementShopInfoIfNecessary	O	enter	once	-	-	-	19b5b58
+SeqOneShotOpenRecipeCard	O	enter	once	-	i:Bool:IsPushedX:32	pouchcontent::PouchMgr::getActiveTab pouchcontent::PouchMgr::getCookedRecipeCount	19b5e10
+SeqOneShotOpenScenery	O	enter	once	-	i:Float:FadeTime:32	-	281af34
+SeqOneShotOpenScreen	O	enter	once	-	i:String:ScreenName:32 i:Int:Option:48	-	19b64f4
+SeqOneShotOpenSystemWindow	O	enter	once	fails	i:String:Preset:32 i:Bool:IsTitle:48	-	19b67c8
+SeqOneShotPlacementMgrTryTurnToActorEventIfActorExists	O	enter	once	-	i:Bool:IsTryTurnToActorEvenIfActorExists:32	-	281b3a4
+SeqOneShotPopCarryItemWhenRiding	O	enter	once	-	-	GameUIModule::isPlayerRiding pouchcontent::PouchMgr::extractFromPouch pouchcontent::PouchMgr::updatePouchGameData pouchcontent::PouchMgr::clearCarry	19b6eec
+SeqOneShotPouchTargetSyncEquipmentIndex	O	enter	once	-	-	pouchcontent::PouchMgr::syncEquipment	128f464
+SeqOneShotPrepareUnloadAllScreens	O	enter	once	-	-	ScreenMgr::prepareUnloadAllScreens	19b7408
+SeqOneShotPrintLoadLapTimeForPatrol	O	enter	once	-	i:String:Label:32	-	281b754
+SeqOneShotReleaseDucking	O	enter	once	-	i:String:DuckingName:32 i:Bool:IsImmediately:48 i:Bool:IsClearRefCount:56	aal::ManualDuckingMgr::releaseDuckerAndClearRefCount aal::ManualDuckingMgr::releaseDucker	19b77d8
+SeqOneShotReleasePause	O	enter	oneshot	-	i:String:PauseType:32	system::PauseMgr::releasePause	f48454
+SeqOneShotReleaseWorld	O	enter	oneshot	-	-	wm::Module::releaseWorld	19b7d68
+SeqOneShotReloadMapLowResTex	O	enter	once	-	-	ScreenMgr::getScreen<UIMapScreen>	12b21a4
+SeqOneShotRemoveDangerousTar	O	enter	once	-	i:Vector3:PlayerPos:32	gmd::GameDataMgr::getStructString64 BaseProcLinkBase::connect_ BaseProcLinkBase::~BaseProcLinkBase BaseProcLinkBase::getStatic_ gmd::GameDataMgr::getVector3	19b80b4
+SeqOneShotRepairSaveData	O	enter	once	-	-	gmd::GameDataMgr::getBool gmd::GameDataMgr::getBoolExp pouchcontent::PouchMgr::getPouchStructHandle pouchcontent::PouchMgr::getPouchCount gmd::GameDataMgr::getStructStructByIndex gmd::GameDataMgr::getStructString64	d43bc8
+SeqOneShotRequestCancelGameScreenCapture	O	enter	once	-	i:Int:Target:32 i:Bool:IsForce:40	ScreenCaptureMgr::getRequestCount ScreenCaptureMgr::cancelScreenCapture ScreenCaptureMgr::cancelScreenCapture	19b8b34
+SeqOneShotRequestCaptureShortCutBG	O	enter	once	-	-	ScreenMgr::getScreen<UIShortCutBGScreen> Screen::pauseLowerRequestCapture	19b8da4
+SeqOneShotRequestCloseLoadingFade	O	enter	once	-	-	-	128cc50
+SeqOneShotRequestDucking	O	enter	once	-	i:String:DuckingName:32	aal::ManualDuckingMgr::acquireDucker	19b90cc
+SeqOneShotRequestEvent	O	enter	once	-	i:String:EventName:32 i:Bool:IsBancParamValue:48	event::EventRequestInfo::EventRequestInfo event::EventMgr::requestEvent BaseProcLinkBase::~BaseProcLinkBase	19b9328
+SeqOneShotRequestInstantTips	O	enter	once	-	i:Int:TipsName:32	InstantTipsMgr::requestTip	19b95ec
+SeqOneShotRequestOpenLocation	O	enter	once	-	i:String:LocationName:32	scene::component::LocationMgr::openLocation	19b99f8
+SeqOneShotRequestPause	O	enter	oneshot	-	i:String:PauseType:32	-	19b9e60
+SeqOneShotRequestPlayAnimationScreen	O	enter	once	-	i:String:ScreenName:88 i:String:AnimationName:104 i:Bool:IsReverse:120	ButtonHitHandler::registerCallback	19ba1b0
+SeqOneShotRequestResetLocation	O	enter	once	-	-	scene::component::LocationMgr::resetLocation	1277da8
+SeqOneShotRequestSaveLoadIcon	O	enter	once	-	i:Bool:IsOpen:32 i:Int:Reason:40	UISaveLoadIconScreen::openSaveLoadIcon	11f4f00
+SeqOneShotRequestSleepCarryBoxIfLiftingNothing	O	enter	once	-	-	-	19ba7d4
+SeqOneShotRequestStopAnimationScreen	O	enter	once	-	i:String:ScreenName:88 i:String:AnimationName:104 i:Float:Frame:120	-	19baafc
+SeqOneShotRequestUpdateCombinedIcon	O	enter	once	-	i:Bool:IsForce:32	pouchcontent::PouchMgr::invalidateCombineIcons	19badcc
+SeqOneShotRequestUpdateMinusFieldMapMaskAll	O	enter	once	-	-	gfx::MinusFieldMapMask::update	103de34
+SeqOneShotResetAmiiboMgr	O	enter	once	-	-	-	19bb110
+SeqOneShotResetAreaCullingMgr	O	enter	once	-	-	scene::component::AreaCullingMgr::reset scene::component::SystemCullingMgr::reset	1161be4
+SeqOneShotResetBancWorkTime	O	enter	once	-	-	-	281cfe4
+SeqOneShotResetBattleInfo	O	enter	once	-	-	alto::GetComponent<NpcVoiceDirector>	19bb610
+SeqOneShotResetCraftSignboardMgr	O	enter	once	-	-	-	1083a20
+SeqOneShotResetForbidTraverse	O	enter	once	-	-	-	281d3a4
+SeqOneShotResetForceIntervalFrame	O	enter	once	-	-	framework::PresentationInfo::setPresentInterval	19bbcb8
+SeqOneShotResetForceTraverseInterval	O	enter	once	-	-	-	281d604
+SeqOneShotResetHintVoiceRequest	O	enter	once	-	-	-	281d704
+SeqOneShotResetInstantTips	O	enter	once	-	-	-	10c051c
+SeqOneShotResetNumDisplay	O	enter	once	-	-	-	19bc3bc
+SeqOneShotResetPouchSystemButtonCursorIndex	O	enter	once	-	-	ScreenMgr::getScreen<UIPouchScreen>	19bc6f4
+SeqOneShotResetSageMgr	O	enter	once	-	-	scene::component::ChallengeFollowerMgr::resetSageMgr	11b5bdc
+SeqOneShotResetSelectingSpecialParts	O	enter	once	-	-	pouchcontent::PouchMgr::clearSpecialPartsCarryList	19bca0c
+SeqOneShotResetSimpleInfo	O	enter	once	-	-	-	281dd54
+SeqOneShotResetSound	O	enter	once	-	-	-	1057a10
+SeqOneShotResetZonauRespawnTimer	O	enter	once	-	-	wm::Module::resetZonauRespawnTimer	19bcea0
+SeqOneShotResume3DLayer	O	enter	once	-	-	graphics::LayerManager::resume3DLayer	19bd0d0
+SeqOneShotSceneRequestCreateResidentActors	O	enter	once	-	-	scene::component::ResidentActorMgr::createActors scene::component::ChallengeFollowerMgr::createActors	1117460
+SeqOneShotSceneRequestDeleteResidentActors	O	enter	once	-	-	-	19bd3d8
+SeqOneShotSendOptionDataPlayReport	O	enter	once	-	-	playreport::GamePlayReportModule::startReport gmd::GameDataMgr::getStruct gmd::GameDataMgr::getStructBoolArray gmd::GameDataMgr::getStructEnum gmd::GameDataMgr::getStructStruct erepo::PlayReport::enqueue	1245828
+SeqOneShotSetBancLoadingInfoForPlayReport	O	enter	once	-	i:Bool:Bool:32	-	281e424
+SeqOneShotSetBaseLocation	O	enter	once	-	i:String:LocationName:32	scene::component::LocationMgr::setBaseLocation	12989cc
+SeqOneShotSetCameraPointerType	O	enter	once	-	i:String:Type:32	ScreenMgr::getScreen<UICameraPointerScreen>	19bdb78
+SeqOneShotSetCaptionMgrLatestIndex	O	enter	oneshot	-	i:Int:Index:32	CaptionMgr::setLatestSlotIndex	1098764
+SeqOneShotSetCaveResourcePinning	O	enter	once	-	i:Bool:Enable:32 i:Vector3:LoadingPosition:40	-	281e894
+SeqOneShotSetChallengeMgrSaveLoading	O	enter	once	-	i:Bool:set:32	-	281e9b4
+SeqOneShotSetClothCenter	O	enter	once	-	i:Vector3:Position:32	-	281eab4
+SeqOneShotSetControllerSupportAppletAutoOpen	O	enter	once	-	i:Bool:IsEnable:32	controller::ControllerModule::setSupportAppletAutoOpen	12bd3b4
+SeqOneShotSetCpuBoostModeFastLoad	O	enter	once	-	-	SetCpuBoostMode	281ec94
+SeqOneShotSetCpuBoostModeNormal	O	enter	once	-	-	SetCpuBoostMode	281edd4
+SeqOneShotSetCurrentMinusMenuCategory	O	enter	once	-	i:Int:Category:32	MinusMenuMgr::setCategory	19bedd8
+SeqOneShotSetCurrentPlusMenuCategory	O	enter	once	-	i:Int:Category:32	Timer::setPlusMenuCategory	19befdc
+SeqOneShotSetDefaultVoiceLanguage	O	enter	once	-	-	system::SetDefaultVoiceLanguage	19bf22c
+SeqOneShotSetDisableEventRequest	O	enter	once	-	i:Bool:IsDisable:32	-	281f184
+SeqOneShotSetDisableMainEvent	O	enter	once	-	i:Bool:IsDisable:32	-	281f494
+SeqOneShotSetDisplayHeartGauge	O	enter	once	-	i:Bool:IsDisplay:32 i:Bool:IsForDemo:40	PartsScreen::startAnim_ PartsScreen::playAnim	1268a54
+SeqOneShotSetDisplayPlayerStatusWithoutHeartGauge	O	enter	once	-	i:Bool:IsDisplay:32 i:Bool:IsDisplayMiasmaGuardGauge:40	-	12208ac
+SeqOneShotSetEnableDynamicSSAO	O	enter	once	-	i:Bool:IsEnable:32	-	281f944
+SeqOneShotSetEnableModelSceneXluPass	O	enter	once	-	i:Bool:Enable:32	-	281fa64
+SeqOneShotSetEnablePouchPlayer	O	enter	once	-	i:String:ActorName:40 i:Bool:IsEnable:32	pouchcontent::PouchPlayer::enable pouchcontent::PouchPlayer::disable	19c005c
+SeqOneShotSetEnableRuntimeCapture	O	enter	once	-	i:Bool:IsEnable:32 i:Int:Reason:40	-	281fc44
+SeqOneShotSetEnableScreenButtonHitTest	O	enter	once	-	i:String:ScreenName:64 i:Bool:IsEnable:80	-	19c0670
+SeqOneShotSetEnableShowInstantTips	O	enter	once	-	i:Bool:IsEnableShow:32	-	281ff04
+SeqOneShotSetEnableUpdateCharaDirectoryMgr	O	enter	once	-	i:Bool:IsEnable:32	-	2820004
+SeqOneShotSetEnableUpdateMap	O	enter	once	-	i:Bool:IsEnable:32	ScreenMgr::getScreen<UIMapScreen>	19c0d54
+SeqOneShotSetFigureInfo	O	enter	once	-	i:Pointer:ParentStruct:32	gmd::GameDataMgr::setStructInt actor::GameActor::calcFigureHash	19c0f48
+SeqOneShotSetFootprintIsDead	O	enter	once	-	-	-	28202b4
+SeqOneShotSetForceTraverseInterval	O	enter	once	-	i:Float:Interval:32	-	28204b4
+SeqOneShotSetGameDataBool	O	enter	oneshot	-	i:Int:GameDataIndex:48 i:String:GameDataName:56 i:Pointer:ParentStruct:72 i:Bool:Value:80	-	19c15f8
+SeqOneShotSetGameDataEnum	O	enter	oneshot	-	i:Int:GameDataIndex:48 i:String:GameDataName:56 i:Pointer:ParentStruct:72 i:Pointer:Value:80	-	19c15f8
+SeqOneShotSetGameDataFloat	O	enter	oneshot	-	i:Int:GameDataIndex:48 i:String:GameDataName:56 i:Pointer:ParentStruct:72 i:Float:Value:80	-	19c15f8
+SeqOneShotSetGameDataInt	O	enter	oneshot	-	i:Int:GameDataIndex:48 i:String:GameDataName:56 i:Pointer:ParentStruct:72 i:Int:Value:80	-	19c15f8
+SeqOneShotSetGameDataString64	O	enter	oneshot	-	i:Int:GameDataIndex:48 i:String:GameDataName:56 i:Pointer:ParentStruct:72 i:String:Value:80	-	19c15f8
+SeqOneShotSetGameDataVector3	O	enter	oneshot	-	i:Int:GameDataIndex:48 i:String:GameDataName:56 i:Pointer:ParentStruct:72 i:Vector3:Value:80	-	19c15f8
+SeqOneShotSetGravityMasterScale	O	enter	once	-	i:Float:F32:32	-	2820f84
+SeqOneShotSetHeroPictureFlagOfPrequel	O	enter	once	-	-	sequence::oneshot::SeqOneShotSetHeroPictureFlagOfPrequel::setDisplay	10ac558
+SeqOneShotSetInstantTipsRequestAcceptable	O	enter	once	-	i:Bool:IsRequestAcceptable:32	-	2821174
+SeqOneShotSetIsEnableSummonCompanionEnv	O	enter	once	-	i:Bool:IsEnable:32	-	2821284
+SeqOneShotSetIsNeedUpdateDynamicCaptureIcon	O	enter	once	-	i:Bool:IsNeedClear:32	pouchcontent::PouchMgr::invalidateCombineIcons	19c3d2c
+SeqOneShotSetIsUpdatableChallengeLogGameData	O	enter	once	-	i:Bool:IsUpdatable:32	-	114826c
+SeqOneShotSetLayerVisible	O	enter	once	-	i:Int:LayerTag:32 i:Bool:IsVisible:40	graphics::LayerManager::getLayerByHash gfx::LayerTagHash::ValueArray::ValueArray gfx::LayerTagHash::ValueArray::ValueArray	19c4318
+SeqOneShotSetLoadingTipsIsEnableUpdateHighPriorityQueue	O	enter	once	-	i:Bool:IsEnable:32	-	102d588
+SeqOneShotSetMapCurrentPos	O	enter	once	-	-	ScreenMgr::getScreen<UIMapScreen>	12998e0
+SeqOneShotSetMapDataForCaption	O	enter	once	-	-	gmd::GameDataMgr::getStruct gmd::GameDataMgr::getVector3 gmd::GameDataMgr::getBool gmd::GameDataMgr::setStructVector3f acosf gmd::GameDataMgr::setStructFloat	19c4df8
+SeqOneShotSetMapDataForWarpMarker	O	enter	once	-	-	ScreenMgr::getScreen<UIMapScreen> UIMapScreen::setMapDataForWarpMarker	19c5784
+SeqOneShotSetMapLayer	O	enter	once	-	-	ScreenMgr::getScreen<UIMapScreen>	111e31c
+SeqOneShotSetMessageScreen	O	enter	once	-	i:String:MessagePath:96 i:String:ScreenName:112 i:String:TextID:128 i:String:LabelName:144	MessageMgr::findMessage MessageString::setMessage	19c5d28
+SeqOneShotSetMiniMapState	O	enter	once	-	i:Bool:IsMiniMap:32	-	19c60fc
+SeqOneShotSetMinusMenuTitle	O	enter	once	-	i:Int:Category:32	-	19c63ec
+SeqOneShotSetNavMeshMgrLoadBasePos	O	enter	once	fails	i:Vector3:LoadBasePos:32	-	2821fb4
+SeqOneShotSetNomalCameraRenderingModeForCameraPointer	O	enter	once	-	i:Bool:ChangeMode:32 i:Bool:IsForce:40	scene::component::ScopeMgr::setNormalCameraRenderingMode	1289e18
+SeqOneShotSetNonStructGameDataBinary	O	enter	oneshot	-	i:Int:GameDataIndex:40 i:String:GameDataFullName:48 i:Pointer:Value:64 i:Int:Size:72	-	19c6acc
+SeqOneShotSetNonStructGameDataBool	O	enter	oneshot	-	i:Int:GameDataIndex:40 i:String:GameDataFullName:48 i:Bool:Value:64	-	19c6acc
+SeqOneShotSetNonStructGameDataEnum	O	enter	oneshot	-	i:Int:GameDataIndex:40 i:String:GameDataFullName:48 i:Pointer:Value:64	-	19c6acc
+SeqOneShotSetNonStructGameDataFloat	O	enter	oneshot	-	i:Int:GameDataIndex:40 i:String:GameDataFullName:48 i:Float:Value:64	-	19c6acc
+SeqOneShotSetNonStructGameDataInt	O	enter	oneshot	-	i:Int:GameDataIndex:40 i:String:GameDataFullName:48 i:Int:Value:64	-	19c6acc
+SeqOneShotSetNonStructGameDataString16	O	enter	oneshot	-	i:Int:GameDataIndex:40 i:String:GameDataFullName:48 i:String:Value:64	-	19c6acc
+SeqOneShotSetNonStructGameDataString64	O	enter	oneshot	-	i:Int:GameDataIndex:40 i:String:GameDataFullName:48 i:String:Value:64	-	19c6acc
+SeqOneShotSetNonStructGameDataVector3	O	enter	oneshot	-	i:Int:GameDataIndex:40 i:String:GameDataFullName:48 i:Vector3:Value:64	-	19c6acc
+SeqOneShotSetOcclusionCullingFieldType	O	enter	once	-	i:Bool:Enable:32	-	2822c44
+SeqOneShotSetPlayDataUniqueID	O	enter	once	-	-	gmd::GameDataMgr::getUInt gmd::GameDataMgr::setUInt	1068198
+SeqOneShotSetPlayerPos	O	enter	once	fails	i:Vector3:Position:32 i:Bool:SetRidablePosIfRiding:40	scene::ResidentActor::getActor BaseProcLinkBase::getStatic_ actor::GameActor::getComponent<component::Player> actor::ActorBase::setPosition actor::GameActor::getComponent<component::Rider> actor::ActorLinkBase::makeStaticCopy	19c8dbc
+SeqOneShotSetRenderingMode	O	enter	oneshot	-	i:Int:RenderingMode:32	-	2822ee4
+SeqOneShotSetRenderingModeCamera	O	enter	once	-	i:Bool:IsCameraMode:32	gfx::ModelSceneExtension::setCameraRenderingMode	19c9478
+SeqOneShotSetRenderingModeUI	O	enter	once	-	i:Int:RenderingModeUI:32	-	28230f4
+SeqOneShotSetSaveLoadScreen	O	enter	once	-	i:String:Mode:32 i:Bool:IsTitle:48	-	11250b4
+SeqOneShotSetSavedSelectedChallenge	O	enter	once	-	-	gmd::GameDataMgr::getUInt challenge::ChallengeModule::clearSelectedChallenge challenge::ChallengeModule::selectChallenge	110a850
+SeqOneShotSetScreenVisible	O	enter	oneshot	-	i:String:ScreenName:32 i:Bool:IsVisible:48	-	19c9bfc
+SeqOneShotSetSequenceInitializeEnd	E	enter	-	-	i:Bool:IsEnd:32	-	-
+SeqOneShotSetSupportControllerStyle	O	enter	once	-	i:Bool:IsEnableHandheld:32 i:Bool:IsEnableFullKey:40 i:Bool:IsEnableJoyDual:48 i:Bool:IsEnableJoyLeft:56 i:Bool:IsEnableJoyRight:64 i:Bool:IsJoyVertical:72	controller::ControllerModule::setSupportedStyles	10d8e04
+SeqOneShotSetTraverseBasePos	O	enter	oneshot	fails	i:Vector3:TraverseBasePos:32	-	2823644
+SeqOneShotSetUsingWarpMarkerPos	O	enter	once	-	i:Vector3:Position:32 i:Bool:IsUpdatable:40	scene::component::WarpMgr::getTargetWarpMarkerIndex gmd::GameDataMgr::getStruct gmd::GameDataMgr::getStructStruct gmd::GameDataMgr::getStructStructByIndex gmd::GameDataMgr::getStructVector3f s2	11e6f98
+SeqOneShotSetValidAutoSave	O	enter	once	-	i:Bool:IsValid:32	-	19cb35c
+SeqOneShotSetVisibleOfPlayerStatusScreenForProMode	O	enter	once	-	i:Bool:isVisible:32	-	2823cb4
+SeqOneShotSetupCameraSystemWindow	O	enter	once	-	i:String:Pattern:32	-	19ca61c
+SeqOneShotSetupForDevelopMonitorPlay	O	enter	once	-	-	-	2823864
+SeqOneShotSetupShortCutBeforeFocus	O	enter	once	-	i:String:Type:32	ScreenMgr::getScreen<UIShortCutScreen> UIShortCutScreen::setType ScreenMgr::getScreen<UIShortCutMainItemScreen>	19cad98
+SeqOneShotShooterResetShootableAll	O	enter	once	-	-	BaseProcLinkBase::connect_ BaseProcLinkBase::~BaseProcLinkBase BaseProcLinkBase::getStatic_ component::Shooter::resetShootables actor::GameActor::turnToResident	19cba74
+SeqOneShotSleepReverseRecorder	O	enter	once	-	-	-	2824254
+SeqOneShotStartMonitorRecord	O	enter	once	-	i:String:Key:32	-	2824434
+SeqOneShotStartSound	O	enter	once	-	i:String:ScreenName:32 i:String:SLinkKey:48	-	19cc554
+SeqOneShotStopMessageVoice	O	enter	once	-	-	alto::GetComponent<alto::MessageVoiceMgr> alto::MessageVoiceMgr::stopVoice	19cc80c
+SeqOneShotSyncCharaDirectoryNoticeDisplayFlags	O	enter	once	-	-	-	2824794
+SeqOneShotSyncOptionData	O	enter	once	-	-	-	19cccec
+SeqOneShotSyncParasailPatternAsCurrent	O	enter	once	-	-	scene::component::ResidentActorMgr::getResidentActorLink BaseProcMgr::isSafeThread BaseProcLinkBase::getProc_ actor::ActorLinkBase::getReference gmd::GameDataMgr::getEnum actor::ActorReference::~ActorReference	19cd098
+SeqOneShotTearDownOwnedHorseMgr	O	enter	once	fails	-	scene::component::OwnedHorseMgr::finalize	11ba094
+SeqOneShotTearDownStaticCompoundBodyMgr	E	enter	-	fails	-	scene::component::StaticCompoundBodyMgr::tearDown	2824b34
+SeqOneShotTearDownTeraRigidBodyMgr	E	enter	-	fails	-	scene::component::TeraRigidBodyMgr::tearDown	-
+SeqOneShotUnloadAllScreens	O	enter	oneshot	-	-	ScreenMgr::unloadAllScreens	19cd838
+SeqOneShotUnloadBancParam	E	enter	-	fails	-	scene::component::BancLoadMgr::unloadBancParam	-
+SeqOneShotUnloadFile	O	enter	once	-	i:Pointer:ResBinder:32	ares::ResourceBinder::unload	19cdbec
+SeqOneShotUnloadLayoutArchive	O	enter	oneshot	-	i:String:ArchiveCategory:32	UIModule::unloadLayoutArchive	19cddcc
+SeqOneShotUnloadScreen	O	enter	oneshot	fails	i:String:ScreenName:32 i:Bool:IsUnloadRequest:48	GameUIModule::requestUnloadScreen GameUIModule::unloadScreen	19ce02c
+SeqOneShotUnlockScalableFont	O	enter	once	-	-	-	19ce424
+SeqOneShotUpdateActorOnBloodyMoon	O	enter	once	-	-	-	19ce678
+SeqOneShotXLinkModuleReset	O	enter	once	-	-	effect::GameEffectModule::reset	119240c
+SeqOneshotRequestLoadAndSerializeCaption	O	enter	oneshot	-	-	CaptionMgr::requestLoadAndSerializeCaption	10d9bcc
+SeqQueryBlackboardOverwriteParamAddString	E	none	-	-	p:String:Key:32 i:Pointer:OverwriteParam:48 o:Pointer:OverwriteParam:56 i:String:String:64	-	2825c14
+SeqQueryCalcMapLayer	O	none	repeat	-	i:Vector3:Pos:32 o:Int:Layer:40	CalcMapLayer	19d03f8
+SeqQueryCalcStringHashMurMur3	Q	enter	query	-	p:Bool:IsCalcHashOnInit:40 i:String:String:48 o:Pointer:MurMur3Hash:64	-	19d08fc
+SeqQueryCheckEnableUseAmiibo	O	none	repeat	-	o:Bool:IsEnableUseAmiibo:32	gmd::GameDataMgr::getBoolExp	19d0cc4
+SeqQueryClosablePictureBook	O	none	repeat	-	i:Bool:IsCheckDetail:32 i:Bool:IsCheclkActionWindow:40 o:Bool:IsClosable:48	-	19d0f54
+SeqQueryControllerGetMask	E	update	-	fails	i:Int:ControllerIndex:56 i:String:ControllerUserName:64 o:Pointer:ControllerHoldMask:80 o:Pointer:ControllerReleaseMask:88 o:Pointer:ControllerRepeatMask:96 o:Pointer:ControllerTrigMask:104 o:Pointer:ControllerTrigWithRepeatMask:112	-	-
+SeqQueryControllerHoldMaskChecker	E	enter	-	-	i:Pointer:ControllerHoldMask:32 o:Bool:HoldA:40 o:Bool:HoldB:48 o:Bool:HoldX:56 o:Bool:HoldY:64 o:Bool:HoldL:72 o:Bool:HoldR:80 o:Bool:HoldZL:88 o:Bool:HoldZR:96 o:Bool:HoldPlus:104 o:Bool:HoldMinus:112 o:Bool:HoldUp:120 o:Bool:HoldDown:128 o:Bool:HoldLeft:136 o:Bool:HoldRight:144 o:Bool:HoldLSPush:152 o:Bool:HoldRSPush:160	-	-
+SeqQueryControllerTrigMaskChecker	E	enter	-	-	i:Pointer:ControllerTrigMask:32 o:Bool:TrigA:40 o:Bool:TrigB:48 o:Bool:TrigX:56 o:Bool:TrigY:64 o:Bool:TrigL:72 o:Bool:TrigR:80 o:Bool:TrigZL:88 o:Bool:TrigZR:96 o:Bool:TrigPlus:104 o:Bool:TrigMinus:112 o:Bool:TrigUp:120 o:Bool:TrigDown:128 o:Bool:TrigLeft:136 o:Bool:TrigRight:144 o:Bool:TrigLSPush:152 o:Bool:TrigRSPush:160	-	-
+SeqQueryConvertEventNameForSage	O	none	repeat	-	i:String:EventName:32 o:String:ConvertedEventName:48	scene::component::WarpMgr::convertWarpOutEventNameForSage scene::component::WarpMgr::convertWarpInEventNameForSage	11dbc60
+SeqQueryCtrlGuideIsEnebleInEvent	O	none	repeat	-	o:Bool:IsEnable:32	-	19d31ac
+SeqQueryExtractFileName	O	enter	repeat	-	i:String:Path:112 o:String:FileName:128	-	19d34c4
+SeqQueryFigureInfo	E	none	-	-	o:Pointer:Data:48 o:Int:Size:56	ai_unknown_node::SeqCalcSavePlayerForward::enterImpl_ actor::GameActor::canSaveToFigure actor::GameActor::serializeFigureInfo	2826b14
+SeqQueryFindAlbumEmptyIndex	O	none	repeat	-	o:Int:EmptyIndex:32 o:Bool:IsExistEmptyIndex:40	gmd::GameDataMgr::getStruct gmd::GameDataMgr::getStructStructArraySize gmd::GameDataMgr::getStructStructByIndex gmd::GameDataMgr::getStructInt	19d3b58
+SeqQueryFindAlbumLastValidIndex	O	none	repeat	-	o:Int:LastValidIndex:32 o:Int:LastValidIndexGameDataIndex:40	gmd::GameDataMgr::getStruct gmd::GameDataMgr::getStructStructArraySize gmd::GameDataMgr::getStructStructByIndex gmd::GameDataMgr::getStructInt	19d4108
+SeqQueryGameDataGetManualSaveIndex	O	none	repeat	-	o:Int:Index:32	CaptionMgr::getCaption CaptionMgr::getCaption CaptionMgr::getCaption CaptionMgr::getCaption CaptionMgr::getCaption CaptionMgr::getCaption	19d43f8
+SeqQueryGenericConcatString	Q	enter	query	-	i:String:Input0:304 i:String:Input1:320 i:String:Input2:336 o:String:Output:352	-	2826f74
+SeqQueryGetActivePouchTabCategory	O	none	repeat	-	o:Int:ActivePouchTabCatagory:32	pouchcontent::PouchMgr::getActiveTab	19d4c64
+SeqQueryGetBoolFromGameBancParam	Q	enter	query	-	i:Pointer:GameBancParam:32 i:String:ParamName:40 o:Bool:Value:56	-	28275c4
+SeqQueryGetBoolFromWorldMgrParam	O	none	repeat	-	i:Pointer:WorldMgrParam:32 i:String:ParamName:40 o:Bool:Value:56	-	19d5618
+SeqQueryGetCameraFocusActorInfo	O	none	repeat	-	o:String:ActorName:32	ScreenMgr::getScreen<UICameraPointerScreen> UICameraPointerScreen::getFocusActor	19d5868
+SeqQueryGetChangePauseMenuTypeOfPouch	O	none	repeat	-	o:String:OpenType:32	ScreenMgr::getScreen<UIPouchScreen> pouchcontent::PouchMgr::getActiveTab pouchcontent::PouchMgr::getActiveTab pouchcontent::PouchMgr::getActiveTab pouchcontent::PouchMgr::getActiveTab	19d5ae8
+SeqQueryGetCurrentActionGuideType	O	none	repeat	-	o:Int:Type:32	-	19d5fb8
+SeqQueryGetCurrentGameBancParam	E	none	-	-	o:Pointer:GameBancParam:48	pp::DualHashMurmur64 pp::HashRequestQueue::pushHash pp::DocumentBinder::~DocumentBinder	-
+SeqQueryGetCurrentLocation	O	none	repeat	-	o:String:Location:32	scene::component::LocationMgr::getCurrentLocation	19d6c44
+SeqQueryGetCurrentMinusMenuCategory	O	none	repeat	-	o:Int:Category:32	-	19d6e40
+SeqQueryGetCurrentTime	O	none	repeat	-	o:Int:Hour:32 o:Int:Minute:40 o:Bool:IsOnDayChange:48	s0	2828524
+SeqQueryGetCurrentWorldMgrParam	O	none	repeat	-	o:Pointer:WorldMgrParam:32	-	2828844
+SeqQueryGetDate	O	none	repeat	-	o:Int:Year:32 o:Int:Month:40 o:Int:Day:48 o:Int:Hour:56 o:Int:Minute:64 o:Int:Second:72	-	19d7404
+SeqQueryGetGameDataBool	Q	enter	query	-	i:Int:GameDataIndex:48 i:String:GameDataName:56 i:Pointer:ParentStruct:72 o:Bool:Value:80	-	19d795c
+SeqQueryGetGameDataEnum	Q	enter	query	-	i:Int:GameDataIndex:48 i:String:GameDataName:56 i:Pointer:ParentStruct:72 o:Pointer:Value:88	-	19d795c
+SeqQueryGetGameDataFloat	Q	enter	query	-	i:Int:GameDataIndex:48 i:String:GameDataName:56 i:Pointer:ParentStruct:72 o:Float:Value:80	-	19d795c
+SeqQueryGetGameDataInt	Q	enter	query	-	i:Int:GameDataIndex:48 i:String:GameDataName:56 i:Pointer:ParentStruct:72 o:Int:Value:80	-	19d795c
+SeqQueryGetGameDataStruct	Q	enter	query	-	i:Int:GameDataIndex:48 i:String:GameDataName:56 i:Pointer:ParentStruct:72 o:Pointer:Value:96	-	19d795c
+SeqQueryGetGameDataVector3	Q	enter	query	-	i:Int:GameDataIndex:48 i:String:GameDataName:56 i:Pointer:ParentStruct:72 o:Vector3:Value:80	-	19d795c
+SeqQueryGetGameFrameStepRate	O	none	repeat	-	o:Float:GameFrameStepRate:32	-	19db444
+SeqQueryGetIsPlayerRidingTargetGearLimited	O	none	repeat	-	o:Bool:IsLimited:32	-	28298f4
+SeqQueryGetLatestSaveIndex	O	none	repeat	-	o:Int:SaveFileIndex:32	CaptionMgr::getLatestSaveIndex	19db788
+SeqQueryGetNonStructGameDataBool	Q	enter	query	-	i:Int:GameDataIndex:40 i:String:GameDataFullName:48 o:Bool:Value:64	-	19db960
+SeqQueryGetNonStructGameDataBoolDirect	Q	enter	query	-	i:Int:GameDataIndex:40 i:String:GameDataFullName:48 o:Bool:Value:64	-	19db960
+SeqQueryGetNonStructGameDataBoolExp	Q	enter	query	-	i:Int:GameDataIndex:40 i:String:GameDataFullName:48 o:Bool:Value:64	-	19db960
+SeqQueryGetNonStructGameDataEnum	Q	enter	query	-	i:Int:GameDataIndex:40 i:String:GameDataFullName:48 o:Pointer:Value:72	-	19db960
+SeqQueryGetNonStructGameDataFloat	Q	enter	query	-	i:Int:GameDataIndex:40 i:String:GameDataFullName:48 o:Float:Value:64	-	19db960
+SeqQueryGetNonStructGameDataInt	Q	enter	query	-	i:Int:GameDataIndex:40 i:String:GameDataFullName:48 o:Int:Value:64	-	19db960
+SeqQueryGetNonStructGameDataIntDirect	Q	enter	query	-	i:Int:GameDataIndex:40 i:String:GameDataFullName:48 o:Int:Value:64	-	19db960
+SeqQueryGetNonStructGameDataString16	Q	enter	query	-	i:Int:GameDataIndex:40 i:String:GameDataFullName:48 o:String:Value:64	-	19db960
+SeqQueryGetNonStructGameDataString64	Q	enter	query	-	i:Int:GameDataIndex:40 i:String:GameDataFullName:48 o:String:Value:64	-	19db960
+SeqQueryGetNonStructGameDataStruct	Q	enter	query	-	i:Int:GameDataIndex:40 i:String:GameDataFullName:48 o:Pointer:Value:80	-	19db960
+SeqQueryGetNonStructGameDataVector3	Q	enter	query	-	i:Int:GameDataIndex:40 i:String:GameDataFullName:48 o:Vector3:Value:64	-	19db960
+SeqQueryGetPlayerRidingTargetCurrentGear	O	none	repeat	-	o:Int:CurrentGear:32	-	282adf4
+SeqQueryGetS32FromGameBancParam	Q	enter	query	-	i:Pointer:GameBancParam:32 i:String:ParamName:40 o:Int:Value:56	-	282b0f4
+SeqQueryGetSelectedOptionType	O	none	repeat	-	o:Int:OptionType:32	-	19df1b0
+SeqQueryGetShortCutBGRestFrame	O	none	repeat	-	o:Int:RestFrame:32	ScreenMgr::getScreen<UIShortCutBGScreen> UIShortCutBGScreen::getRestFrame	19df3f8
+SeqQueryGetStartPosFromGameBancParam	O	none	repeat	-	i:Pointer:GameBancParam:32 o:Vector3:Pos:40 o:Vector3:Rot:48	banc::GameBancParam::getBanc pp::PropMap::getPropImpl byaml::ByamlIter::getSize byaml::ByamlIter::ByamlIter byaml::ByamlIter::tryGetIterByIndex byaml::ByamlIter::tryGetIterByKey	120c8a0
+SeqQueryGetStringFromGameBancParam	Q	enter	query	-	i:Pointer:GameBancParam:32 i:String:ParamName:40 o:String:Value:56	-	282b524
+SeqQueryGetTraverseBasePos	Q	enter	query	-	o:Vector3:TraverseBasePos:32	-	282b894
+SeqQueryGetVector3fFromGameBancParam	Q	enter	query	-	i:Pointer:GameBancParam:32 i:String:ParamName:40 o:Vector3:Value:56	-	282ba54
+SeqQueryHasChallengeMarkNotSelectingAndHavingDistination	O	none	repeat	-	o:Bool:HasChallengeMarkNotSelectingAndHavingDistination:32	challenge::ChallengeModule::getSelectedChallengeIndex ChallengeLogMgr::hasChallengeMarkNotSelectingAndDestination	19e07b4
+SeqQueryInvertBool	Q	enter	query	-	i:Bool:Bool:32 o:Bool:Bool:40	-	282bde4
+SeqQueryIsCarryBoxActorsCreationFinishedAll	O	none	repeat	-	o:Bool:IsFinish:32	-	19e12d0
+SeqQueryIsCaveStreamingCompleteOrStable	O	none	repeat	-	i:Vector3:LoadingPosition:56 o:Bool:IsCompleteOrStable:64	s3 s5 s4 cave::CaveModule::setLoadCenter	19e186c
+SeqQueryIsChallengeLogMemoryCategory	O	none	repeat	-	o:Bool:IsMemoryCategory:32	-	19e1bfc
+SeqQueryIsClosableLoadListScreen	O	none	repeat	-	o:Bool:IsClosable:32	-	282c784
+SeqQueryIsClosableMinusMenuByBbutton	O	none	repeat	-	o:Bool:IsClosable:32	-	19e2aa0
+SeqQueryIsClosablePouch	O	none	repeat	-	o:Bool:IsClosable:32	ScreenMgr::getScreen<UIPouchScreen>	19e2d64
+SeqQueryIsClosablePouchByBbutton	O	none	repeat	-	o:Bool:IsClosable:32	ScreenMgr::getScreen<UIPouchScreen>	19e2fac
+SeqQueryIsCpuBoostModeFastLoad	O	none	repeat	-	o:Bool:IsFastLoad:32	-	282cc34
+SeqQueryIsCreatingAutoBuilderActors	O	none	repeat	-	o:Bool:IsCreating:32	specialpower::SpecialPowerModule::isCreatingAutoBuilderActors	19e336c
+SeqQueryIsDisplayHeartGaugeOnDemo	O	none	repeat	-	o:Bool:IsDisplay:32	-	19e353c
+SeqQueryIsEnableTransitionFromAlbum	O	none	repeat	-	o:Bool:IsEnableTransition:32	-	19e3970
+SeqQueryIsEnableUseFootprintMode	O	none	repeat	-	o:Bool:IsEnableUseFootprintMode:32	-	19e3b9c
+SeqQueryIsEqualU32	O	none	repeat	-	i:Pointer:ValueA:32 i:Pointer:ValueB:40 o:Bool:IsEqual:48	-	282d1b4
+SeqQueryIsExistSave	O	enter	repeat	-	o:Bool:IsExist:32	-	19e40dc
+SeqQueryIsExistScreen	O	none	repeat	-	i:String:ScreenName:40 o:Bool:IsExist:56 o:Bool:IsExsitOnMemory:64	-	19e4514
+SeqQueryIsGetWindowClosable	O	none	repeat	-	o:Bool:IsClosable:32	ScreenMgr::getScreen<UIGetWindowScreen>	19e48cc
+SeqQueryIsHeartGaugeAtCenter	O	none	repeat	-	o:Bool:IsCenter:32	-	19e4b9c
+SeqQueryIsLayerVisible	O	none	repeat	-	i:Int:LayerTag:32 o:Bool:IsVisible:40	graphics::LayerManager::getLayerByHash gfx::LayerTagHash::ValueArray::ValueArray gfx::LayerTagHash::ValueArray::ValueArray	19e4dc0
+SeqQueryIsLoadingPause	O	none	repeat	-	o:Bool:IsLoadingPause:32	-	282d734
+SeqQueryIsMapClosable	O	none	repeat	-	o:Bool:IsClosable:32	ScreenMgr::getScreen<UIMapScreen>	19e52d8
+SeqQueryIsNeedChangePauseMenuType	O	none	repeat	-	o:Bool:IsNeed:32	ScreenMgr::getScreen<UIPouchScreen> ScreenMgr::getScreen<UIPauseMenuOverlayScreen> pouchcontent::PouchMgr::getActiveTab pouchcontent::PouchMgr::getActiveTab pouchcontent::PouchMgr::getActiveTab pouchcontent::PouchMgr::getActiveTab	19e5b1c
+SeqQueryIsNeedCloseShopInfo	O	none	repeat	-	o:Bool:IsNeedClose:32	Screen::isOpen Screen::isOpening	10da6fc
+SeqQueryIsNeedOpenBossLife	O	none	repeat	-	o:Bool:IsNeedOpen:32	UIBossLifeScreen::hasBossActor	19e6254
+SeqQueryIsNeedPouchToSystem	O	none	repeat	-	o:Bool:IsNeedpouchToSystem:32	ScreenMgr::getScreen<UIPouchScreen>	19e6504
+SeqQueryIsNeedTransitionToRecipeCard	O	none	repeat	-	o:Bool:IsNeedOpen:32	-	19e66f0
+SeqQueryIsNeedUpdateAppMenuOverlay	O	none	repeat	-	o:Bool:IsNeedUpdate:48	-	19e68bc
+SeqQueryIsOpenRecipeLog	O	none	repeat	-	o:Bool:IsOpen:32	-	19e6cdc
+SeqQueryIsOpenableLargeDungeonMap	O	none	repeat	-	o:Bool:IsOpenableLargeDungeonMap:32	scene::component::LargeDungeonMapMgr::getCurrentMapName	19e6ad4
+SeqQueryIsPlayerCarryBoxMode	O	none	repeat	-	o:Bool:IsCarryMode:32	-	282e724
+SeqQueryIsPlayerEnableUpdateRestartPos	O	none	repeat	-	o:Bool:IsEnable:32	-	19e769c
+SeqQueryIsPlayerEnableWeaponChange	O	none	repeat	-	o:Bool:IsEnable:32	-	19e78b0
+SeqQueryIsPlayerRiding	O	none	repeat	-	o:Bool:IsRiding:32	-	19e7d14
+SeqQueryIsPlayerSelfieMode	O	none	repeat	-	o:Bool:IsSelfieMode:32	-	19e7f28
+SeqQueryIsPlayerUsingBow	O	none	repeat	-	o:Bool:IsUsing:32	-	19e82f4
+SeqQueryIsPlayingAnim	O	none	repeat	-	i:String:AnimName:40 i:String:ScreenName:56 o:Bool:IsPlaying:72	LayoutEx::findAnimator	19e8590
+SeqQueryIsPlayingMainEvent	Q	enter	query	-	i:Bool:IsIncludeRequest:32 i:Bool:IsIncludePrepare:40 o:Bool:IsPlayingMainEvent:48 o:Int:EventType:56	-	282ef04
+SeqQueryIsPouchScrolling	O	none	repeat	-	o:Bool:IsScrolling:32	ScreenMgr::getScreen<UIPouchScreen> UIPouchScreen::isScrolling	19e8b44
+SeqQueryIsPouchTargetEquipmentUserCreationFinishedAll	O	none	repeat	-	o:Bool:IsFinish:32	pouchcontent::PouchMgr::isTargetEquipmentUserCreationFinishedAll	19e8d94
+SeqQueryIsRequestedCloseShortCut	O	none	repeat	-	o:Bool:IsRequestedCloseShortCut:32	ScreenMgr::getScreen<UIShortCutScreen> UIShortCutScreen::isRequestClose	19e8fd8
+SeqQueryIsReverseRecorderRewinding	O	none	repeat	-	o:Bool:IsRewinding:32	-	282f5c4
+SeqQueryIsRuntimeCapturing	O	none	repeat	-	o:Bool:IsRuntimeCapturing:32	-	19e93ec
+SeqQueryIsScreenAnimMin	O	none	repeat	-	i:String:AnimName:40 i:String:ScreenName:56 o:Bool:IsMin:72	LayoutEx::findAnimator	19e9634
+SeqQueryIsSheikahCameraTargetPictureBookActor	O	none	repeat	-	o:Bool:IsPictureBookActor:32	gmd::GameDataMgr::getString64 IsPictureBookActor	19e98b0
+SeqQueryIsShortCutReservedDrop	O	none	repeat	-	o:Bool:IsReservedDrop:32	ScreenMgr::getScreen<UIShortCutScreen> UIShortCutScreen::isReservedDrop	19e9b1c
+SeqQueryIsSpecialPartsCreationFinishedAll	O	none	repeat	-	o:Bool:IsFinished:32	-	19e9f18
+SeqQueryIsTrigBloodyMoon	O	none	repeat	-	o:Bool:IsTrigBloodyMoon:32	-	282fc04
+SeqQueryIsUsingCameraPointer	O	none	repeat	-	o:Bool:IsUsing:32	-	282fd84
+SeqQueryIsUsingSheikahCamera	O	none	repeat	-	o:Bool:IsUsing:32	-	282fee4
+SeqQueryIsUsingTelescope	O	none	repeat	-	o:Bool:IsUsing:32	-	19ea860
+SeqQueryIsZonauRespawnDay	O	none	repeat	-	o:Bool:IsRespawnDay:32	-	2830314
+SeqQueryLogicalConjunction	Q	enter	query	-	i:Bool:ValueA:32 i:Bool:ValueB:40 o:Bool:Result:48	-	19eadb0
+SeqQueryLogicalDisjunction	Q	enter	query	-	i:Bool:ValueA:32 i:Bool:ValueB:40 o:Bool:Result:48	-	2830564
+SeqQueryMakeOverwriteParam	E	none	-	-	o:Pointer:OverwriteParam:-	-	28306d4
+SeqQueryMathLessF32	E	none	-	-	i:Float:F32:32 i:Float:F32Base:40 o:Bool:Bool:48	-	-
+SeqQueryMathLessS32	Q	enter	query	-	i:Int:S32:32 i:Int:S32Base:40 o:Bool:Bool:48	-	19eb62c
+SeqQueryPlayerSearchSafetyPlace	O	none	repeat	-	i:Vector3:Position:32 i:Bool:IsRiding:40 o:Vector3:IsRiding:48 o:Bool:IsSuccess:56	scene::component::ResidentActorMgr::getPlayerActor BaseProcMgr::isSafeThread BaseProcLinkBase::getProc scene::component::WarpMgr::getTargetWarpMarkerIndex sequence::SearchSafePosForPlayer	1168690
+SeqQueryStringFormatInt	O	none	repeat	-	i:String:BaseString:304 i:Int:Int:320 o:String:FormatString:328	-	19ebab8
+SeqSelectorMathCompareInt	S	none	-	-	i:Int:ValueA:32 i:Int:ValueB:40 c:-:Bigger:- c:-:Equal:- c:-:Smaller:-	-	19ef4b0
+SeqSelectorScreenOpenCloseState	S	none	-	-	i:String:ScreenName:40 c:-:Opening:- c:-:Opened:- c:-:Closing:- c:-:Closed:-	-	19efa18
+SeqSelectorU32	S	none	-	-	i:Pointer:InputA:32 i:Pointer:InputB:40 c:-:Large:- c:-:Equal:- c:-:Small:-	-	19f06f4
+SetOneShotSetRequestableSimpleInfo	O	enter	once	-	i:Bool:IsRequestable:32	-	28253f4
