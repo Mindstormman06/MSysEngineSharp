@@ -3,7 +3,7 @@
 The part of Module System that runs the game, after the TotK 1.2.1 exe. .NET 10, no packages. It gets its data from
 [MSysROMSharp](../MSysROMSharp), which has to be in the folder next to this one. The plan with all stages is in [PLAN.md](PLAN.md).
 
-**Stages 1 to 4 of 7 are built: modules and startup, the frame, processes, and actors.** Every actor of the romfs can be made, live in the frames of the game and go again. What the components of an actor do (AI, animation, physics, drawing, sound) is for other libraries.
+**Stages 1 to 4 of 7 are built: modules and startup, the frame, processes, and actors. Of stage 5 the AI runner is.** Every actor of the romfs can be made, live in the frames of the game and go again. What the components of an actor do (AI, animation, physics, drawing, sound) is for other libraries.
 
 | Project | Holds |
 |---|---|
@@ -66,6 +66,15 @@ bokoblin?.RequestDelete(0);
 
 A component that no library supplies holds its data and does nothing. A library supplies its own with `RegisterComponent(type, (actor, data) => ...)`.
 
+An AI file runs in an `AIController`. The nodes with a name (what a character really does) come from an `IAINodeFactory`; the library knows only the kinds that the engine has itself:
+
+```csharp
+var ai = new AIController(new() { Files = [root, .. modules], Factory = myNodes, Random = new(seed), Report = Console.WriteLine });   // the modules in the order of AIFile.LoadModules
+ai.SetCommand("Root");
+ai.Calc(frames: 1, seconds: 1 / 30f);
+Console.WriteLine(ai.Contexts[0].GetResult());
+```
+
 Another game than TotK derives from `GameSystem`. If its `GetModuleMgr` gives null, only the engine's modules are made, as in the exe.
 
 ## What is built
@@ -87,6 +96,7 @@ Another game than TotK derives from `GameSystem`. If its `GetModuleMgr` gives nu
 - `ActorBase`: making an actor with its components in the order of the exe, its steps in a frame before and after physics, fading in and out, pause masks, going home, sleeping and being deleted when far, groups of actors that sleep and go together, and changing into another one of its kind.
 - `PreActor`, `ActorMgr`: the place of an actor in the map while it is not there itself, the 8 reasons to refuse one, the numbers of actors, groups by constraints.
 - `GameActor`: what TotK adds. Which time rate counts for it, its own pauses, the simple calculation of actors far away, when it goes to sleep and wakes, and in which order it calls the game's components, from a table that was taken out of the exe.
+- `AIController`: the runner for AI, Logic and Sequence files. Commands, nodes that enter, update and leave, queries, attachments, transitions, modules with their inputs, outputs and children, blackboards that are linked to each other, all kinds of nodes without a name, and expressions with all 73 functions that the exe registers.
 - The settings of each module. They are kept by their offset in the exe's object, as most have no known name.
 
 ## Stand-ins
@@ -104,6 +114,8 @@ Where the exe does something that is not built yet, the library notes it in `Mod
 | "actors: PreActor::createActor" | Making the actor of a place by the map's own rules (stage 7) |
 | "actors: the models that stand in for actors" | `PreActorRenderer` |
 | "actors: the collision and the nav mesh of a PreActor" | What stays in the world while the actor is not there |
+| "AI: the node ...", "AI: the attachment ..." | A node or attachment with a name that no factory makes. The node says at once that it succeeded; this answer is made up |
+| "AI: the expression function ..." | A file asks for a function that the exe does not register. No file of the game does |
 | "GameActor: what is culled by area and system" | `AreaCullingMgr`, `SystemCullingMgr` |
 | "GameActor: which signboards..." | `CraftSignboardMgrComponent` |
 | Stages of gsys | The graphics work, for another library |
@@ -125,6 +137,9 @@ Where the exe does something that is not built yet, the library notes it in `Mod
 - **Threads that create processes.** On the console they work at the same time as the frame. Here they do all that waits at the end of `RunFrame`.
 - **What `GameActor` does not do yet.** What it can be eaten or cooked as (+0x5a8), the size of its box from the info table or the model (+0x350), the blackboard value "IsDisableOutOfCollisionPhysicalPause", and who fills the list of actors that keep it (+0x628). Nothing here reads them except the last one, which stays empty until something fills it.
 - **Arc cosine.** The exe takes it from the math library of the console. .NET's is used here; the last digit can differ.
+- **AI.** The runner writes values at once. The exe can also hold back what nodes give until a later point, and mark what changed, for its tools; both are left out, and the marks make no difference to what runs. It makes every node of a context at the start or when a transition first needs it, not later on demand. The engine's own version of the module caller, which some modules get when they run in an actor, is not here yet.
+- **Sin, Cos, Tan, Asin, Acos, Atan, Atan2, Exp, Log and Pow** in expressions come from the math library of the console too. .NET's are used here; the last digit can differ.
+- **True and false in blackboards.** MSysROMSharp (up to bce2d73) reads the start values of bools in `AIBlackboardEntry.Default` one byte apart, where the file has four. `AIBlackboard` reads them itself, so AI runs with the right ones.
 - **Names.** `IModule` in the exe has nine more methods, at +0xb0, +0xc0, +0xd0, +0xd8, +0xe8, +0xf0, +0xf8, +0x100 and +0x108. The startup does not call them. They are left out: two give a description and a tool name, and what the others are for is not known yet.
 - **Settings** marked as `function`, `class` or `object` are addresses in the exe, not something that can run.
 
@@ -142,6 +157,8 @@ Against the exe's own code in an emulator, all without a difference:
 | The same for actors of the class `ActorBase`: every call to a component, and the state of actor and place after each step | 800 |
 | The same for `GameActor`, with every call it makes to the game's components | 630 (390 are kept here) |
 | The same with `GameActor`'s own rules for sleeping, waking and going | 805 (565 are kept here) |
+| AI files of the game, each root file and part of the others, with commands, changed blackboard values and frames of different length: every value that a node reads, the order of all calls, and the state of all nodes after each frame. In part of them the settings of the built-in nodes are changed | 6,623 |
+| Each expression function that does not need the console's math library, the blackboard or an actor, with random and odd numbers | 39 x 200 |
 | Random job graphs on three cores that take turns at random. In 1,000 of them jobs often leave the middle of the queue | 5,000 |
 | Runs of 60 frame times with random time rates, and 3 with rates that last 254 frames and longer | 203 |
 | Runs of 60 present intervals with other limits. In 300 of them a scene fixes the interval and lets it go again | 1,300 |
@@ -159,6 +176,12 @@ Mistakes were put into the library on purpose, to see whether the checks find th
 - Processes, 8: 0xff as a priority that also refuses, looking after processes that nobody owns, ids of the user, counting the low jobs, waiting for the drawing, the pause of the calculation, a queue with workers of its own, the "unsafe" mark.
 - `ActorBase`, 14 of 37: how far away fading ends, asking before sleep while fading, three of four pauses for far actors, looking for the nearest traverser each time, making tied actors and pairs at once, the limits of ties, of pairs and of the 9th mask, keeping the home place on waking, the make-up timer, the reason for the end of a fade, skipping the drawing at 16, and the number -1.
 - `GameActor`, 6 of 23: what the LOD component pauses (two), that a place whose actor is absent is not asked, that a paused actor is not found to be far, user state 27 (the actor of one place taking over another), and `WantsDelete` asking for the actor to be deleted.
+
+- AI runner, 14 of 42: an attachment that runs for each of its nodes, leaving a node before or after its child is forgotten, clearing "child failed" on entering and "cut off" on choosing, the start values that an expression gets, an attachment whose blackboard entry has a double name, the frame counter after 4 billion frames, the join node, a state end without a command, a result of several slots, the number that tells a new caller, `SplitTiming` with one child for two times, users of a module's queries after it is left, and which of several callers a blackboard entry belongs to. Several of these cannot make a difference with the files of the game.
+
+No file of the game has a `Fork`, `Join` or `Alert` node. They were read in the exe and never ran in a comparison. The same goes for `GetBB` with a name, and for blackboard entries that several AIs share.
+
+The nodes with a name are made up in the AI cases, for the exe and the library alike: they answer at random. What the real ones do is not part of this library.
 
 In the emulator, the bodies of the modules' prepare and calculation methods, of the jobs in the stand-in table, of `GameSystem`'s methods and of the calls in the stand-in table are not run. Only their order is recorded.
 

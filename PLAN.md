@@ -71,7 +71,7 @@ The layer under actors: states, parent links and requests.
 
 - The scene change: ask to leave, leave, finalize, destroy, load, start, calculate.
 - The scene component set, `FormalScene`, and the startup scene from `GameRomConfig`.
-- The AI runner: blackboards, expressions, and the 23 built-in node kinds. Named nodes are plug-ins.
+- The AI runner: blackboards, expressions, and the 23 built-in node kinds. Named nodes are plug-ins. **(done)**
 - **Exe:** `SceneModule::calc` 0x71009370e8, `loadScene` 0x71011ec7e0, `IScene::initialize` 0x7100cb8014, `FormalScene::initialize` 0x7100cb73a0, `SequenceComponent::initialize` 0x71011b7da0.
 - **Done when:** the scene change matches the exe, and AI files that use only built-in nodes give the same results as the exe.
 

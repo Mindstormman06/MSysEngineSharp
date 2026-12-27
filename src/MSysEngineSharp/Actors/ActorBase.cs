@@ -71,7 +71,7 @@ public sealed class ActorCopyConfig { public required Transform Home { get; init
 /// <summary>
 /// An actor (engine::actor::ActorBase, 0x4b8 bytes; method table 0x71045fe1d8). Methods whose exe names end with "_" are there for the classes above it.
 /// </summary>
-public partial class ActorBase : BaseProc
+public partial class ActorBase : BaseProc, AI.IAIActor
 {
     private static readonly float NaN = BitConverter.UInt32BitsToSingle(0x7fc00000);
     private readonly SortedDictionary<uint, uint> _pauseMasks = []; private readonly BaseProcLink _link = new(); private readonly Dictionary<int, Component> _slots = []; private readonly List<Component> _order = [];
