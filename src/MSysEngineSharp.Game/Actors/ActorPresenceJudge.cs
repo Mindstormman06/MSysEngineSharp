@@ -337,7 +337,7 @@ public sealed class ActorPresenceJudge(ActorMgr actors) : ITraverseJudge, IActor
         _ => false,
     };
 
-    /// <summary>isCalc (0x710140f2e8), without what it asks of the actors that this one depends on (<see cref="IGameActorPlacement.KeepersCalculate"/>).</summary>
+    /// <summary>isCalc (0x710140f2e8), without what it asks of the actors that this one depends on (<see cref="GameActor.KeepersCalculate"/>).</summary>
     public bool IsPresent(ActorBase actor)
     {
         var p = actor.PreActor!; if (IsInvalid(p, actor.Transform) || actor is GameActor g && !p.Has(PreActorFlags.IsDynamic) && !g.KeepersCalculate()) return false; return ShowsAll || IsInView(actor, 0);

@@ -4,9 +4,14 @@ using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using MSysROMSharp.Actor;
+using MSysROMSharp.FileSystem;
+using MSysROMSharp.Messages;
 using MSysEngineSharp.Actors;
 using MSysEngineSharp.Game.Actors;
 using MSysEngineSharp.Processes;
+using MSysEngineSharp.Game;
+using MSysEngineSharp.Modules;
+using MSysEngineSharp.Systems;
 
 /// <summary>The cases of tools/ModuleTables/judgereference.py: which actors are there, by the rules of the game.</summary>
 sealed class JudgeCheck : IPlacementWeather, IPlacementCulling, IPlacementSave, IActorGameData
@@ -70,9 +75,24 @@ sealed class JudgeCheck : IPlacementWeather, IPlacementCulling, IPlacementSave, 
         return string.Join(' ', [a[0], r, .. _said, $"{_pre.MoreFlags:x} {(uint)_pre.Flags:x} {(uint)_pre.Judge:x}"]);
     }
 
+    /// <summary>What both tables say about every actor, against the rows that the exe keeps (rangesreference.py).</summary>
+    static int Ranges(string romfs)
+    {
+        var s = new ModuleSystem(new ZeldaGameSystem(), ResourceSystem.OpenRomfs(romfs), SystemRegion.America, SystemLanguage.English); s.Prepare(); var infos = s.Resources.ActorInfos; int all = 0, bad = 0; static string U(float f) => BitConverter.SingleToUInt32Bits(f).ToString("x"); static string T(DistanceType t) => Array.IndexOf(Types, t).ToString("x");
+        using var r = new StreamReader(new GZipStream(File.OpenRead(Path.Combine(Folder(), "Ranges-1.2.1.txt.gz")), CompressionMode.Decompress));
+        while (r.ReadLine() is { } line)
+        {
+            all++; string name = line.Split('|')[0]; var p = PlacementRanges.Of(infos.Find(name)!, infos);
+            string row = !p.HasRow ? "-" : string.Join(' ', ((int)p.Scale).ToString("x"), U(p.CalcRadius), T(p.CalcType), U(p.CreateRadiusOffset), U(p.DeleteRadiusOffset), U(p.DisplayRadius), T(p.DisplayType), U(p.LoadRadius), T(p.LoadType), U(p.UnloadRadiusOffset));
+            string game = !p.HasGameRow ? "-" : string.Join(' ', ((int)p.CreatePriority).ToString("x"), p.InvalidTemperatures.ToString("x"), p.InvalidTimes.ToString("x"), p.InvalidWeathers.ToString("x"), p.TraverseRadius.ToString("x"), U(p.YLimitHeight), p.ChecksFairyCount ? "1" : "0");
+            string got = $"{name}|{row}|{game}|{(p.IsLargeDungeonFar ? 1 : 0)}{(p.ChecksHomeToo ? 1 : 0)}{(p.NotLeftOutWithExtra ? 1 : 0)}"; if (got != line && bad++ < 3) Console.WriteLine($"  exe  {line}\n  here {got}");
+        }
+        Console.WriteLine($"{all} actors with their distances, {bad} different"); return bad;
+    }
     static string Folder([CallerFilePath] string file = "") => Path.GetDirectoryName(file)!;
     public static int Run(string[] args)
     {
+        int table = Directory.Exists(args[1]) ? Ranges(args[1]) : 0;
         string path = args.Length > 2 ? args[2] : Path.Combine(Folder(), "Presence-1.2.1.txt.gz"); int cases = 0, asks = 0, bad = 0, wrong = 0; var by = new SortedDictionary<string, int>(); JudgeCheck? c = null; string head = ""; bool first = true;
         using var r = new StreamReader(new GZipStream(File.OpenRead(path), CompressionMode.Decompress));
         while (r.ReadLine() is { } line)
@@ -81,6 +101,6 @@ sealed class JudgeCheck : IPlacementWeather, IPlacementCulling, IPlacementSave, 
             var x = line[2..].Split('\t'); string got; try { got = c!.Ask(x[0]); } catch (Exception e) when (e is not InvalidDataException) { got = e.GetType().Name + " " + e.StackTrace?.Split('\n')[0].Trim(); } asks++; if (got == x[1] || !first) { continue; }
             bad++; by[x[0].Split(' ')[0]] = by.GetValueOrDefault(x[0].Split(' ')[0]) + 1; if (first) { first = false; if (wrong++ < 3) Console.WriteLine($"case {cases}: {x[0]}\n  exe  {x[1]}\n  here {got}\n  {head}"); }
         }
-        Console.WriteLine($"{cases} cases of which actors are there, {asks} answers, {bad} different{(by.Count == 0 ? "" : ": " + string.Join(", ", by.Select(b => $"{b.Key} {b.Value}")))}"); return bad == 0 ? 0 : 1;
+        Console.WriteLine($"{cases} cases of which actors are there, {asks} answers, {bad} different{(by.Count == 0 ? "" : ": " + string.Join(", ", by.Select(b => $"{b.Key} {b.Value}")))}"); return bad + table == 0 ? 0 : 1;
     }
 }
