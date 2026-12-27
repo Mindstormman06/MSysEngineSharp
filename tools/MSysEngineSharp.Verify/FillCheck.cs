@@ -59,7 +59,7 @@ sealed class FillCheck(ModuleSystem system)
         var actors = new Mgr(this, system, ((ActorModule)system.Modules[ActorModule.Slot].Module!).Actors.Processes); actors.PreActors.Initialize([(20000, 0, 1024)]); var judge = new ActorPresenceJudge(actors) { ShowsAll = b[2] != 0 }; var filler = new MapFiller(actors, judge) { Data = () => data };
         if (b[1] >= 0)
         {
-            var skies = Enumerable.Range(0, 65).Select(_ => { var k = New<BancLoadMgr.SkyMap>(); Put(k, "State", new PlacementMaps.Sky()); Put(k, "Merged", new List<PreActor>()); return k; }).ToArray(); var load = New<BancLoadMgr>(); Put(load, "_skies", skies); Put(load, "Forest", b[1]);
+            var skies = Enumerable.Range(0, 65).Select(_ => { var k = New<BancLoadMgr.SkyMap>(); Put(k, "State", new PlacementMaps.Sky()); Put(k, "Merged", new List<PreActor>()); return k; }).ToArray(); var load = New<BancLoadMgr>(); Put(load, "_skies", skies); Put(load, "Forest", b[1]); Put(load, "_farDungeons", new PreActor?[4]); Put(load, "_frames", new List<PreActor>());
             Put(load, "Maps", new PlacementMaps { DeepHoles = 41, Columns = (int)Columns, Rows = (int)Rows, Caves = 202, Skies = [.. skies.Select(k => k.State)] }); filler.Maps = load;
         }
         var banc = new BancMgr(actors, new File(file)) { Game = filler }; if (banc.Request(b[0], a[0]) != b[0]) yield return "! not taken"; banc.Calc(); banc.RunThread(); var set = actors.PreActors.Find(banc[b[0]].Set)!; var at = new Dictionary<PreActor, int>(); foreach (var p in set.Actors) at[p] = at.Count;
@@ -70,6 +70,7 @@ sealed class FillCheck(ModuleSystem system)
             string links = string.Join('|', p.Links.Select(l => $"{(l.To == null ? -1 : at[l.To])} {l.Name}")), events = _events.GetValueOrDefault(p) ?? "-";
             yield return $"{p.Hash:x} {(uint)p.Flags & ~0x2800u:x} {(uint)p.Judge:x} {p.MoreFlags & ~Format & 0xffff:x} {p.TraverseKinds:x} {p.PresenceFlag:x} {(float.IsNaN(p.ExtraRadius) ? 0x7fc00000 : BitConverter.SingleToUInt32Bits(p.ExtraRadius)):x8} {events} {Crc(bytes):x8} {Number(p.AIGroup)} {Number(p.Simultaneous)} {Number(p.FarGroup)} {(links == "" ? 0 : Crc(System.Text.Encoding.UTF8.GetBytes(links))):x8}";
         }
+        yield return filler.Maps is { } maps ? $"dungeon {string.Join(',', maps.FarDungeons.Select(p => p == null ? -1 : at[p]))} {(maps.DungeonFrames.Count == 0 ? "-" : string.Join(',', maps.DungeonFrames.Select(p => at[p])))}" : "dungeon none -";
     }
 
     public static int Run(string[] args)
@@ -79,7 +80,7 @@ sealed class FillCheck(ModuleSystem system)
         using var r = new StreamReader(new GZipStream(System.IO.File.OpenRead(args.Length > 2 ? args[2] : Path.Combine(Folder(), "Fill-1.2.1.txt.gz")), CompressionMode.Decompress)); string? line = r.ReadLine();
         while (line != null)
         {
-            string head = line; var want = new List<string>(); while ((line = r.ReadLine()) != null && line[0] != '#') want.Add(line); maps++; all += want.Count; List<string> got;
+            string head = line; var want = new List<string>(); while ((line = r.ReadLine()) != null && line[0] != '#') want.Add(line); maps++; all += want.Count - 1; List<string> got;
             try { got = [.. c.Go(head)]; } catch (Exception e) { got = []; Note("stopped: " + e.GetType().Name, $"{head}: {e}"); }
             if (got.Count != want.Count) Note("count", $"{head}: {want.Count} {got.Count}");
             for (int i = 0; i < Math.Min(got.Count, want.Count); i++) if (got[i] != want[i]) { wrong++; var x = want[i].Split(' '); var y = got[i].Split(' '); for (int k = 0; k < x.Length; k++) if (x[k] != y[k]) Note(names[k], $"{head} {i}\n    exe  {want[i]}\n    here {got[i]}"); }

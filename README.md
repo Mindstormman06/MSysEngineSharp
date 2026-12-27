@@ -158,7 +158,7 @@ Where the exe does something that is not built yet, the library notes it in `Mod
 | Jobs of FootprintMgr, PhysicsModule and SoundModule | Kinds of jobs that are not the calculation of a module. They run at the right place and do nothing |
 | "physics: world" and "physics: sensors" | The work of physics, `phive::DynamicsFramework::scheduleCalc` |
 | "actors: component ..." | A component without a library behind it. It holds its data and is asked everything at the right time |
-| "maps: the save data of what stands still" | `updateStaticGameData` (0x7100b1fa00) |
+| "maps: the models that stand in for actors" | whether the model of a PreActor is loaded (0x71008d433c) and shown (0x710245ac6c) |
 | "maps: terrain that loads", "... models of actors", "... the rails of the roads", "... events that wait while the field changes" | What `BancLoadMgr` waits for or tells others. The answer is that it is done |
 | "maps: the dragons, which have a manager of their own" | `DragonMgr`. The dragons are marked as in the exe, but nobody moves them |
 | "maps: the AI that groups of actors share" | What an `ActorAIGroup` thinks. When it thinks is built |
@@ -202,7 +202,7 @@ Where the exe does something that is not built yet, the library notes it in `Mod
 - **Shared values of AIs.** Of the 21,391 blackboard entries in the AI files of the game, 11,335 take their value from outside: from a value of the same name in the actor's blackboard, or from its game parameters (`.gdyml`). The runner asks `AIControllerArg.Shared` for them, at the same time and with the same outcome as the exe. The actor's blackboard component itself (`bb::Blackboard`) is a stand-in here, so the program has to give those values. Without `Shared` an entry keeps the value of its file.
 - **The main sequence.** How long an event lasts, what is pressed and whether there is a save come from the program. Loading takes no time, so the waits for it end at once. A step that is a stand-in answers its question with no, 0 or an empty text.
 - **Maps** load at once: the file is there in the next frame. The thread that builds them works between two frames.
-- **What the placement leaves out.** The cave streaming, the terrain and the forest; the fog and the effects of the ways into the depths; loading files before they are needed; the second list of ten places at +0xc3cc; models that are baked into one; rails; which physics object belongs to a place (+0xac); the four far models of large dungeons that `BancLoadMgr` keeps by name. In the exe the numbers of the sky maps (+0xc2a0) are read before anything sets them. Here they start with "none".
+- **What the placement leaves out.** The cave streaming, the terrain and the forest; the fog and the effects of the ways into the depths; what is in the lists of files that are loaded ahead of time (which of the lists are wanted, and when, is here: `BancLoadMgr.Bundles`); models that are baked into one; rails; which physics object belongs to a place (+0xac). In the exe the numbers of the sky maps (+0xc2a0) are read before anything sets them, but only in the very first scene: leaving a scene sets them to "none". Here they always start with that.
 - **Names.** `IModule` in the exe has nine more methods, at +0xb0, +0xc0, +0xd0, +0xd8, +0xe8, +0xf0, +0xf8, +0x100 and +0x108. The startup does not call them. They are left out: two give a description and a tool name, and what the others are for is not known yet.
 - **Settings** marked as `function`, `class` or `object` are addresses in the exe, not something that can run.
 

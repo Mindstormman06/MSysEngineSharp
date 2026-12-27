@@ -21,7 +21,7 @@ sealed class MapCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
 
     MapCheck(string head, ModuleSystem s) : base("case\t40 20 60 60 8000 16 16", s)
     {
-        var v = head.Split('\t'); _any ??= ((ActorModule)s.Modules[ActorModule.Slot].Module!).Actors.Infos.Find("Item_Enemy_00"); _actor.Actors = _actors = new(this, s, _m); _actors.PreActors.Initialize([.. Enumerable.Range(0, 56).Select(i => (10, 1, i))]);
+        var v = head.Split('\t'); _any ??= ((ActorModule)s.Modules[ActorModule.Slot].Module!).Actors.Infos.Find("Item_Enemy_00"); _far ??= With(s, f => (f & ActorInfoFlags.IsFarActor) != 0); _drawn ??= With(s, f => (f & ActorInfoFlags.UsePreActorRenderer) != 0); _plain ??= With(s, f => (f & (ActorInfoFlags.IsFarActor | ActorInfoFlags.UsePreActorRenderer)) == 0); _actor.Actors = _actors = new(this, s, _m); _actors.PreActors.Initialize([.. Enumerable.Range(0, 56).Select(i => (10, 1, i))]);
         _actors.PreActors.OnSet = (what, set) => { if (what == "turn") Say($"turn {set}"); else _asked.Add($"{what} {set}"); return what != "made?" || !_made.TryDequeue(out bool m) || m; };
         _actors.PreActors.Request = (p, r) => { Say($"make {_names[p]}"); return true; };
         _actors.Around = _around = new(_actors, this, new() { MinX = -5000, MinZ = -4000, MaxX = 5000, MaxZ = 4000, SmallestSquare = 100, PreActors = 100, Found = [1000, 1000, 1000, 1000], AIGroups = 100 }) ; _banc = new(_actors, new Files(this)); _world = new(this, _actors); _load = new(_actors, _banc, _world);
@@ -29,6 +29,10 @@ sealed class MapCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
         foreach (var e in v[2].Split(';', StringSplitOptions.RemoveEmptyEntries)) Event(e.Split(' ')); _load.FinishSetup(); _m.Requests.Trace = null;
     }
     void Say(string s) => _said.Add(s);
+    // the PreActors of the large dungeons, by number, and what is made up about them
+    readonly Dictionary<uint, bool> _noted = []; readonly Dictionary<PreActor, int> _ids = []; readonly Dictionary<int, PreActor> _byId = []; readonly Dictionary<int, (bool Ready, bool Near, int Shown)> _looks = []; int _frames; static ActorInfo? _far, _drawn, _plain;
+    static ActorInfo With(ModuleSystem s, Func<ActorInfoFlags, bool> want) { var infos = ((ActorModule)s.Modules[ActorModule.Slot].Module!).Actors.Infos!; return infos.Names.Select(n => infos.Find(n)!).First(i => want(i.Flags)); }
+    PreActor Part(int i, uint flags, ActorInfo info) { var p = new PreActor(info) { Flags = (PreActorFlags)flags }; _ids[p] = i; _byId[i] = p; _looks[i] = (false, false, 2); return p; }
     static readonly string[] Names = ["A.bcett.json", "Sub/B_Set.bcett.json", "NoDot", "Dots.in.it", new string('L', 134) + ".bcett.json", new string('M', 120) + ".bcett.json"]; readonly List<string> _asked = []; bool _prefabs; Queue<bool> _made = [];
     static float F(string s) => BitConverter.UInt32BitsToSingle(Convert.ToUInt32(s, 16));
     static string X(float f) => BitConverter.SingleToUInt32Bits(f).ToString("x8");
@@ -41,8 +45,8 @@ sealed class MapCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
     readonly List<BancEntity> _begun = []; readonly HashSet<string> _bodies = [];      // it is asked for again in each frame
     sealed class Mgr : ActorMgr
     {
-        public Mgr(MapCheck c, ModuleSystem s, BaseProcMgr m) : base(s, m, () => (m.Frame, m.Frame)) { }
-        protected internal override void SetCollision(PreActor p, bool on) { } protected internal override void SetNavMesh(PreActor p, bool on) { } protected internal override void UpdateVisibility(PreActor p) { }
+        readonly MapCheck c; public Mgr(MapCheck c, ModuleSystem s, BaseProcMgr m) : base(s, m, () => (m.Frame, m.Frame)) => this.c = c;
+        protected internal override void SetCollision(PreActor p, bool on) { } protected internal override void SetNavMesh(PreActor p, bool on) { } protected internal override void UpdateVisibility(PreActor p) { if (c._ids.TryGetValue(p, out int i)) c.Say($"visible {i}"); }
     }
     sealed class World(MapCheck c, ActorMgr actors) : MapWorld(actors)
     {
@@ -53,6 +57,8 @@ sealed class MapCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
         public override bool ShowMist(Vector3 at) { c.Say("mist?"); if (c.Ask("mist") == 0) return false; c.Say("mist at " + X(at)); return true; } public override bool SeesBelowMist => c.Ask("sees") != 0;
         public override ActorCreateResult RequestFarActor(BancPlacemark sky, ProcessUnit unit) { c.Say($"far {sky.Index} {Path.GetFileName(sky.FarActorPath).Split('.')[0]} {X(FarActorPlace(sky))}"); c._units[sky.Index] = unit; return (ActorCreateResult)c.Ask("far"); }
         internal override void FadeOut(ActorBase a) => c.Say("fade " + ((Actor)a).Id); internal override void Delete(ActorBase a) => c.Say("delete " + ((Actor)a).Id);
+        public override void SetBool(uint hash, bool on) { if (!c._noted.TryGetValue(hash, out bool was) || was != on) c.Say($"flag {hash:x8} {(on ? 1 : 0)}"); c._noted[hash] = on; }
+        public override bool IsModelReady(PreActor p) => c._looks[c._ids[p]].Ready; public override bool IsModelWanted(PreActor p) => c._looks[c._ids[p]].Near; public override bool? IsModelShown(PreActor p) => c._looks[c._ids[p]].Shown switch { 0 => false, 1 => true, _ => null };
         public override bool HasModel(ActorBase a) => ((Actor)a).HasModel; public override bool IsPresent(PreActor p) => !c._absent.Contains(p); public override void LoadRoads() => c.Say("roads");
     }
 
@@ -79,6 +85,10 @@ sealed class MapCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
             case "R": { var f = a[2..].Select(x => int.Parse(x) / 4f).ToArray(); _prefabs = true; _asked.Add($"number {_load.RequestCreatePrefab("Work/Banc/Scene/Prefab/" + Names[N(0)], Matrix34.Make(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11]))}"); break; }
             case "Q": _made = new([N(1) != 0, N(2) != 0]); _asked.Add($"state {(int)_load.GetPrefabState(N(0))}"); break;
             case "I": _load.IgnitePrefab(N(0)); break;
+            case "D": { var p = Part(N(0), 0, N(1) != 0 ? _far! : _plain!); ((PreActor?[])_load.FarDungeons)[N(0)] = p; if (N(2) != 0) Part(N(0) + 4, 0, _plain!).Link(p, "Reference"); break; }
+            case "N": if (_load.DungeonFrames.Count < 32) _load.AddDungeonFrame(Part(8 + _frames++, (uint)N(0), N(1) != 0 ? _drawn! : _plain!)); break;
+            case "O": { int i = N(0); _looks[i] = (N(1) != 0, N(2) != 0, N(3)); if (i < 8) break; var p = _byId[i]; p.Flags = (PreActorFlags)N(4); p.Actor = N(5) < 0 ? null : Make("d", N(5), false); p.ActorMark = p.Actor == null ? 0 : N(6); break; }
+            case "W": _load.UpdateAreas(null); break;
             case "M": { var p = _parts[(N(0), N(1))] = new(_any!) { Flags = (PreActorFlags)N(2) }; _names[p] = $"p{N(0)}.{N(1)}"; _load.Skies[N(0)].Merged.Add(p); break; }
             case "P":
                 { var p = _parts[(N(0), N(1))]; if (N(2) != 0) _absent.Remove(p); else _absent.Add(p); p.Flags = p.Flags & PreActorFlags.HeldBack | (PreActorFlags)N(3); p.Actor = N(4) < 0 ? null : Make($"a{N(0)}.{N(1)}", N(4), N(5) != 0); p.ActorMark = p.Actor == null ? 0 : N(6); break; }
@@ -91,13 +101,14 @@ sealed class MapCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
         _answers2 = a[6].Split(',').Select(x => x.Split('=')).ToDictionary(x => x[0], x => int.Parse(x[1])); foreach (var e in a[7].Split(';', StringSplitOptions.RemoveEmptyEntries)) Event(e.Split(' '));
         _said.Clear(); _begun.Clear(); _around.Flags &= (PlacementFlags)15; int state = _around.State; bool thread = _banc.IsThreadBusy; _load.Update(); if (_banc.IsThreadBusy && !thread) _said.Add("thread"); if (_around.State != state && _around.State == 1) _said.Add("search 1");
         foreach (var e in _begun) _said.Add($"load {e.Index} {e.Path}"); Sort(_said, _out);
-        _out.AddRange(_asked.Select(x => "asked " + x)); _asked.Clear(); var m = _load.Maps; uint fl = (uint)m.Flags & ~0x400020u; var b = _load.SkyBodies; string last = string.Concat(_load.Pending.Select(p => string.Concat(BitConverter.GetBytes(p).Select(x => x.ToString("x2"))))).TrimEnd('0');
+        _out.AddRange(_asked.Select(x => "asked " + x)); _asked.Clear(); var m = _load.Maps; uint fl = (uint)m.Flags; var b = _load.SkyBodies; string last = string.Concat(_load.Pending.Select(p => string.Concat(BitConverter.GetBytes(p).Select(x => x.ToString("x2"))))).TrimEnd('0');
         _out.Add($"is {fl:x8} {(int)_load.Layer} {_load.CurrentSky} {_load.SmallSkies.First} {_load.SmallSkies.Second} {_load.PreviousSky} {_load.CurrentDungeon} {_load.CurrentHole} {m.VisibleHoles:x16} {_load.HoleBodies:x16} {X(_load.CaveDepth)}");
         _out.Add($"of {b[0]:x16} {b[1]:x16} {string.Concat(_load.CaveBits.SelectMany(BitConverter.GetBytes).Select(x => x.ToString("x2")))} {last} {(_changing ? 3 : 0)} {(_world.HasNoCollision ? 1 : 0)} {(uint)_around.Flags & 0x4800:x}");
         var now = _banc.Entities.Where(e => e.IsBusy || e.IsBound).ToDictionary(e => e.Index, e => $"{(e.State == MapState.Unloading ? 50 + e.Reason : (int)e.State)}.{(e.Set == BancEntity.NoSet ? -1 : e.Set)}.{e.Kind}{(e.IsFixed ? "*" : "")}{(e.OnlyGroups ? "g" : "")}");
         _out.Add("maps " + string.Join(' ', now.Keys.Union(_last.Keys).Order().Where(i => now.GetValueOrDefault(i) != _last.GetValueOrDefault(i)).Select(i => $"{i}:{now.GetValueOrDefault(i, "-")}"))); _last.Clear(); foreach (var (k, x) in now) _last[k] = x;
         _out.Add("skies " + string.Concat(_load.Skies.Select(k => (k.IsFar ? 1 : 0) | (k.State.IsLoaded ? 2 : 0) | (k.Failed ? 4 : 0))));
         if (_prefabs) { _out.Add($"prefabs {(_load.Prefabs.Any() ? string.Join(' ', _load.Prefabs.Select(p => $"{p.State}.{p.Id}.{p.Slot}")) : "-")} wait {_load.WantedPrefabs}"); _out.Add("places " + string.Join(' ', Enumerable.Range(_load.Scene!.PrefabEntity, 6).Select(i => _banc[i] is { IsBound: true, Transform: { } t } ? Mark(t) : "-"))); }
+        if (_ids.Count != 0) _out.Add($"dungeon {string.Concat(_load.FarDungeons.Select(p => p != null ? 1 : 0))} {string.Join(' ', _load.DungeonFrames.Select(p => $"{_ids[p]}:{(uint)p.Flags:x}"))}");
         if (_parts.Count != 0) _out.Add("parts " + string.Join(' ', _parts.OrderBy(p => p.Key).Select(p => (uint)p.Value.Flags & 1)));
     }
     static string Mark(Matrix34 m) => Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(System.Runtime.InteropServices.MemoryMarshal.AsBytes<Matrix34>([m])))[..8];
@@ -114,6 +125,17 @@ sealed class MapCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
             string got = X((float)f.Invoke(null, [int.Parse(a[1]), .. a[2..^1].Select(x => (object)F(x))])!); if (got != a[^1] && bad++ < 10) Console.WriteLine($"{l}: {got}");
         }
         Console.WriteLine($"numbers of single holes and islands: {n} answers, {bad} different"); return bad;
+    }
+    // made-up places of the game data, and points near their edges, by tools/ModuleTables/areareference.py
+    static int Places([CallerFilePath] string file = "")
+    {
+        int n = 0, bad = 0; using var r = new StreamReader(new System.IO.Compression.GZipStream(File.OpenRead(Path.Combine(Path.GetDirectoryName(file)!, "Areas-1.2.1.txt.gz")), System.IO.Compression.CompressionMode.Decompress));
+        while (r.ReadLine() is { } l)
+        {
+            var a = l.Split('\t'); var area = new StaticArea(new MSysROMSharp.Byml.ByamlDocument(Convert.FromHexString(a[0])).Root, "");
+            foreach (var p in a[1].Split(',')) { n++; if (area.Contains(V(p[..^2])!.Value) != (p[^1] == '1') && bad++ < 10) Console.WriteLine($"{a[0]} {p}"); }
+        }
+        Console.WriteLine($"points in places of the game data: {n} answers, {bad} different"); return bad;
     }
     sealed class Rules(ActorMgr actors) : MapWorld(actors) { public LayerRule Rule; public override LayerRule GetRule(ActorBase actor) => Rule; }
     static void Put(object o, string name, object? value)
@@ -141,5 +163,5 @@ sealed class MapCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
         Console.WriteLine($"actors when the player changes the layer: {n} cases, {bad} different"); return bad;
     }
     static ModuleSystem Started(string romfs) { var s = new ModuleSystem(new MSysEngineSharp.Game.ZeldaGameSystem(), MSysROMSharp.FileSystem.ResourceSystem.OpenRomfs(romfs), MSysROMSharp.Messages.SystemRegion.America, MSysROMSharp.Messages.SystemLanguage.English); s.Prepare(); return s; }
-    public new static int Run(string[] args) => (Tables() + Leaving(Started(args[1])) == 0 ? 0 : 1) | Run(args, "Maps-1.2.1.txt.gz", "walks over the maps", (head, s) => new MapCheck(head, s));
+    public new static int Run(string[] args) => (Tables() + Places() + Leaving(Started(args[1])) == 0 ? 0 : 1) | Run(args, "Maps-1.2.1.txt.gz", "walks over the maps", (head, s) => new MapCheck(head, s));
 }

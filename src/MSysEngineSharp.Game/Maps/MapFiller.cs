@@ -58,7 +58,8 @@ public sealed class MapFiller(ActorMgr actors, ActorPresenceJudge judge) : IMapG
             switch (f.Kind)
             {
                 case PlacementFlag.Sky when isStatic && HasTag(info, "MergedActorUnifiedPrefab"): if (maps.Skies.ElementAtOrDefault(f.Index) is { Merged.Count: < 0x80 } sky) sky.Merged.Add(p); p.Flags |= (PreActorFlags)4; break;
-                case PlacementFlag.LargeDungeon when HasTag(info, "LargeDungeonFrame") && p.Hash != NoFrame: more |= 0x40; break;
+                case PlacementFlag.Section when HasTag(info, "LargeDungeonFar"): maps.AddFarDungeon(p); break;
+                case PlacementFlag.LargeDungeon when HasTag(info, "LargeDungeonFrame") && p.Hash != NoFrame: more |= 0x40; maps.AddDungeonFrame(p); break;
                 case PlacementFlag.Prefab or PlacementFlag.Other: p.Hash |= 0xffffffff; break;
             }
             if (maps.Forest == 2 && (p.TraverseKinds & 2) != 0) p.Flags |= PreActorFlags.IsNotTurnToActor;
@@ -89,6 +90,7 @@ public sealed class MapFiller(ActorMgr actors, ActorPresenceJudge judge) : IMapG
 public sealed class ActorGameData(Func<GameDataMgr?> data) : IActorGameData, IPlacementSave
 {
     public bool? GetBool(uint nameHash, bool exp) => data() is { } d && (exp ? d.TryGetBoolExp(nameHash, out bool v) : d.TryGet(GameDataType.Bool, nameHash, out v)) ? v : null;
+    public void SetBool(uint nameHash, bool value) => data()?.Set(GameDataType.Bool, nameHash, value);
     public int? GetInt(uint nameHash) => data() is { } d && d.TryGet(GameDataType.Int, nameHash, out int v) ? v : null;
     public bool? IsGone(ulong hash) => data() is { } d && d.TryGetKey(hash, out bool v) ? v : null;
 }

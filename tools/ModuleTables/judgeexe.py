@@ -11,6 +11,7 @@ G_TYPES, G_TYPES_GUARD, TYPES_CTOR = 0x71046302c8, 0x71046302c0, 0x71011fd68c
 FORMAT, NO_SKIP, LONG = 0x7101411a20, 0x710469c3a8, 0x710469c3b8
 VT, VT_PLACES = 0x71042ecaf0, 0x7104385b18
 IS_CULLED, HIDES_ACTOR, AREA_STATUS, GET_INT, GET_BOOL, GET_BOOL_EXP, DISABLE, ENABLE, TRY_ENABLE = 0x71013f21fc, 0x71012d6c8c, 0x7100c1bd6c, 0x71010cd5bc, 0x7104631508, 0x7104631500, 0x7100936ebc, 0x7100b22298, 0x7101248628
+NEAR = 0x7100b2164c
 CREATE, CALC, DELETE, LOAD, UNLOAD, STATE, LOAD_RADIUS, MIN_DISTANCE, SHOWS, PRIORITY, COMES_BACK, IN_RANGE, IN_VIEW, FLAG = (0x7100000000 + x for x in
     (0x140dc98, 0x140f2e8, 0xb9297c, 0x9ba870, 0x14103c4, 0x12d5020, 0xda8678, 0x98c8c8, 0xc1a7f4, 0xdf0580, 0x1410c28, 0xa17ba4, 0x1408510, 0x9bb2c0))
 S0 = UC_ARM64_REG_S0
@@ -101,7 +102,7 @@ class JudgeExe(P.Exe):
     def ask(s, n, *a):
         j, p, ac = s.j, s.p, s.a; s.trace.clear(); fl = lambda f, *x: (s.call(f, *x), s.f0())[1]; at = p + 0x40
         r = {'format': lambda: (s.call(FORMAT, p), 0)[1], 'create': lambda: s.call(CREATE, j, p) & 1, 'calc': lambda: s.call(CALC, j, ac) & 1, 'delete': lambda: s.call(DELETE, j, ac) & 1, 'load': lambda: s.call(LOAD, j, p) & 1, 'unload': lambda: s.call(UNLOAD, j, p) & 1,
-             'state0': lambda: s.call(STATE, j, p, 0) & 0xff, 'state1': lambda: s.call(STATE, j, p, 1) & 0xff, 'radius': lambda: '%08x' % fl(LOAD_RADIUS, j, p), 'distance': lambda: '%08x' % fl(MIN_DISTANCE, j, p), 'shows': lambda: s.call(SHOWS, j, p) & 1,
+             'state0': lambda: s.call(STATE, j, p, 0) & 0xff, 'state1': lambda: s.call(STATE, j, p, 1) & 0xff, 'radius': lambda: '%08x' % fl(LOAD_RADIUS, j, p), 'distance': lambda: '%08x' % fl(MIN_DISTANCE, j, p), 'shows': lambda: s.call(SHOWS, j, p) & 1, 'near': lambda: s.call(NEAR, j, p) & 1,
              'priority': lambda: struct.unpack('<i', struct.pack('<I', s.call(PRIORITY, j, p) & 0xffffffff))[0], 'back': lambda: s.call(COMES_BACK, j, p) & 1, 'range': lambda: (s.F(float(a[0])), s.call(IN_RANGE, j, p, at, int(a[1])))[1] & 1,
              'view': lambda: (s.F(float(a[0])), s.call(IN_VIEW, j, ac))[1] & 1, 'flag': lambda: '%x' % (s.call(FLAG, s.maps, p) & 0xffffffff)}[n]()
         return ' '.join([n, str(r), *s.trace, s.state()])

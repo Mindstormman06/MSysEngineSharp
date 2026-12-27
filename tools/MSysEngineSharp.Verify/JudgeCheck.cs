@@ -69,7 +69,7 @@ sealed class JudgeCheck : IPlacementWeather, IPlacementCulling, IPlacementSave, 
         string r = a[0] switch
         {
             "create" => T(_judge.IsWanted(_pre)), "calc" => T(_judge.IsPresent(_actor)), "delete" => T(_judge.IsFar(_pre, _actor)), "load" => T(_judge.IsLoad(_pre)), "unload" => T(_judge.IsUnload(_pre)), "state0" => ((int)_judge.GetTraverseState(_pre, 0)).ToString(), "state1" => ((int)_judge.GetTraverseState(_pre, (TraverseKind)1)).ToString(),
-            "format" => Format(), "radius" => B(_judge.GetLoadRadius(_pre)), "distance" => B(_judge.GetMinDistance(_pre)), "shows" => T(_judge.ShowsModel(_pre)), "priority" => _judge.GetPriority(_pre).ToString(), "back" => T(_judge.ComesBack(_pre)), "range" => T(_judge.IsWithinRange(_pre, _pre.Transform.Position, F(a[1]), a[2] == "1")),
+            "format" => Format(), "radius" => B(_judge.GetLoadRadius(_pre)), "distance" => B(_judge.GetMinDistance(_pre)), "shows" => T(_judge.ShowsModel(_pre)), "near" => T(_judge.IsModelNear(_pre)), "priority" => _judge.GetPriority(_pre).ToString(), "back" => T(_judge.ComesBack(_pre)), "range" => T(_judge.IsWithinRange(_pre, _pre.Transform.Position, F(a[1]), a[2] == "1")),
             "view" => T(_judge.IsInView(_actor, F(a[1]))), "flag" => game.GetPlacementFlag(_pre).ToString("x"), _ => throw new InvalidDataException(ask),
         };
         return string.Join(' ', [a[0], r, .. _said, $"{_pre.MoreFlags:x} {(uint)_pre.Flags:x} {(uint)_pre.Judge:x}"]);

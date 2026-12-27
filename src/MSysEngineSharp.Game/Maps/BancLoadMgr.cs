@@ -57,10 +57,10 @@ public sealed partial class BancLoadMgr
     /// <summary>setup (0x7100ed3214): the scene that is loaded next. Nothing happens before <see cref="FinishSetup"/>.</summary>
     public void Setup(BancScene scene)
     {
-        _scene = scene; Set(MapFlags.IsSetUp); Set(MapFlags.StaticsLoaded | MapFlags.DungeonLoaded | (MapFlags)(1 << 5), false);
+        _scene = scene; Set(MapFlags.IsSetUp); Set(MapFlags.StaticsLoaded | MapFlags.DungeonLoaded | MapFlags.HidesFarDungeon, false);
         Set(MapFlags.HasDepths, scene.HasMinusField); Maps.DepthsHeight = scene.MinusLoadHeight; Maps.DeepHoles = scene.DeepHoles.Count; Maps.Caves = scene.Caves.Count; Maps.Columns = scene.Columns; Maps.Rows = scene.Rows;
         for (int n = 0; n < 2; n++) _views[n] = scene.MainPath.Length > 0 ? null : scene.StartFiles(n == 1, false).FirstOrDefault(f => f.Entity == scene.DeepHoles.Count * 2 + n);
-        World.System.StandIns.Report("maps: the save data of what stands still (updateStaticGameData)"); World.ReadScene(scene); _large.Clear(); _skies = [.. scene.Skies.Select((p, i) => new SkyMap(p, IsLarge(p, i)))]; Maps.Skies = [.. _skies.Select(s => s.State)];
+        Set(MapFlags.HasAreas, scene.Param.MergedWithDefaults["IsEnableStaticGameDataArea"]?.Value is true); World.ReadScene(scene); _large.Clear(); _skies = [.. scene.Skies.Select((p, i) => new SkyMap(p, IsLarge(p, i)))]; Maps.Skies = [.. _skies.Select(s => s.State)];
     }
     /// <summary>finishSetup (0x71012015f4) and onFinishSetup (0x710120176c).</summary>
     public void FinishSetup() { if (!Is(MapFlags.IsSetUp)) return; Around?.ResetState(); Set(MapFlags.IsActive | MapFlags.WantsSearch); Set(MapFlags.IsSetUp, false); }
@@ -75,13 +75,13 @@ public sealed partial class BancLoadMgr
     /// <summary>unloadBancParam (0x71011806a0): lets go of all that the scene has here. The maps themselves are the business of <see cref="BancMgr.DestroyAll"/>.</summary>
     public void UnloadScene()
     {
-        World.SetChanging(false); if (Is(MapFlags.IsUnloading)) { _actors.PreActors.Forbid(false); Around?.Forbid(false); } if (Is(MapFlags.IsFreeing)) _banc.RunThread();
+        if (Is(MapFlags.HasAreas)) UpdateAreas(null); World.SetChanging(false); if (Is(MapFlags.IsUnloading)) { _actors.PreActors.Forbid(false); Around?.Forbid(false); } if (Is(MapFlags.IsFreeing)) _banc.RunThread();
         foreach (var k in _skies) { var a = Alive(k.Actor); Release(k); if (a != null) World.Delete(a); k.Actor = null; } World.HasNoCollision = false; Reset();
     }
     /// <summary>What <see cref="UnloadScene"/> does to the numbers: nothing of this scene counts any more. The maps themselves are the business of <see cref="BancMgr.DestroyAll"/>.</summary>
     public void Reset()
     {
-        _scene = null; Maps.Flags = 0; Maps.Layer = 0; Maps.VisibleHoles = 0; Maps.CurrentHole = null; Maps.Skies = []; Array.Clear(_views); _skies = []; _large.Clear(); CurrentSky = PreviousSky = CurrentDungeon = CurrentHole = -1; SmallSkies = (-1, -1); CaveDepth = 0; HoleBodies = 0;
+        _scene = null; Maps.Flags = 0; Maps.Layer = 0; Maps.VisibleHoles = 0; Maps.CurrentHole = null; Maps.Skies = []; Array.Clear(_views); _skies = []; _large.Clear(); CurrentSky = PreviousSky = CurrentDungeon = CurrentHole = -1; SmallSkies = (-1, -1); CaveDepth = 0; HoleBodies = 0; ForgetDungeons();
         Array.Clear(SkyBodies); Array.Clear(CaveBits); Array.Clear(_pending); _window = default; _good = _dungeonWait = _mist = 0; BasePosition = new(float.NaN); Forest = 3;
     }
     /// <summary>checkLoadedByPos (0x71013e4864): the maps of the square at a place are there.</summary>
@@ -114,7 +114,7 @@ public sealed partial class BancLoadMgr
         if (!Is(MapFlags.IsActive) || _scene is not { } s) { Set(MapFlags.AllLoaded); return; } StepPrefabs();
         if (s.MainPath.Length > 0) { StepSingle(s); Set(MapFlags.AllLoaded); return; }
         if (!s.UsesDynamic) { Set(MapFlags.AllLoaded); return; }
-        if (World.Position is not { } at) { Set(MapFlags.AllLoaded); return; } var by = float.IsNaN(BasePosition.X) ? at : BasePosition; bool paused = World.IsPaused;
+        if (World.Position is not { } at) { Set(MapFlags.AllLoaded); return; } if (Is(MapFlags.HasAreas)) UpdateAreas(at); var by = float.IsNaN(BasePosition.X) ? at : BasePosition; bool paused = World.IsPaused;
         StepHoles(s, at, by, paused); bool done = true, main = true;
         if (s.HasMinusField)
         {
@@ -197,8 +197,8 @@ public sealed partial class BancLoadMgr
             if (s.DynamicFile(x, z, !main) is not { } f) continue; if (_banc[entity].IsLoaded) there++; else if (!_banc[entity].IsBusy) _banc.Request(entity, f.Path, 1);
         }
         int first = DungeonEntity(s);
-        if (!inside) { _banc.Unload(first, 0); _banc.Unload(first + 5, 0); if (CurrentDungeon >= 0) World.SetCollision("LargeDungeon", s.LargeDungeons[CurrentDungeon].BaseName, false); Set(MapFlags.DungeonLoaded); Set(MapFlags.HoldsBack, false); CurrentDungeon = -1; return there >= needed; }
-        if (CurrentDungeon != dungeon) { CurrentDungeon = dungeon; _dungeonWait = 0; SearchAgain(); }
+        if (!inside) { _banc.Unload(first, 0); _banc.Unload(first + 5, 0); if (CurrentDungeon >= 0) World.SetCollision("LargeDungeon", s.LargeDungeons[CurrentDungeon].BaseName, false); Set(MapFlags.DungeonLoaded); Set(MapFlags.HoldsBack, false); if (CurrentDungeon >= 0) _frames.Clear(); CurrentDungeon = -1; return there >= needed; }
+        if (CurrentDungeon != dungeon) { CurrentDungeon = dungeon; _dungeonWait = 0; _frames.Clear(); SearchAgain(); }
         var p = s.LargeDungeons[dungeon]; bool still = LoadDungeon(s.StaticFile(p), 2), moving = LoadDungeon(s.DynamicFile(p), 1); if (still) there++; if (moving) there++; World.SetCollision("LargeDungeon", p.BaseName, true);
         Set(MapFlags.DungeonLoaded, still); Set(MapFlags.HoldsBack); return there >= needed;
     }

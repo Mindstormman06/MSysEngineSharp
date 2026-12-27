@@ -24,6 +24,14 @@ public class MapWorld(ActorMgr actors)
     public virtual bool IsPaused => System.Pause.IsPaused(0xc67e547e);
     /// <summary>A bool of the game data, or an "_Exp" one. False: there is none.</summary>
     public virtual bool GetBool(uint nameHash) => Actors.GameData is { } d && (d.GetBool(nameHash, false) ?? d.GetBool(nameHash, true)) == true;
+    /// <summary>GameDataMgr::setBool. One that there is none of is left alone.</summary>
+    public virtual void SetBool(uint nameHash, bool value) => Actors.GameData?.SetBool(nameHash, value);
+    /// <summary>0x71008d433c: the renderer of the PreActors has its model, with all that belongs to it.</summary>
+    public virtual bool IsModelReady(PreActor p) => Missing("the models that stand in for actors", false);
+    /// <summary>0x710245ac6c: whether that model is shown at the moment. Null: there is none.</summary>
+    public virtual bool? IsModelShown(PreActor p) => Missing("the models that stand in for actors", (bool?)null);
+    /// <summary>0x7100b2164c: the player is so near that the model should be there.</summary>
+    public virtual bool IsModelWanted(PreActor p) => Judge?.IsModelNear(p) ?? true;
     public virtual int GetInt(uint nameHash) => Judge?.Save?.GetInt(nameHash) ?? 0;
     /// <summary>How many 30ths of a second the frame took.</summary>
     public virtual float FrameTime => System.Time.DeltaFrame;

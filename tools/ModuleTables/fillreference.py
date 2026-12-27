@@ -11,7 +11,7 @@ HOLES, COLUMNS, ROWS, SKIES, CAVES = 41, 10, 8, 65, 202
 DRAGONS = 'Scene/Component/DragonMgrParam/Default.game__scene__DragonMgrParam.bgyml'
 # maps with what is rare: the actors that also calculate while the game loads, the dragons, the frame of a large dungeon, actors in a swarm of gloom
 RARE = ['Banc/MainField/%s.bcett.byml' % m for m in ('H-7_Dynamic', 'Sky/Set_SkyIsland_Zora_H-4_Sky_Static', 'Cave/Cave_Hebra_0030_GroupSet_000_Dynamic', 'E-4_Static', 'LargeDungeon/LargeDungeonWind_Static', 'DeepHole/Set_DragonRail_Static',
-    'LargeDungeon/Set_DragonBattleAndZeldaCatch_Static', 'F-4_Static')] + ['Banc/MinusField/E-4_Static.bcett.byml']; SKY, WIND = RARE[1], RARE[4]
+    'LargeDungeon/Set_DragonBattleAndZeldaCatch_Static', 'F-4_Static')] + ['Banc/MinusField/E-4_Static.bcett.byml'] + ['Banc/%s_Static.bcett.byml' % m for m in ('MainField/A-8', 'MainField/C-2', 'MainField/I-4', 'MinusField/G-2')]; SKY, WIND = RARE[1], RARE[4]
 FIRST_SKY = HOLES * 2 + 2 + COLUMNS * ROWS * 4; FIRST_CAVE = FIRST_SKY + SKIES * 2; FIRST_DUNGEON = FIRST_CAVE + CAVES * 2; EDGES = (0, HOLES, HOLES * 2, HOLES * 2 + 2, FIRST_SKY, FIRST_SKY + SKIES, FIRST_CAVE, FIRST_CAVE + CAVES, FIRST_DUNGEON, FIRST_DUNGEON + 5, FIRST_DUNGEON + 10, FIRST_DUNGEON + 13, FIRST_DUNGEON + 16)
 MODEL = 0x2800; E = None      # MODEL: whether the renderer has room for its model. There is no renderer here
 
@@ -38,6 +38,7 @@ class Fill(Banc):
         if getattr(s, 'fresh', False):
             s.fresh = False; b = s.loader; u = s.u; entity, forest, all_ = s.setting; u.mem_write(b, bytes(0xf200)); s.w(b, s.vt); s.w(s.comps + 0x10, s.dragons); u.mem_write(s.slots, bytes(0x68 * 64)); [s.w(s.slots + 0x68 * i + 0x48, s.zero(0x60)) for i in range(64)]; u.mem_write(s.judge + 0xd0, bytes([all_])); s.w(s.comps + 0x30, b if forest >= 0 else 0)
             s.word(b + 0x3da8, HOLES); s.word(b + 0xed10, COLUMNS, ROWS); s.word(b + 0x3d88, SKIES); s.word(b + 0x3d98, CAVES); u.mem_write(b + 0xed40, bytes([max(forest, 0)]))
+            s.w(b + 0xebe0, s.zero(8 * 32)); s.word(b + 0xebe8, 32)
             for i in range(SKIES): l = b + 0x58 * i + 0xc808; s.w(l, l, l); s.word(l + 0x10, 0, 0)
             d = s.q(s.q(G_GAMEDATA)); u.mem_write(d, bytes(0x2000)); g, flags, names = s.made or ((), (), ())
             k = sorted((h, gone(h, s.seed)) for h in {h ^ x for h in g for x in (0, 2)} if h and gone(h, s.seed) is not None); s.word(d + 0xc58, len(k)); s.w(d + 0xc60, s.put(b''.join(struct.pack('<QIB3x', h, 0, v) for h, v in k) + bytes(16)))
@@ -67,7 +68,7 @@ class Fill(Banc):
                 if x != a: break           # an actor's links end where those of the next one begin
                 to.append('%d %s' % (at.get(y, -1), s.cstr(name)))
             out.append('%x %x %x %x %x %x %08x %s %08x %d %d %d %08x' % (u(b, 0x88, 'Q'), u(b, 0x98) & ~MODEL, u(b, 0x14), u(b, 0x9c, 'H'), u(b, 0x94, 'H'), u(b, 0xc), u(b, 0x10), ''.join(s.events.get(a, ())) or '-', zlib.crc32(b[0x40:0x7c]), *[number(u(b, o, 'Q')) for o in (0xd8, 0xe0, 0xe8)], zlib.crc32('|'.join(to).encode()) if to else 0))
-        return out
+        b = s.loader; q = s.q(b + 0xebe0); out.append('dungeon %s %s' % (','.join('%d' % at.get(s.q(b + 0xebc0 + 8 * i), -1) for i in range(4)), ','.join('%d' % at[s.q(q + 8 * i)] for i in range(s.i(b + 0xebf0))) or '-') if setting[1] >= 0 else 'dungeon none -'); return out
     def flags_of(s, data):
         """The hashes of everything that could be the name of a bool."""
         n = struct.unpack_from('<I', data, 8)[0]; size = struct.unpack_from('<I', data, n)[0] >> 8; o = struct.unpack_from('<%dI' % (size + 1), data, n + 4); t = [data[n + a:n + b - 1] for a, b in zip(o, o[1:])]; out = {murmur3(x) for x in t}
@@ -89,4 +90,4 @@ if __name__ == '__main__':
     with multiprocessing.Pool(12, start, a) as pool: got = pool.map(work, L, 2)
     bad = [x[0] for x in got if x[0][0] == '!']; print(*bad[:5], sep='\n'); out = [y for x in got if x[0][0] == '#' for y in x]
     with gzip.GzipFile(sys.argv[5], 'wb', mtime=0) as f: f.write('\n'.join(out).encode() + b'\n')
-    print(len(got), 'maps,', len(bad), 'failed,', len(out) - len(got) + len(bad), 'PreActors,', round(time.time() - t), 's')
+    print(len(got), 'maps,', len(bad), 'failed,', len(out) - 2 * (len(got) - len(bad)), 'PreActors,', round(time.time() - t), 's')

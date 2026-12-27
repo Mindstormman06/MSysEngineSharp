@@ -22,6 +22,7 @@ Needs Python with `unicorn` and `zstandard`, a decompressed image of the 1.2.1 e
 | `ModuleTables/sequencereference.py` | Runs the exe's classes for the steps of the main sequence, its menus and its selector, and writes their cases, about 1 minute. It finds the classes in the image by itself, and first checks the table `SequenceNodes-1.2.1.txt`: what each class asks its file for. The other columns of that table (kind, when it ends, what it calls) were read in the disassembly by hand |
 | `ModuleTables/placementexe.py`, `placementreference.py` | Run the exe's `PreActorMgr`, `PlacementMgr` and `PlacementTraverser` on made-up maps, and write their cases |
 | `ModuleTables/judgeexe.py`, `judgereference.py`, `rangesreference.py` | Run TotK's rules for a place, and its distances for every actor, and write their cases |
+| `ModuleTables/areareference.py` | Runs the exe's test of which points are inside a place that the game data knows of, on made-up places |
 | `ModuleTables/mapexe.py`, `mapreference.py` | Run the exe's `BancLoadMgr` on walks over the game's scenes, and write their cases |
 | `ModuleTables/leavereference.py` | Records what the exe does with one actor when the player changes between the ground and the depths. Also checks the names of the five tags that the library uses |
 | `ModuleTables/maptables.py` | Asks the exe for its numbers of each way into the depths and each island |

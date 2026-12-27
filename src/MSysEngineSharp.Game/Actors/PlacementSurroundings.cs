@@ -72,6 +72,8 @@ public enum MapFlags : uint
     IsActive = 1, IsSetUp = 1 << 1, HasDepths = 1 << 11, IsInDepths = 1 << 12,
     /// <summary>All maps that belong to the place are there. The next one: those that stay.</summary>
     AllLoaded = 1 << 2, StaticsLoaded = 1 << 3, DungeonLoaded = 1 << 4,
+    /// <summary>The large dungeon that the player is in can be seen, so what is seen of it from afar is not. And: the scene says where the player is in the game data (IsEnableStaticGameDataArea).</summary>
+    HidesFarDungeon = 1 << 5, HasAreas = 1 << 22,
     /// <summary>Once everything is there, what is around the player is looked for.</summary>
     WantsSearch = 1 << 6,
     /// <summary>Of the change from one field to the other. Actors are not made. The maps are being given back. New ones are on the way. It is not done yet.</summary>

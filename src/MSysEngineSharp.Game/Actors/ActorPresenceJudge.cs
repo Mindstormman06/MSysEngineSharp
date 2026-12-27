@@ -286,11 +286,16 @@ public sealed class ActorPresenceJudge(ActorMgr actors) : ITraverseJudge, IActor
     public bool ShowsModel(PreActor p)
     {
         if ((p.MoreFlags >> 9 & 1) != 0 || IsInvalid(p, p.Transform)) return false; if (p.PresenceFlag != 0) p.JudgePresence(Actors); if (((uint)p.Judge >> 2 & 1) != 0 && p.Has(PreActorFlags.Absent)) return false;
-        uint f = (uint)p.Flags; bool Shown() => ((uint)p.Judge >> 8 & 1) != 0 || Is(p, ActorInfoFlags.IsFarActor | ActorInfoFlags.IsNotTurnToActor) || ((uint)p.Flags & 0x803681) == 0x3000 || p.Has(PreActorFlags.ActorReady) && !p.Has(PreActorFlags.ShowsModel) || p.Has(PreActorFlags.IsDynamic);
-        if (p.Has(PreActorFlags.AskedByPlacement)) return Shown() || IsStackThere(p);
+        return p.Has(PreActorFlags.AskedByPlacement) ? IsShown(p) || IsStackThere(p) : IsModelNear(p);
+    }
+    private static bool IsShown(PreActor p) => ((uint)p.Judge >> 8 & 1) != 0 || Is(p, ActorInfoFlags.IsFarActor | ActorInfoFlags.IsNotTurnToActor) || ((uint)p.Flags & 0x803681) == 0x3000 || p.Has(PreActorFlags.ActorReady) && !p.Has(PreActorFlags.ShowsModel) || p.Has(PreActorFlags.IsDynamic);
+    /// <summary>0x7100b2164c: the last part of it, which is also asked for on its own.</summary>
+    public bool IsModelNear(PreActor p)
+    {
+        uint f = (uint)p.Flags;
         if ((f >> 14 & 1) != 0 && Is(p, ActorInfoFlags.IsFarActor) && p.GetReference(false) is { PresenceFlag: not 0 } near) near.JudgePresence(Actors);
         if (Is(p, ActorInfoFlags.UseAreaCulling) && Culling?.IsAreaCulled(p.Transform.Position) == true) return false;
-        if (!Shown() && !IsStackThere(p)) return false;
+        if (!IsShown(p) && !IsStackThere(p)) return false;
         var r = Ranges(p); var (radius, type) = r.Display; if (radius < 0) return true; radius = Fz.Add(ApplyScale(radius, p, r), Extra(p, GetBonus(p, r)));
         for (int i = 0; i < Stages; i++) if (i != MiasmaStage && _positions[i] is { } q && type.IsWithin(radius, q, p.Transform.Position)) return true; return false;
     }

@@ -10,7 +10,7 @@ GROUPS = [0x8af4c5713d0351b4, 0x8bbd47dd19001fc3, 0x8eee41e0c26a3cba, 0x932a7b64
           0xd59d62ab06c53faf, 0xd64de67a29512141, 0xe3f15c150453ad77, 0xe51e30d29c0fe63c, 0xedc3f71f1d3819ed, 0xf34d5334b9a66575, 0xfa34b615d44df73a, 0x1f6ef2490518b77, 0x6a431e96be2c9f9, 0xb1cfa455c95edd2, 0xe0ec203b53a367e, 0x19dd814dc286562d,
           0x1a321b39676e7c02, 0x2c96430b3bb616f4, 0x3a94c206eca28474, 0x4551096a7b51975f, 0x46162a0aefaefdd3, 0x4d5ce69c466969bb, 0x4eb5dbeab7e57e23, 0x539fcf6bb1dde1c2, 0x55a988563133e3f0, 0x583e0aa62be6a369, 0x62221189492c3b57, 0x698bd067d852c1ac,
           0x6fa5965797e47fbf, 0x708fe15fab333f3f, 0x7229336c94199210, 0x725dadc7b1896638, 0x7aed2d1dddfcb475]
-ASKS = ['create', 'calc', 'delete', 'load', 'unload', 'state0', 'state1', 'radius', 'distance', 'shows', 'priority', 'back', 'format']
+ASKS = ['create', 'calc', 'delete', 'load', 'unload', 'state0', 'state1', 'radius', 'distance', 'shows', 'near', 'priority', 'back', 'format']
 
 def make(r):
     p = lambda x: r.random() < x; ch = r.choice; j = lambda *a: ','.join(str(x) for x in a); bits = lambda *t: sum(1 << b for b, x in t if p(x)); n = lambda a, b: round(r.uniform(a, b), 2); v = {}

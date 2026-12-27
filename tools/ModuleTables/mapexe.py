@@ -4,27 +4,29 @@
 import sys, os, struct, json, hashlib, math
 LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'MSysROMSharp', 'tools', 'ParamSchema')
 sys.path.insert(0, LIB)
-import ppref
+import ppref, sdkmath
 from ppref import *
 
 A = lambda x: 0x7100000000 + x
 CTOR, SETUP, UPDATE, FINISH, ON_THREAD = A(0x130227c), A(0xed3214), A(0xb12044), A(0x120176c), A(0x195d708)
 G = {n: A(0x4600000 + x) for n, x in dict(module=0x2fce0, data=0x2e3d8, place=0x2f748, pre=0x2e3c8, actors=0x2e3f8, procs=0x2ded8, events=0x2e3e8, world=0x2e148, vfr=0x2df08, caves=0x30030, forest=0x30028, tera=0x2efb0, culling=0x302e0,
-     cull2=0x2f668, compose=0x2e188, reset=0x2f3a0, system=0x2fd48, pool=0x2f290, size=0x2f298, rails=0x31648).items()}
-NOTHING = [A(x) for x in (0xb1b3e4, 0xb1c280, 0xb1fa00, 0x1955dec, 0x1956668, 0xbbcbc4 - 0, 0xbbcc34, 0xd7427c, 0x1054b28, 0x19568b8, 0xb232c4, 0x1956f4c, 0x7b6734, 0x1957d70, 0x1959800, 0x1959814, 0x1956c80, 0x1956e4c, 0x8cb22c, 0x8cb504, 0xb92780,
+     cull2=0x2f668, compose=0x2e188, reset=0x2f3a0, system=0x2fd48, pool=0x2f290, size=0x2f298, rails=0x31648, areas=0x31658).items()}
+NOTHING = [A(x) for x in (0xb1b3e4, 0xb1c280, 0x1955dec, 0x1956668, 0xbbcbc4 - 0, 0xbbcc34, 0xd7427c, 0x1054b28, 0x19568b8, 0xb232c4, 0x1956f4c, 0x7b6734, 0x1957d70, 0x1959800, 0x1959814, 0x1956c80, 0x1956e4c, 0x8cb22c, 0x8cb504, 0xb92780,
            0x1156f34, 0x936ebc, 0xb22298, 0xc514fc, 0xc52800, 0xc528f0, 0x823060, 0x19597e8, 0x1955c40, 0x1959754, 0x1156b98, 0x1957ec4, 0x13e61a0, 0x1959878, 0x1955f80, 0x76f8f0, 0x91ee94, 0x91fcf0, 0xab91a8)]
 PREFABS = ['A.bcett.json', 'Sub/B_Set.bcett.json', 'NoDot', 'Dots.in.it', 'L' * 134 + '.bcett.json', 'M' * 120 + '.bcett.json']
 ENTITIES, SIZE, PLACE, NO_SET, NAN = 1011, 0xf200, 0x2e0, -0x80000000, float('nan')
 BOOLS = ExtendSky, Forced, Counter = 0, 0xa10acec0, 0x363a3b6e
+AREAS = ['Banc/%s/StaticGameDataArea/%s.staticgamedataarea.byml' % (f, f) for f in ('MainField', 'MinusField')]
 S0 = UC_ARM64_REG_S0
 fb = lambda f: struct.unpack('<I', struct.pack('<f', f))[0]
 hx = lambda *v: ' '.join('%08x' % fb(x) for x in v)
 
 class MapExe:
-    def __init__(s, r, docs, extend):
-        s.r = r; s.docs = docs; u = s.u = r.u; s.extend = extend; s.miss = set(); s.log = []; s.v = {}; x = lambda i: u.reg_read(X[i]); ret = lambda v=0: u.reg_write(X[0], v & 0xffffffffffffffff); W = s.W = lambda a, f, *v: u.mem_write(a, struct.pack('<' + f, *v)); s.x = x; s.ret = ret
+    def __init__(s, r, docs, extend, areas):
+        s.areas = areas; s.r = r; s.docs = docs; u = s.u = r.u; s.extend = extend; s.miss = set(); s.log = []; s.v = {}; x = lambda i: u.reg_read(X[i]); ret = lambda v=0: u.reg_write(X[0], v & 0xffffffffffffffff); W = s.W = lambda a, f, *v: u.mem_write(a, struct.pack('<' + f, *v)); s.x = x; s.ret = ret
         try: u.mem_map(0, 0x1000)
         except UcError: pass
+        sdkmath.use(r)
         for a in NOTHING: u.mem_write(a, code(0xd2800000, 0xd65f03c0))
         def on(a, f): u.mem_write(A(a), code(0xd65f03c0)); u.hook_add(UC_HOOK_CODE, lambda *_: f(), begin=A(a), end=A(a))
         s.on = on; say = s.log.append; name = lambda i: r.cstr(r.q(x(i)))
@@ -69,6 +71,11 @@ class MapExe:
         on(0x1959230, lambda: (s.asked.append('ignite %d' % (x(1) & 0xffffffff)), ret()))
         def made(): s.asked.append('made? %d' % (x(2) & 0xffffffff)); u.mem_write(r.q(x(1)), bytes([s.made.pop(0) if s.made else 1])); ret()
         on(0x1958f0c, made)
+        # what the game data says about where the player is, and the large dungeons
+        def note(): h, v = x(2) & 0xffffffff, x(1) & 1; (None if s.noted.get(h) == v else say('flag %08x %d' % (h, v))); s.noted[h] = v; ret()
+        on(0xb20a48, note); on(0x8d433c, lambda: ret(s.parts[x(1)][1])); on(0xb2164c, lambda: ret(s.parts[x(1)][2])); on(0x802dec, lambda: (say('visible %d' % s.parts[x(1)][0]), ret()))
+        def seen(): v = s.parts[x(1)][3]; u.mem_write(x(8), bytes([v & 1, v < 2])); ret()
+        on(0xb223c4, seen)
         # the actors
         def far():
             sp = u.reg_read(UC_ARM64_REG_SP); i = (x(3) - s.m - 0xc7f8) // 0x58; k = s.answer('far'); at = struct.unpack('<3f', u.mem_read(x(2), 12)); say('far %d %s %s' % (i, name(1), hx(*at))); W(r.q(sp + 8), 'I', k)
@@ -83,7 +90,7 @@ class MapExe:
         on(0xccc910, lambda: (say('fade %s' % s.names.get(x(0), '?')), ret())); on(0x1180fdc, lambda: (say('delete %s' % s.names.get(r.q(x(0)), '?')), ret()))
         on(0xb1a240, lambda: ret(s.valid[x(0)])); on(0xb1b154, lambda: (say('make %s' % s.names[x(0)]), W(x(0) + 0x98, 'I', r.i(x(0) + 0x98) & 0xffffffff & ~0x100000 | 0x50000), ret(0)))
         s.self = r.put(code(0xd65f03c0)); s.model_of = r.put(code(0xf9400400, 0xd65f03c0)); vt = r.put(b'\0' * 0x400); [s.w(vt + 8 * i, s.self) for i in range(128)]; s.w(vt + 0xf0, s.model_of); s.vt = vt      # ldr x0, [x0, #8]
-        s.where = r.put(code(0xd65f03c0)); pv = r.put(b'\0' * 0x400); [s.w(pv + 8 * i, s.where) for i in range(128)]; s.w(pv + 0x90, s.self); s.pv = pv
+        s.where = r.put(code(0xd65f03c0)); pv = r.put(b'\0' * 0x400); [s.w(pv + 8 * i, s.where) for i in range(128)]; s.w(pv + 0x90, s.self); s.w(pv, s.self); s.pv = pv
         u.hook_add(UC_HOOK_CODE, lambda *_: s._where(), begin=s.where, end=s.where); s.w(r.tls, vt); r.top = r.q(r.heap + 0x40); u.ctl_flush_tb(); r.reset()      # a thread of no known kind
     def w(s, a, *v): s.r.w(a, *v)
     def answer(s, n): return s.v['answers'].get(n, 1)
@@ -107,7 +114,10 @@ class MapExe:
         md = s.module = s.cell('module', 0x300); s.w(md + 0x28, d); W(md + 0x140, 'I', ENTITIES); s.entities = r.put(b'\0' * PLACE * ENTITIES); s.w(md + 0x148, s.entities); W(md + 0x250, 'I', 8); s.dump = r.put(b'\0' * 0x100)
         for k in range(ENTITIES): e = s.E(k); s.w(e + 0x28, s.dump); s.w(e + 0x138, s.dump); W(e + 0x278, 'i', NO_SET); s.w(e + 0x288, 0xffffffffffffffff)
         for n in ('procs', 'events', 'world', 'vfr', 'caves', 'forest', 'compose', 'system', 'cull2', 'reset'): setattr(s, n, s.cell(n, 0x600))
-        s.place = s.cell('place', 0x400); s.w(r.q(G['rails']), 0); p = s.cell('pre', 0x400); a = r.put(b'\0' * 0x700); s.body = r.put(b'\0' * 0x100); s.w(p + 8, a); s.w(a + 0x5f8, s.body); W(s.procs + 0x424, 'I', 0)
+        ar = s.cell('areas', 0x1000)
+        for k, b in enumerate(s.areas): root = struct.unpack_from('<I', b, 12)[0]; s.w(ar + 0x988 + 16 * k, r.put(b)); W(ar + 0x990 + 16 * k, 'IB', root, b[root] if root else 0)
+        s.noted = {}; s.parts = {}; s.ids = {}; s.frames = 0
+        s.place = s.cell('place', 0x400); s.w(r.q(G['rails']), 0); p = s.cell('pre', 0x400); pool = r.put(b'\0' * 0x40); s.links = r.put(b'\0' * 0x20 * 8); s.w(p + 0x240, pool); W(pool + 0x20, 'I', 8); s.w(pool + 0x28, s.links); s.reference = r.put(b'Reference\0'); a = r.put(b'\0' * 0x700); s.body = r.put(b'\0' * 0x100); s.w(p + 8, a); s.w(a + 0x5f8, s.body); W(s.procs + 0x424, 'I', 0)
         t = s.cell('tera', 0x100); s.w(t + 0x88, r.put(b'\0' * 0x9600)); s.w(s.caves, r.put(b'\0' * 0x100)); s.w(s.reset + 0x48, r.put(b'\0' * 64)); g = r.put(b'\0' * 0x40); s.w(g, s.pv); a = r.put(b'\0' * 0x40); s.w(a, g); s.w(r.q(G['actors']), a)
         s.w(r.q(G['culling']), 0); s.effects = r.put(b'\0' * 0x40); s.w(G['pool'], r.put(struct.pack('<Q', s.effects))); s.w(G['size'], r.put(struct.pack('<Q', 0x40)))
         g = s.data = s.cell('data', 0xd00); s.flags = r.put(b'\0' * 0x18 * 4); s.w(g + 0x18, s.flags); W(g + 0x10, 'I', 4); hs = [s.extend, Forced]; tab = [0] * 16
@@ -131,6 +141,10 @@ class MapExe:
         elif model: s.w(cs + 0x170, s.obj)
         n = r.put(b'\0' * 0x80); s.w(n + 0x40, a); s.W(n + 0x48, 'i', 7); s.nodes[a] = n; s.names[a] = name; return a
 
+    # ---- a PreActor of a large dungeon. 0 to 3: seen from afar. 4 to 7: the one that such a one stands for. From 8 on: a part of the frame
+    def part(s, i, flags, info):
+        r = s.r; p = r.put(b'\0' * 0x100); f = r.put(b'\0' * 0x200); s.W(f + 0xbe, 'B', info); s.w(p + 0x18, f); s.W(p + 0x98, 'I', flags); s.W(p + 0xf0, 'II', 0x7fffffff, 0x7fffffff); s.parts[p] = [i, 0, 0, 2]; s.ids[i] = p; return p
+
     # ---- what happens between two frames
     def event(s, e):
         r = s.r; W = s.W; f = e.split(' '); k = f[0]; n = [int(v) for v in f[1:]]
@@ -148,6 +162,16 @@ class MapExe:
             t = r.put(('Work/Banc/Scene/Prefab/' + PREFABS[n[0]]).encode() + b'\0'); p = r.put(struct.pack('<Q', t)); a = r.put(struct.pack('<12f', *[v / 4 for v in n[1:]])); s.asked.append('number %d' % (r.call(A(0x1958c8c), s.m, p, a) & 0xff)); s.prefabs = True
         elif k == 'Q': s.made = n[1:]; s.asked.append('state %d' % (r.call(A(0x1958d7c), s.m, n[0]) & 0xffffffff)); s.made = []
         elif k == 'I': r.call(A(0x19590dc), s.m, n[0])
+        elif k == 'D':
+            p = s.part(n[0], 0, 0x10 * n[1]); s.w(s.m + 0xebc0 + 8 * n[0], p); l = s.links + 0x20 * n[0]
+            if n[2]: W(p + 0xf4, 'I', n[0]); W(l, 'II', 0x7fffffff, 0x7fffffff); s.w(l + 8, s.part(n[0] + 4, 0, 0), p, s.reference)
+        elif k == 'N':
+            c, at = r.i(s.m + 0xebf0), r.i(s.m + 0xebec)
+            if c < 32: s.w(r.q(s.m + 0xebe0) + 8 * ((at + c) % 32), s.part(8 + s.frames, n[0], 2 * n[1])); W(s.m + 0xebf0, 'I', c + 1); s.frames += 1
+        elif k == 'O':
+            p = s.ids[n[0]]; s.parts[p][1:] = n[1:4]
+            if n[0] >= 8: W(p + 0x98, 'I', n[4]); a = s.actor('d', n[5], False) if n[5] >= 0 else 0; s.w(p + 0x20, a | (n[6] if a else 0))
+        elif k == 'W': r.call(A(0xb1fa00), s.m, r.put(struct.pack('<4f', NAN, 0, 0, 0)))
     def frame(s, v):
         r = s.r; W = s.W; s.v = v; s.log.clear(); W(s.m + 0xed20, '3f', *(v['base'] or (NAN, 0, 0))); W(s.pause, 'I', v['paused']); W(s.flags + 0x16, 'B', s.extend in v['bools']); W(s.flags + 0x18 + 0x16, 'B', Forced in v['bools']); W(s.ints + 0x1c, 'i', v['counter']); W(s.vfr + 8, 'f', v['dt'])
         W(s.place + 0x11c, 'I', 0); h = v['answers'].get('hides', 2)
@@ -156,7 +180,7 @@ class MapExe:
         r.call(UPDATE, s.m, s.pause); return '\n'.join(sorted(s.log) + s.state())      # within a frame the order between different things says nothing
     def state(s):
         r = s.r; m = s.m; mem = s.u.mem_read; o = ['asked ' + x for x in s.asked]; s.asked = []; fl = r.i(m + 0xed30) & 0xffffffff; I = lambda a: r.i(m + a)
-        o.append('is %08x %d %d %d %d %d %d %d %016x %016x %08x' % (fl & ~0x400020, r.b(m + 0xed2c), I(0xc2a0), I(0xc2a4), I(0xc2a8), I(0xc2ac), I(0xc2c0), struct.unpack('<b', mem(m + 0xf03d, 1))[0], r.q(m + 0xc2f0), r.q(m + 0xc2e8), I(0xc498) & 0xffffffff))
+        o.append('is %08x %d %d %d %d %d %d %d %016x %016x %08x' % (fl, r.b(m + 0xed2c), I(0xc2a0), I(0xc2a4), I(0xc2a8), I(0xc2ac), I(0xc2c0), struct.unpack('<b', mem(m + 0xf03d, 1))[0], r.q(m + 0xc2f0), r.q(m + 0xc2e8), I(0xc498) & 0xffffffff))
         o.append('of %016x %016x %s %s %x %x %x' % (r.q(m + 0xc2b0), r.q(m + 0xc2b8), bytes(mem(m + 0xc2c4, 32)).hex(), bytes(mem(m + 0xc4a0, 128)).hex().rstrip('0'), r.i(s.events + 0xa8) >> 4 & 3, r.i(s.body + 0x68) >> 3 & 1, r.i(s.place + 0x11c) & 0x4800))
         a = bytes(mem(s.entities, PLACE * ENTITIES)); now = {}
         for i in range(ENTITIES):
@@ -168,6 +192,7 @@ class MapExe:
             k = min(I(0xf024), 3); a = bytes(mem(m + 0xf018, 9)); base = I(0xed10) * I(0xed14) * 4 + (I(0x3d88) + I(0x3da8) + I(0x3d98)) * 2 + 12
             o.append('prefabs %s wait %d' % (' '.join('%d.%d.%d' % (a[3 * i], struct.unpack('<b', a[3 * i + 1:3 * i + 2])[0], a[3 * i + 2]) for i in range(k)) or '-', I(0xed58)))
             o.append('places ' + ' '.join(hashlib.md5(bytes(mem(s.E(base + i) + 0x248, 48))).hexdigest()[:8] if r.b(s.E(base + i)) & 2 else '-' for i in range(6)))
+        if s.ids: q = r.q(m + 0xebe0); o.append('dungeon %s %s' % (''.join('%d' % (r.q(m + 0xebc0 + 8 * i) != 0) for i in range(4)), ' '.join('%d:%x' % (s.parts[p][0], r.i(p + 0x98) & 0xffffffff) for p in (r.q(q + 8 * ((I(0xebec) + i) % 32)) for i in range(I(0xebf0))))))
         if s.merged: o.append('parts ' + ' '.join('%d' % (r.i(p + 0x98) & 1) for i in sorted(s.merged) for p in s.merged[i]))
         return o
     def begin(s, path): s.fars = {}; s.merged = {}; s.asked = []; s.made = []; s.prefabs = False; s.make(path); s.hide = s.r.put(b'\0' * 0x100); return s

@@ -115,7 +115,7 @@ public sealed partial class BancLoadMgr
     // onStartBancEntityLoad (0x7101956764)
     private void Leave()
     {
-        Around?.Forbid(true); _actors.PreActors.Forbid(true); World.HasNoCollision = false; _actors.Processes.Requests.CancelMap(); Set(MapFlags.IsUnloading); if (Forest is >= 0 and < 3) { World.ReleaseForest(); Forest = ~Forest; } foreach (var k in _skies) k.Forget();
+        Around?.Forbid(true); _actors.PreActors.Forbid(true); World.HasNoCollision = false; _actors.Processes.Requests.CancelMap(); Set(MapFlags.IsUnloading); if (Forest is >= 0 and < 3) { World.ReleaseForest(); Forest = ~Forest; } foreach (var k in _skies) k.Forget(); ForgetDungeons();
     }
     private void ResetSkies() { foreach (var k in _skies) { k.Unit?.Clear(true); k.Unit = null; if (Alive(k.Actor) is { } a) { World.Delete(a); k.Actor = null; } k.Forget(); } }
     // isUnloadFinished (0x7100b12a10)

@@ -75,7 +75,8 @@ public enum PreActorJudge : uint
 
 /// <summary>What the actors ask the game data (gmd::GameDataMgr).</summary>
 public interface IActorGameData { /// <summary>getBool, or getBoolExp. Null: there is no such bool.</summary>
-    bool? GetBool(uint nameHash, bool exp); }
+    bool? GetBool(uint nameHash, bool exp); /// <summary>setBool: seen from the next frame on.</summary>
+    void SetBool(uint nameHash, bool value) { } }
 
 /// <summary>Says whether an actor should calculate at the moment (+0x80 of the PreActor, engine::actor::IActorPresenceJudge).</summary>
 public interface IActorPresence
