@@ -3,7 +3,7 @@
 The part of Module System that runs the game, after the TotK 1.2.1 exe. .NET 10, no packages. It gets its data from
 [MSysROMSharp](../MSysROMSharp), which has to be in the folder next to this one. The plan with all stages is in [PLAN.md](PLAN.md).
 
-**Stages 1 to 5 of 7 are built: modules and startup, the frame, processes, actors, scenes and the AI runner.** With the game's files it starts `FormalScene` and runs its main sequence, but the sequence's own nodes are stand-ins still, so it does not get to the field by itself. Every actor of the romfs can be made, live in the frames of the game and go again. What the components of an actor do (AI, animation, physics, drawing, sound) is for other libraries.
+**Stages 1 to 6 of 7 are built: modules and startup, the frame, processes, actors, scenes with the AI runner, and the main sequence.** With the game's files it goes from boot over the title to the main field, by the game's own sequence. Every actor of the romfs can be made, live in the frames of the game and go again. What the components of an actor do (AI, animation, physics, drawing, sound) is for other libraries.
 
 | Project | Holds |
 |---|---|
@@ -93,6 +93,17 @@ data.TryGetStruct(Murmur3.Hash("PlayerStatus"), out var player);
 data.TryGet(GameDataType.Int, player, Murmur3.Hash("MaxLife"), out int life);   // the same flag, by its struct
 ```
 
+The main sequence of the game is `FormalSequence.root.ainb`. With `MainSequence` its steps do what they do in the game. What comes from outside (buttons, saves, how long an event lasts) is an input:
+
+```csharp
+var inputs = new SequenceInputs { HasSave = false, PressedButton = menu => menu == "Title_00" ? "Pa_Button_00" : null, EventLength = name => 30 };
+var sequence = new MainSequence(inputs);
+var game = new ZeldaGameSystem { MainSequence = sequence };           // the rest as above
+sequence.NodeEntered += n => Console.WriteLine($"{n.Context.File.Name} {n.Info.Name}");
+sequence.Events.Request("Dm_OP_0002");                                 // an event flow of the game begins
+sequence.Screens                                                       // the menus: which are there, open, playing which animation
+```
+
 Another game than TotK derives from `GameSystem`. If its `GetModuleMgr` gives null, only the engine's modules are made, as in the exe.
 
 ## What is built
@@ -118,6 +129,9 @@ Another game than TotK derives from `GameSystem`. If its `GetModuleMgr` gives nu
 - `SceneModule`: the first scene from the game's settings, and the change of scenes over several frames, with all that is asked, left, finalized, destroyed, loaded and started on the way.
 - `Scene` and `FormalScene`: the 55 components, their files, when each one is made, starts, calculates, draws and goes, and on which of three modules it calculates. `SequenceComponent` runs the AI file of the scene, also in the background while the game loads.
 - `GameDataMgr`: all flags of `GameData/GameDataList` with their start values, structs and expressions of bools; new values that wait for the end of the frame, the list of what changed, and the resets by kind.
+- `MainSequence`: the steps of the main sequence. 442 kinds of nodes are in its 139 files. The library knows for each what it asks for, what kind it is and when it ends. Those that ask or set flags, menus, events, timers, sums, buttons, or the map to load do so. The others are stand-ins with a name: they end when the exe's would if its part of the game had nothing to do.
+- `Screens`: loading, opening, closing and unloading the menus with the length of their real animations, and the fade of the loading screens.
+- The three parts of the sequence that are classes in the exe and not files. Building with Autobuild's selector is done, the tips and the life of a boss are stand-ins. 67 modules are compiled into the exe like this; their files in the romfs are empty or missing. One of them, `_LocalModule_db753ea66923`, has a file with content. The exe does not look at it.
 - The settings of each module. They are kept by their offset in the exe's object, as most have no known name.
 
 ## Stand-ins
@@ -152,6 +166,10 @@ Where the exe does something that is not built yet, the library notes it in `Mod
 | "scene: BlackboardAccessor" | How a scene reaches shared blackboards |
 | ParamViewerScene, RsdbViewerScene, "scene: SceneSelector" | Scenes and a menu for the developers. The game's files do not use them |
 | "game data: save files" | Reading and writing saves. The flags always have their start values at the start |
+| "sequence: Seq..." | A step of the main sequence whose part of the game is not built: sound, sky, caves, physics, pouch, camera, play reports and so on. In brackets: what the exe calls there. From boot to the main field there are about 180 of them, in all 205 on both ways. `--sequence` lists them |
+| "sequence: ..., which is compiled into the exe" | A compiled part of the sequence that is not built (tips in the corner, the life of a boss) |
+| "menus: the layout of ..." | A menu whose layout is in none of the layout archives that the library opens. It opens and closes at once: AppMenuFrame_00, EventSkipFade_00, PickUp_00, ReverseRecorderGauge_00, SystemBG_00, Timer_00 |
+| "sequence: ..." with the pouch | The selector of the main sequence: the lists of weapons, shields, bows and materials of the pouch are empty |
 | Controllers | `sead::ControllerMgr`: reading them, once a frame |
 | RSDB manager | A method of `GameSystem` that nothing calls yet |
 
@@ -168,6 +186,7 @@ Where the exe does something that is not built yet, the library notes it in `Mod
 - **AI.** The runner writes values at once. The exe can also hold back what nodes give until a later point, and mark what changed, for its tools; both are left out, and the marks make no difference to what runs. It makes every node of a context at the start or when a transition first needs it, not later on demand. The engine's own version of the module caller, which some modules get when they run in an actor, is not here yet.
 - **Sin, Cos, Tan, Asin, Acos, Atan, Atan2, Exp, Log and Pow** in expressions come from the math library of the console too. .NET's are used here; the last digit can differ.
 - **True and false in blackboards.** MSysROMSharp (up to bce2d73) reads the start values of bools in `AIBlackboardEntry.Default` one byte apart, where the file has four. `AIBlackboard` reads them itself, so AI runs with the right ones.
+- **The main sequence.** How long an event lasts, what is pressed and whether there is a save come from the program. Loading takes no time, so the waits for it end at once. A step that is a stand-in answers its question with no, 0 or an empty text.
 - **Names.** `IModule` in the exe has nine more methods, at +0xb0, +0xc0, +0xd0, +0xd8, +0xe8, +0xf0, +0xf8, +0x100 and +0x108. The startup does not call them. They are left out: two give a description and a tool name, and what the others are for is not known yet.
 - **Settings** marked as `function`, `class` or `object` are addresses in the exe, not something that can run.
 
@@ -188,6 +207,8 @@ Against the exe's own code in an emulator, all without a difference:
 | AI files of the game, each root file and part of the others, with commands, changed blackboard values and frames of different length: every value that a node reads, the order of all calls, and the state of all nodes after each frame. In part of them the settings of the built-in nodes are changed | 6,623 |
 | Changes of scenes, with components that answer at random, scenes that take a random time to load, pauses and requests at any time. In one of ten the sequence component by itself | 1,500 |
 | Long random series of what the game does with flags, on the game's own list: every getter, setter, struct, expression, reset and frame | 3,000 |
+| Steps of the main sequence: one node or a menu or the selector by itself, for many frames, with random parameters, flags, buttons and requests. Every output, flag and state after each frame. 72 kinds of nodes, those that really do something | 12,000 |
+| What each of the 442 kinds of nodes asks its file for: name, type and place of every parameter, input and output | 442 |
 | Each expression function that does not need the console's math library, the blackboard or an actor, with random and odd numbers | 39 x 200 |
 | Random job graphs on three cores that take turns at random. In 1,000 of them jobs often leave the middle of the queue | 5,000 |
 | Runs of 60 frame times with random time rates, and 3 with rates that last 254 frames and longer | 203 |
@@ -210,6 +231,7 @@ Mistakes were put into the library on purpose, to see whether the checks find th
 - Scenes, 8 of 40. None of them can make a difference: they concern a scene that calculates while it leaves, a component in two slots, a second read of the controllers in a frame, and loading that is done in one go here.
 - AI runner, 14 of 42: an attachment that runs for each of its nodes, leaving a node before or after its child is forgotten, clearing "child failed" on entering and "cut off" on choosing, the start values that an expression gets, an attachment whose blackboard entry has a double name, the frame counter after 4 billion frames, the join node, a state end without a command, a result of several slots, the number that tells a new caller, `SplitTiming` with one child for two times, users of a module's queries after it is left, and which of several callers a blackboard entry belongs to. Several of these cannot make a difference with the files of the game.
 
+- The main sequence, 10 of 75: whether a menu without an animation counts as open or closed at once for its parts (three), a black fade that waits for its last frame, closing a fade that closes already, whether an animation that is set not to update still does, texts longer than 255 letters, comparing two numbers when one is missing, index 0 of a list, and the selector when the album is full
 - Game data, 10 of 45: steps of expressions that the game's list does not use (`EnumArray` and the two that compare its order), expressions that are broken, arrays in the structs of an array, and lists of values that are shorter than their flag says
 
 In the game data cases there are no flags of the kinds Vector2, 16- and 32-letter texts, wide texts, Binary, Int64 and lists of 64-bit numbers, and the queue of new values never gets full. Both were read in the exe only.
@@ -219,6 +241,10 @@ No file of the game has a `Fork`, `Join` or `Alert` node. They were read in the 
 The components are made up in the scene cases, and so are the managers of `FormalScene`; which of them is called when is compared.
 
 The nodes with a name are made up in the AI cases, for the exe and the library alike: they answer at random. What the real ones do is not part of this library.
+
+Of the main sequence, these were read in the exe but not compared: the nodes of events, those of the map and its parameters, the queue of menus to unload, the nodes of pause, save and stopping modules, `SeqExecuteWaitScreenButtonInput`, the questions of single menus about closing them, and four menus that wait for parts inside them. The way from boot to the field as a whole is not compared with the game either: that needs the real game.
+
+`--sequence` goes that way with made-up inputs. Every event lasts 30 frames, and one made-up event leads out of the opening. A new game is in the main field in frame 302 after 5,285 nodes, a save in frame 213 after 3,131.
 
 In the emulator, the bodies of the modules' prepare and calculation methods, of the jobs in the stand-in table, of `GameSystem`'s methods and of the calls in the stand-in table are not run. Only their order is recorded.
 

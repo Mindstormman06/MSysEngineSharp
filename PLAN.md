@@ -1,6 +1,6 @@
 # MSysEngineSharp: plan
 
-`MSysEngineSharp` is a working name. Stages 1 to 5 are built and checked; see [README.md](README.md). Addresses are for the TotK 1.2.1 exe, base 0x7100000000.
+`MSysEngineSharp` is a working name. Stages 1 to 6 are built and checked; see [README.md](README.md). Addresses are for the TotK 1.2.1 exe, base 0x7100000000.
 
 ## What it is
 
@@ -80,6 +80,7 @@ The layer under actors: states, parent links and requests.
 `Sequence/FormalSequence.root.ainb` takes the game from boot to the field. It uses 139 files, 4,190 nodes and 442 named node types.
 
 - The game data store that these nodes read and write is done, and matches the exe.
+- The way from boot to the main field is done. The steps that do something match the exe one by one.
 
 - First the node types on the path from boot to the main field, then the rest.
 - Many of them wait for terrain, physics, nav mesh or menus. Until those libraries exist, each such wait is a listed stand-in.

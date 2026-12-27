@@ -432,10 +432,10 @@ SeqQueryIsUsingTelescope	O	none	repeat	-	o:Bool:IsUsing:32	-	19ea860
 SeqQueryIsZonauRespawnDay	O	none	repeat	-	o:Bool:IsRespawnDay:32	-	2830314
 SeqQueryLogicalConjunction	Q	enter	query	-	i:Bool:ValueA:32 i:Bool:ValueB:40 o:Bool:Result:48	-	19eadb0
 SeqQueryLogicalDisjunction	Q	enter	query	-	i:Bool:ValueA:32 i:Bool:ValueB:40 o:Bool:Result:48	-	2830564
-SeqQueryMakeOverwriteParam	E	none	-	-	o:Pointer:OverwriteParam:-	-	28306d4
+SeqQueryMakeOverwriteParam	E	none	-	-	o:Pointer:OverwriteParam:6456	-	28306d4
 SeqQueryMathLessF32	E	none	-	-	i:Float:F32:32 i:Float:F32Base:40 o:Bool:Bool:48	-	-
 SeqQueryMathLessS32	Q	enter	query	-	i:Int:S32:32 i:Int:S32Base:40 o:Bool:Bool:48	-	19eb62c
-SeqQueryPlayerSearchSafetyPlace	O	none	repeat	-	i:Vector3:Position:32 i:Bool:IsRiding:40 o:Vector3:IsRiding:48 o:Bool:IsSuccess:56	scene::component::ResidentActorMgr::getPlayerActor BaseProcMgr::isSafeThread BaseProcLinkBase::getProc scene::component::WarpMgr::getTargetWarpMarkerIndex sequence::SearchSafePosForPlayer	1168690
+SeqQueryPlayerSearchSafetyPlace	O	none	repeat	-	i:Vector3:Position:32 i:Bool:IsRiding:40 o:Vector3:Position:48 o:Bool:IsSuccess:56	scene::component::ResidentActorMgr::getPlayerActor BaseProcMgr::isSafeThread BaseProcLinkBase::getProc scene::component::WarpMgr::getTargetWarpMarkerIndex sequence::SearchSafePosForPlayer	1168690
 SeqQueryStringFormatInt	O	none	repeat	-	i:String:BaseString:304 i:Int:Int:320 o:String:FormatString:328	-	19ebab8
 SeqSelectorMathCompareInt	S	none	-	-	i:Int:ValueA:32 i:Int:ValueB:40 c:-:Bigger:- c:-:Equal:- c:-:Smaller:-	-	19ef4b0
 SeqSelectorScreenOpenCloseState	S	none	-	-	i:String:ScreenName:40 c:-:Opening:- c:-:Opened:- c:-:Closing:- c:-:Closed:-	-	19efa18

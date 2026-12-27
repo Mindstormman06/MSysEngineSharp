@@ -19,6 +19,7 @@ Needs Python with `unicorn` and `zstandard`, a decompressed image of the 1.2.1 e
 | `ModuleTables/runnerreference.py` | Writes the cases for the AI runner, about 6 minutes. It needs the AI files in a folder: `--aifiles` |
 | `ModuleTables/sceneexe.py` | Runs the exe's scene module, `FormalScene` and its three job modules with made-up components, and writes the cases, about 2 minutes. With `table`: writes the lists of scene components |
 | `ModuleTables/gamedatareference.py` | Runs the exe's `GameDataMgr` on the game's list and writes its cases. It needs the unpacked list: `--file` |
+| `ModuleTables/sequencereference.py` | Runs the exe's classes for the steps of the main sequence, its menus and its selector, and writes their cases, about 1 minute. It finds the classes in the image by itself, and first checks the table `SequenceNodes-1.2.1.txt`: what each class asks its file for. The other columns of that table (kind, when it ends, what it calls) were read in the disassembly by hand |
 | `MSysEngineSharp.Verify` | Compares the library with those cases, a few seconds |
 
 ```
@@ -32,6 +33,7 @@ dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --aifiles <romfs
 python tools/ModuleTables/runnerreference.py <image prefix> <folder> tools/MSysEngineSharp.Verify/Runner-1.2.1.txt.gz 0 92
 python tools/ModuleTables/sceneexe.py <image prefix> table src/MSysEngineSharp/Data src/MSysEngineSharp.Game/Data
 python tools/ModuleTables/sceneexe.py <image prefix> cases tools/MSysEngineSharp.Verify/Scenes-1.2.1.txt.gz 1500 101
+python tools/ModuleTables/sequencereference.py <image prefix> <GameDataList byml> src/MSysEngineSharp.Game/Data/SequenceNodes-1.2.1.txt tools/MSysEngineSharp.Verify/SequenceSteps-1.2.1.txt.gz 12000
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --startup <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --frames <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --processes <romfs>
@@ -41,6 +43,8 @@ dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --sleepingactors
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --runner <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --scenes <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --gamedata <romfs>
+dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --steps <romfs>
+dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --sequence <romfs> [new|save] [frames] [all]
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --romactors <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --show <romfs> [engine]
 ```

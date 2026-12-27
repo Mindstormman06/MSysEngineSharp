@@ -27,7 +27,7 @@ sealed class RunnerCheck : IAINodeFactory
             .OfType<float>().Where(v => v != 0).Distinct().Order().ToArray();
         // the actor: its home, its place, its rotation
         _row = seed ^ 0x33333333; Vector3 home = NextVector(), at = NextVector(); var r = Enumerable.Range(0, 9).Select(_ => NextFloat()).ToArray(); _row = seed;
-        _c = new(new() { Actor = new Someone(new(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], at), Transform.Identity.At(home)), Files = files, Factory = this, Random = new(seed), Report = t => _out.Add("not built: " + t) });
+        _c = new(new() { Actor = new Someone(new(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], at), Transform.Identity.At(home)), Files = files, Factory = this, Random = new(seed), Report = t => { if (!t.EndsWith("compiled into the exe")) _out.Add("not built: " + t); } });
     }
 
     private sealed record Someone(Transform Transform, Transform HomeNow) : IAIActor;
@@ -43,7 +43,8 @@ sealed class RunnerCheck : IAINodeFactory
     private static string Hex(float f) => float.IsNaN(f) ? "7fc00000" : BitConverter.SingleToUInt32Bits(f).ToString("x8");
     private static string Text(AIType t, AIRef r) => t switch { AIType.Int => r.Int.ToString(CultureInfo.InvariantCulture), AIType.Bool => r.Bool ? "1" : "0", AIType.Float => Hex(r.Float), AIType.String => $"\"{r.String}\"", AIType.Vector3 => $"{Hex(r.Vector.X)} {Hex(r.Vector.Y)} {Hex(r.Vector.Z)}", _ => $"{r.Pointer ?? 0}" };
 
-    public AIElement CreateNode(AIContext context, AINode data) => new Node(this, context, data);
+    // a module comes from its file: in these recordings no module has a class in the exe
+    public AIElement? CreateNode(AIContext context, AINode data) => data.Flags.HasFlag(AINodeFlags.ModuleCaller) ? null : new Node(this, context, data);
     public AIAttachmentElement CreateAttachment(AIContext context, AIAttachment data) => new Attached(this, context, data);
 
     private sealed class Node(RunnerCheck by, AIContext context, AINode data) : AIElement(context, data)

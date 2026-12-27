@@ -47,10 +47,17 @@ public class SequenceNode : AIElement
     internal void Set(string name, float v) { if (_out[name] is { } c) c.Float = v; }
     internal void Set(string name, string v) { if (_out[name] is { } c) c.String = v; }
     internal void Set(string name, Vector3 v) { if (_out[name] is { } c) c.Vector = v; }
-    internal void SetPointer(string name, object? v) { if (_out[name] is { } c) c.Pointer = v; }
+    // the exe writes a pointer only if the file marks the output (0x710122b410 and its callers)
+    internal void SetPointer(string name, object? v) { if (_out[name] is { } c && Data.Outputs.Any(o => o.Name == name && o.Type == AIType.Pointer && o.Flag)) c.Pointer = v; }
     internal void Choose(string child) => TrySetChild(FindChild(child));
 
+    // for tools/MSysEngineSharp.Verify --steps
+    internal void Put(string name, AICell cell) => _in[name] = new(cell);
+    internal void Check(in AIStep step, bool enters) { if (enters) Enter(step); else { if ((Skips & 4) == 0) Update(step); Flags |= AIElementFlags.Updated; } }
+
     private void Do(Work? work) { if (work?.Invoke(this) is { } done) Result = done ? AIResult.Success : AIResult.Failure; }
+
+    internal bool WasUpdated => Has(AIElementFlags.Updated);
 
     protected override void Enter(in AIStep step)
     {

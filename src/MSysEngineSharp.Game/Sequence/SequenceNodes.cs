@@ -101,7 +101,7 @@ public sealed class SequenceNodes(MainSequence sequence, SequenceComponent compo
 
     private void ValueNodes()
     {
-        _steps["QueryMathAddS32"] = new(n => { n.Set("Result", unchecked(n.Int("InputA") + n.Int("InputB"))); return null; });
+        SequenceNode.Work sum = n => { n.Set("Result", unchecked(n.Int("InputA") + n.Int("InputB"))); return null; }; _steps["QueryMathAddS32"] = new(sum, n => n.WasUpdated ? sum(n) : null);
         Ask("SeqCalcSavePlayerForward", n => n.Set("forwad", new Vector3(0, n.Float("rad"), 0)));
         Ask("SeqQueryCalcStringHashMurMur3", n => { if (!n.Bool("IsCalcHashOnInit")) n.State = Hash(n, "String"); n.SetPointer("MurMur3Hash", n.State ?? 0u); });
         Do("SeqQueryExtractFileName", n => n.Set("FileName", FileName(n.Text("Path"))));
@@ -116,13 +116,14 @@ public sealed class SequenceNodes(MainSequence sequence, SequenceComponent compo
         Ask("SeqQueryGetGameFrameStepRate", n => n.Set("GameFrameStepRate", sequence.System.Time.DeltaFrame));
         SequenceNode.Work compare = n => { int a = n.Int("ValueA"), b = n.Int("ValueB"); n.Choose(a > b ? "Bigger" : a == b ? "Equal" : "Smaller"); return null; }; _steps["SeqSelectorMathCompareInt"] = new(compare, compare);
         SequenceNode.Work compareU = n => { if (n.Pointer("InputA") is uint a && n.Pointer("InputB") is uint b) n.Choose(a > b ? "Large" : a == b ? "Equal" : "Small"); return null; }; _steps["SeqSelectorU32"] = new(compareU, compareU);
-        SequenceNode.Work wait = n => { float t = n.State is float x ? x : 0; if (t < n.Int("Frame")) { t += n.Frames; n.State = t; } return t >= n.Int("Frame") ? true : null; };
+        // one that waits 0 frames is never done
+        SequenceNode.Work wait = n => { float t = n.State is float x ? x : 0; if (t >= n.Int("Frame")) return null; n.State = t += n.Frames; return t >= n.Int("Frame") ? true : null; };
         _steps["SeqExecuteGenericWaitFrame"] = new(n => { n.State = 0f; return null; }, wait);
         foreach (string s in (string[])["SeqExecuteGenericDummyAction", "SeqOneShotEnd", "SeqExecuteDebugExecutePrintPropertyString"]) _steps[s] = new(_ => true);
     }
 
     // rfindIndex of '/', then findIndex of '.' from there (0x7102825e38)
-    internal static string FileName(string path) { path = Cut(path, 255); string f = path[(path.LastIndexOf('/') + 1)..]; int d = f.IndexOf('.'); return d < 0 ? f : f[..d]; }
+    internal static string FileName(string path) { path = Cut(path, 255); string f = path[(path.LastIndexOf('/') + 1)..]; int d = f.IndexOf('.'); return Cut(d < 0 ? f : f[..d], 63); }
     // SafeStrings are cut by bytes
     internal static string Cut(string s, int max) => Encoding.UTF8.GetByteCount(s) <= max ? s : Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(s).AsSpan(0, max));
     // printf with one int. The files only have %d and %0Nd
@@ -182,7 +183,7 @@ public sealed class SequenceNodes(MainSequence sequence, SequenceComponent compo
 
     private void ScreenNodes()
     {
-        Do("SeqOneShotLoadScreen", n => Screens.Load(n.Text("ScreenName")));
+        Do("SeqOneShotLoadScreen", n => { if (ScreenOf(n) == null) Screens.Load(n.Text("ScreenName")); });
         Do("SeqOneShotOpenScreen", n => ScreenOf(n)?.Open(n.Int("Option") switch { 0 => 2, 2 => 3, _ => 1 }));
         Do("SeqOneShotCloseScreen", n => { if (ScreenOf(n) is { IsClosed: false } s) s.Close(n.Bool("IsDirect") ? -4 : -1); });
         _steps["SeqOneShotUnloadScreen"] = new(n => { if (ScreenOf(n) is not { } s) return true; if (n.Bool("IsUnloadRequest")) return Screens.RequestUnload(s.Hash); Screens.Unload(s.Hash); return true; });
@@ -252,8 +253,9 @@ public sealed class SequenceNodes(MainSequence sequence, SequenceComponent compo
     {
         SequenceNode.Work masks = n =>
         {
-            var (pressed, released, held) = sequence.Inputs.Buttons(); n.SetPointer("ControllerHoldMask", held); n.SetPointer("ControllerTrigMask", pressed); n.SetPointer("ControllerReleaseMask", released);
-            n.SetPointer("ControllerRepeatMask", default(PadButtons)); n.SetPointer("ControllerTrigWithRepeatMask", pressed); return true;
+            if (!sequence.Inputs.HasController) return false;
+            var (pressed, released, held) = sequence.Inputs.Buttons(); var again = sequence.Inputs.RepeatedButtons(); n.SetPointer("ControllerHoldMask", held); n.SetPointer("ControllerTrigMask", pressed); n.SetPointer("ControllerReleaseMask", released);
+            n.SetPointer("ControllerRepeatMask", again); n.SetPointer("ControllerTrigWithRepeatMask", pressed | again); return true;
         };
         _steps["SeqQueryControllerGetMask"] = new(masks, masks);
         foreach (string s in (string[])["Trig", "Hold"])

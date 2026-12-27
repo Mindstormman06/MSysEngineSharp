@@ -21,6 +21,7 @@ public sealed class FrameTime
 
     /// <summary>In frames of 1/30 s, with the time rate.</summary>
     public float DeltaFrame { get; private set; }
+    internal void SetForCheck(float frames) => DeltaFrame = frames;
     /// <summary>In seconds, with the time rate.</summary>
     public float DeltaTime { get; private set; }
     /// <summary>In frames of 1/30 s, without it.</summary>

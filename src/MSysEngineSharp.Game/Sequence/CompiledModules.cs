@@ -28,7 +28,7 @@ internal static class CompiledModules
 /// <summary>_LocalModule_cf31571495c4: while the player plays, says what comes next (0x710109db80). The names of flags that only the hash is known of are left as they are.</summary>
 internal sealed class MainSelectorNode(AIContext context, AINode data, MainSequence sequence) : AIElement(context, data)
 {
-    private const uint IsBusy = 0xc3b4f7e8, OpensPlusMenu = 0xba6921d6, OpensMinusMenu = 0x1ebc8dcd, CanOpenMinusMenu = 0xb0e23924, OpensMapLater = 0x62c0fa3a, UsesAbility = 0xf6e7eacd, AutoBuild = 0x843288e6;
+    private const uint IsBusy = 0xc3b4f7e8, OpensPlusMenu = 0xba6921d6, OpensMinusMenu = 0x1ebc8dcd, CanOpenMinusMenu = 0xb0e23924, OpensMapLater = 0x62c0fa3a, UsesAbility = 0xf6e7eacd, AutoBuild = 0x84328ce6;
     private static readonly uint Counter = Murmur3.Hash("Sequence_SpecialPowerShortcutOpenCounter"), Map = Murmur3.Hash("Map"), GameOverTrig = Murmur3.Hash("IsGameOverTrig"), PlayerStatus = Murmur3.Hash("PlayerStatus");
     private static readonly uint[] Abilities = [.. ((string[])["Obj_UltraHand", "Obj_OneTouchBond", "Obj_Tooreroof", "Obj_ReverseRecorder", "Obj_Camera", "Obj_AutoBuilder"]).Select(s => Murmur3.Hash(s))];
     private int _plus, _minus, _special, _over, _event, _film, _build, _gimmick, _none, _later; private bool _waits;
@@ -41,6 +41,8 @@ internal sealed class MainSelectorNode(AIContext context, AINode data, MainSeque
     protected override void Enter(in AIStep step) => Select();
     protected override void Update(in AIStep step) => Select();
 
+    internal void Check(AIStep step) => Update(step);
+    internal string StateForCheck => $"{Child} {(_waits ? 1 : 0)} {(_waits ? _later : "-")}";
     private GameDataMgr Data => sequence.Data!;
     private bool Is(uint flag) => Data.TryGet(GameDataType.Bool, flag, out bool v) && v;
 
@@ -64,7 +66,7 @@ internal sealed class MainSelectorNode(AIContext context, AINode data, MainSeque
     {
         if (!Data.TryGet(GameDataType.Bool, IsBusy, out bool busy)) return false;
         var inputs = sequence.Inputs; ulong ui = inputs.UIFlags; bool Ui(int bit) => (ui >> bit & 1) != 0;
-        var (pressed, released, _) = inputs.Buttons(); bool Pressed(PadButtons b) => (pressed & b) != 0; bool chosen = false;
+        var (pressed, released, _) = inputs.HasController ? inputs.Buttons() : default; bool Pressed(PadButtons b) => (pressed & b) != 0; bool chosen = false;
         if (!busy)
         {
             if (_waits) chosen = Go(_later);

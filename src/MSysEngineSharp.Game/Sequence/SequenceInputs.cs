@@ -19,6 +19,10 @@ public class SequenceInputs
     public Func<string, string?> PressedButton { get; set; } = _ => null;
     /// <summary>What the player pressed and let go of in this frame, and what is held.</summary>
     public Func<(PadButtons Pressed, PadButtons Released, PadButtons Held)> Buttons { get; set; } = () => default;
+    /// <summary>What counts as pressed again as it is held for long.</summary>
+    public Func<PadButtons> RepeatedButtons { get; set; } = () => default;
+    /// <summary>False: there is no controller, and nothing asks for its buttons.</summary>
+    public bool HasController { get; set; } = true;
     /// <summary>GameUIModule +0x610: bits that many parts of the game set, such as the player. Bit 0x23: something has to end before a menu can open.</summary>
     public ulong UIFlags { get; set; }
     /// <summary>GameUIModule +0x659.</summary>
@@ -48,6 +52,7 @@ public sealed class SequenceEvents(SequenceInputs inputs)
     /// <summary>+0x58. null: none.</summary>
     public string? Current { get; private set; }
     public int CurrentType => Current is { } c ? inputs.EventType(c) : 0;
+    internal void SetForCheck(string? current, bool isRequested) { Current = current; IsRequested = isRequested; }
     /// <summary>+0xb0: while a name is here, no other event can come.</summary>
     public string BootEvent { get; private set; } = "";
 
