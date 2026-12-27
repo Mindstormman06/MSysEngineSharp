@@ -46,6 +46,11 @@ public sealed partial class BancLoadMgr
         _actors.PreActors.Ignite(sets.Static); _actors.PreActors.Ignite(sets.Dynamic); f.State = Ignited;
     }
 
+    /// <summary>UpdatePrefabStatus (0x7101956084), as ExecuteRequestUnloadBossVehicle has it: a prefab is to go.</summary>
+    /// <param name="later">Its maps are looked after until they are gone. Without this the one who asks has to ask again until the answer is true.</param>
+    /// <returns>True: both of its maps are gone, and it too. Null: there is none with this number.</returns>
+    public bool? UnloadPrefab(int id, bool later) => Remove((byte)id, later ? Goes : Leaves);
+
     private static string Cut(string path) => path.Length > 159 ? path[..159] : path;      // the room there is for it
     private (BancEntity Static, BancEntity Dynamic) MapsOf(int slot) { int first = _scene!.PrefabEntity; return (_banc[first + slot], _banc[first + PrefabRoom + slot]); }
     private (int Static, int Dynamic)? Sets(Prefab f) { var (s, d) = MapsOf(f.Slot); return !s.IsLoaded || !d.IsLoaded || s.Set == BancEntity.NoSet || d.Set == BancEntity.NoSet ? null : (s.Set, d.Set); }

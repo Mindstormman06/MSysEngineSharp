@@ -22,7 +22,7 @@ class RequestExe(P.Exe):
         super().__init__(); u = s.u; s.pool0 = s.pool = 0x7700000000; u.mem_map(s.pool, 0x400000); u.mem_map(T, 0x1000); u.mem_write(T, RETURN * 0x400); s.x = lambda i: u.reg_read(X[i]); s.ret = lambda v=0: u.reg_write(X[0], v & 0xffffffffffffffff)
         def stub(a, f): u.mem_write(a, RETURN); u.hook_add(UC_HOOK_CODE, lambda *_: f(), begin=a, end=a)
         for a in LEFT_OUT: stub(a, s.ret)
-        stub(QUEUE, s._queue); stub(ACQUIRE, s._acquire); stub(CANCEL, lambda: s.log.append('cancel')); stub(MAKE_PROC, s._make); stub(INIT_PROC, lambda: s.ret(s.x(0))); [stub(a, lambda: (s.log.append('wake'), s.ret(1))) for a in (WAKE_UP, WAKE_UP2)]; stub(VISIBLE, lambda: s.log.append('visible')); [stub(0x7100000000 + a, lambda: s.w(s.x(0), s.q(s.x(1)))) for a in (0xabcc68, 0xabe73c)]
+        stub(QUEUE, s._queue); stub(ACQUIRE, s._acquire); stub(CANCEL, lambda: s.log.append('cancel')); stub(MAKE_PROC, s._make); stub(INIT_PROC, lambda: s.ret(s.x(0))); stub(WAKE_UP, lambda: (s.log.append('wake %x' % (s.x(1) & 0xffffffff)), s.ret(1))); stub(WAKE_UP2, lambda: (s.log.append('wake %x' % (1 << s.x(1))), s.ret(1))); stub(VISIBLE, lambda: s.log.append('visible')); [stub(0x7100000000 + a, lambda: s.w(s.x(0), s.q(s.x(1)))) for a in (0xabcc68, 0xabe73c)]
         u.hook_add(UC_HOOK_CODE, s._trap, begin=T, end=T + 0xfff); s.kinds = names; s.w(s.tls, s.table(0x800)); s.w(s.q(G_GAME), s.zero(0x400)); s.w(s.q(G_RES), s.zero(0x100)); s.w(s.q(G_PROCS), s.zero(0x600)); s.pool0 = s.pool; s.top = s.q(s.heap + 0x40); s.W(s.q(G_ACTOR_GUARD), 'B', 1)
     def W(s, a, f, *v): s.u.mem_write(a, struct.pack('<' + f, *v))
     def _trap(s, u, a, n, d):
@@ -57,14 +57,14 @@ class RequestExe(P.Exe):
         # the PreActor that is handed in, or none
         kind = r.choice(['-', '-', '-', 'own', 'map', 'map']); p = 0; own = [r.getrandbits(1) for _ in range(2)]; flags = over = 0
         if kind != '-':
-            p = s.zero(0x110); flags = 0x10 | own[0] << 6 | r.choice([0, 0, 0x4000000]) | r.choice([0, 0x40000]) | r.choice([0, 0x2000, 0x2800]) | (0x400000 if kind == 'own' else 0); s.w(p + 0x18, info); W(p + 0x98, 'I', flags); W(p + 0xa4, 'i', -1 if kind == 'own' else 2); W(p + 0x40, '3f', 1, 2, 3); W(p + 0x4c, '9f', 1, 0, 0, 0, 1, 0, 0, 0, 1); W(p + 0x70, '3f', 1, 1, 1); W(p + 0x14, 'I', 0xffc00000); over = r.choice([0, 0, 7])
+            p = s.zero(0x110); flags = 0x10 | own[0] << 6 | r.choice([0, 0, 0x4000000]) | r.choice([0, 0x40000]) | r.choice([0, 0x2000, 0x2800]) | (0x400000 if kind == 'own' else 0) | (r.getrandbits(32) & ~0x400000 if r.random() < .4 else 0); s.w(p + 0x18, info); W(p + 0x98, 'I', flags); W(p + 0xa4, 'i', -1 if kind == 'own' else 2); W(p + 0x40, '3f', 1, 2, 3); W(p + 0x4c, '9f', 1, 0, 0, 0, 1, 0, 0, 0, 1); W(p + 0x70, '3f', 1, 1, 1); W(p + 0x14, 'I', 0xffc00000); over = r.choice([0, 0, 7])
             if over: s.w(p + 0xd0, s.put(struct.pack('<Q', over)) | 1)
         # how it is asked for
         sync = r.random() < .4; q = r.random() > .12; a = 0; words = '-'; parents = ['-'] * 3
         if q:
             bits = r.randrange(8); m = [r.random() < .3 for _ in range(6)]; mk = r.randrange(4); parents = [r.choice(['-', '-', 'n', '0', '1', '1']) for _ in range(3)]; a = s.zero(0x100); place = [r.randrange(-50, 50) for _ in range(12)]
             W(a, '12f', *place); W(a + 0x30, '3f', 2, .5, 3); W(a + 0x90, 'B', bits); has = r.random() < .5; how = r.random() < .5
-            iname = r.choice(['', '', 'Name1']); new = r.choice([0, 0, 3]); s.w(a + 0x40, s.text(iname)); s.w(a + 0x58 + 8 * r.randrange(2), s.put(struct.pack('<Q', new)) if new else 0); W(a + 0x48, '4B', m[0], m[1], m[2], m[3]); W(a + 0x4c, '4B', how, has, m[4], m[5]); W(a + 0x53, 'B', r.randrange(2)); s.w(a + 0x80, mk)
+            iname = r.choice(['', '', 'Name1', 'N']); new = r.choice([0, 0, 3]); s.w(a + 0x40, s.text(iname)); s.w(a + 0x58 + 8 * r.randrange(2), s.put(struct.pack('<Q', new)) if new else 0); W(a + 0x48, '4B', m[0], m[1], m[2], m[3]); W(a + 0x4c, '4B', how, has, m[4], m[5]); W(a + 0x53, 'B', r.randrange(2)); s.w(a + 0x80, mk)
             for j, c in enumerate(parents):
                 if c == '-': continue
                 o = s.zero(0x700); s.w(o, s.table(0)); s.w(o + 0x1a8, s.zero(0x80)); s.is_actor[o] = 1; s.w(a + 0x68 + 8 * j, o); s.hold[o] = c

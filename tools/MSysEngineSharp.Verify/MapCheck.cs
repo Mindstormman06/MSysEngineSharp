@@ -85,6 +85,7 @@ sealed class MapCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
             case "R": { var f = a[2..].Select(x => int.Parse(x) / 4f).ToArray(); _prefabs = true; _asked.Add($"number {_load.RequestCreatePrefab("Work/Banc/Scene/Prefab/" + Names[N(0)], Matrix34.Make(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11]))}"); break; }
             case "Q": _made = new([N(1) != 0, N(2) != 0]); _asked.Add($"state {(int)_load.GetPrefabState(N(0))}"); break;
             case "I": _load.IgnitePrefab(N(0)); break;
+            case "G": _asked.Add($"unload {(_load.UnloadPrefab(N(0), N(1) != 0) is { } gone ? gone ? "1" : "0" : "-")}"); break;
             case "D": { var p = Part(N(0), 0, N(1) != 0 ? _far! : _plain!); ((PreActor?[])_load.FarDungeons)[N(0)] = p; if (N(2) != 0) Part(N(0) + 4, 0, _plain!).Link(p, "Reference"); break; }
             case "N": if (_load.DungeonFrames.Count < 32) _load.AddDungeonFrame(Part(8 + _frames++, (uint)N(0), N(1) != 0 ? _drawn! : _plain!)); break;
             case "O": { int i = N(0); _looks[i] = (N(1) != 0, N(2) != 0, N(3)); if (i < 8) break; var p = _byId[i]; p.Flags = (PreActorFlags)N(4); p.Actor = N(5) < 0 ? null : Make("d", N(5), false); p.ActorMark = p.Actor == null ? 0 : N(6); break; }

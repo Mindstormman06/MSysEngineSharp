@@ -57,6 +57,7 @@ class Walk:
             if g.random() < s.prefab / 3:
                 for _ in range(g.choice((1, 1, 2, 5))): ev.append('R %d %s' % (g.randrange(len(M.PREFABS)), ' '.join(str(g.randint(-4000, 4000)) for _ in range(12)))); s.last += 1
             for _ in range(g.choice((0, 0, 1, 3))): ev.append('Q %d %d %d' % (g.choice((s.last, g.randint(-2, s.last + 1))), g.random() < 0.8, g.random() < 0.8))
+            if g.random() < 0.12: ev.append('G %d %d' % (g.randint(max(-1, s.last - 4), s.last + 1), g.random() < 0.5))
             if g.random() < 0.2: ev.append('I %d' % g.randint(max(-1, s.last - 6), s.last + 1))
         if s.dungeon:
             for i in range(4):

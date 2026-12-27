@@ -162,6 +162,7 @@ class MapExe:
             t = r.put(('Work/Banc/Scene/Prefab/' + PREFABS[n[0]]).encode() + b'\0'); p = r.put(struct.pack('<Q', t)); a = r.put(struct.pack('<12f', *[v / 4 for v in n[1:]])); s.asked.append('number %d' % (r.call(A(0x1958c8c), s.m, p, a) & 0xff)); s.prefabs = True
         elif k == 'Q': s.made = n[1:]; s.asked.append('state %d' % (r.call(A(0x1958d7c), s.m, n[0]) & 0xffffffff)); s.made = []
         elif k == 'I': r.call(A(0x19590dc), s.m, n[0])
+        elif k == 'G': g = r.put(bytes(16)); r.u.reg_write(UC_ARM64_REG_X8, g); r.call(A(0x1956084), s.m, n[0] & 0xff, n[1]); g = r.i(g); s.asked.append('unload %s' % ('-' if not g >> 8 & 1 else g & 1))
         elif k == 'D':
             p = s.part(n[0], 0, 0x10 * n[1]); s.w(s.m + 0xebc0 + 8 * n[0], p); l = s.links + 0x20 * n[0]
             if n[2]: W(p + 0xf4, 'I', n[0]); W(l, 'II', 0x7fffffff, 0x7fffffff); s.w(l + 8, s.part(n[0] + 4, 0, 0), p, s.reference)

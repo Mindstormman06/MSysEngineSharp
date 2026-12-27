@@ -16,7 +16,7 @@ sealed class RequestCheck : IActorPlacement
 {
     sealed class Mgr(ModuleSystem s, BaseProcMgr p, Action<string> say) : ActorMgr(s, p, () => (0, 0)) { protected internal override void UpdateVisibility(PreActor p) => say("visible"); }
 
-    sealed class Woken(ActorArg arg) : ActorBase(null!, arg) { internal Action<string>? Say; protected internal override void OnRequestCancelSleep(int reason, object? arg) => Say!("wake"); }
+    sealed class Woken(ActorArg arg) : ActorBase(null!, arg) { internal Action<string>? Say; protected internal override void OnRequestCancelSleep(int reason, object? arg) => Say!($"wake {1 << reason:x}"); }
 
     static uint Crc(ReadOnlySpan<byte> d) { uint c = ~0u; foreach (byte b in d) { c ^= b; for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xedb88320 ^ c >> 1 : c >> 1; } return ~c; }
 
@@ -60,7 +60,7 @@ sealed class RequestCheck : IActorPlacement
         static int Bit(bool b) => b ? 1 : 0;
         procs.Requests.Taker = (q, k) => { Note(q, ((int)k).ToString()); return takes; };
         // it sleeps for two reasons; the one is to be taken back
-        var actor = JudgeCheck.New<Woken>(); actor.Say = Say; JudgeCheck.Put(JudgeCheck.Put(actor, "State", ProcessState.Initializing), "Flags", (ProcessFlags)3); procs.Maker = q => { Note(q, "now"); return end == 2 ? actor : null; };
+        var actor = JudgeCheck.New<Woken>(); actor.Say = Say; JudgeCheck.Put(JudgeCheck.Put(actor, "State", ProcessState.Initializing), "Flags", (ProcessFlags)0x7ff); procs.Maker = q => { Note(q, "now"); return end == 2 ? actor : null; };
         ActorCreateResult result; if (now) m.Create(name, out result, r, p); else result = m.RequestCreate(name, r, p);
         if (unit is { Status: UnitStatus.Free } && !_log.Contains("cancel")) _log.Add("cancel");
         var o = new List<string> { $"= gives {(int)result}" + (last != null ? $" asked {fills}" : "") }; Show(got != null ? "then" : "now");
