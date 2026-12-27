@@ -44,7 +44,7 @@ public sealed partial class BancLoadMgr
             var p = holes[13]; float x = at.X - p.Position.X, z = at.Z - p.Position.Z, d2 = x * x + z * z, up = by.Y - (p.LoadMax.Y + -200), down = by.Y - p.LoadMin.Y; const ulong bit = 1UL << 41;
             bool see = layer < 8 && !paused && ((seen & bit) != 0 ? StaysSeen(41, d2, up, down, 150) : InCone(d2, up, 22500, 0.3025f) || d2 < 22500 && up < 0 && down > 0); if (see) seen |= bit; else seen &= ~bit;
         }
-        Maps.VisibleHoles = seen; World.Preload();
+        Maps.VisibleHoles = seen; StepBundles(holes.Count, at, paused);
 
         int now = CurrentHole; if (now < 0 || !Inside(holes[now < holes.Count ? now : 0]))
         {

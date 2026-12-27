@@ -46,8 +46,8 @@ public class MapWorld(ActorMgr actors)
     /// <summary>StaticCompoundBodyMgr (component 9): the collision of chasms, skies and caves, for which there is a file of its own.</summary>
     /// <param name="kind">"DeepHole", "Sky", "Castle" or "Cave".</param><param name="name">Of the map.</param><param name="load">Or it is let go.</param>
     public virtual void SetCollision(string kind, string name, bool load) => Missing("the collision of chasms, skies and caves", 0);
-    /// <summary>Resources that are loaded in advance when a chasm comes into sight.</summary>
-    public virtual void Preload() => Missing("resources that are loaded in advance", 0);
+    /// <summary>The three preloaders at +0x130, +0x1428 and +0x27b8: a list of things to load ahead of time is wanted now, or not any more. The exe reads the list, loads what is in it bit by bit on two threads, and keeps it.</summary>
+    public virtual void Preload(Bundle bundle, bool load) => Missing("files that are loaded ahead of time", 0);
     /// <summary>TryEmitHideUnloadXLink (0x7101956560): the mist that hides that the other field is being loaded. False: there is none, and nothing waits for it.</summary>
     /// <param name="at">The middle of the chasm, at the height that the exe has a table for.</param>
     public virtual bool ShowMist(Vector3 at) => Missing("the mist in a chasm", false);

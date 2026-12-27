@@ -1,7 +1,7 @@
 # Runs the map loading of the TotK 1.2.1 exe in whole frames: game::scene::component::BancLoadMgr, made with its own constructor and setup from a GameBancParam of the romfs, on a made-up engine::banc::BancModule.
 # The exe's own are BancLoadMgr::update with all that belongs to it, and asking for, giving back and destroying of the maps in the module.
 # Made up are when a file is there and when a map is gone, what the player does, the game data, and all that lies outside: terrain, forest, caves, models, effects, and the actors that stand for the sky islands.
-import sys, os, struct, json, hashlib
+import sys, os, struct, json, hashlib, math
 LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'MSysROMSharp', 'tools', 'ParamSchema')
 sys.path.insert(0, LIB)
 import ppref
@@ -11,7 +11,7 @@ A = lambda x: 0x7100000000 + x
 CTOR, SETUP, UPDATE, FINISH, ON_THREAD = A(0x130227c), A(0xed3214), A(0xb12044), A(0x120176c), A(0x195d708)
 G = {n: A(0x4600000 + x) for n, x in dict(module=0x2fce0, data=0x2e3d8, place=0x2f748, pre=0x2e3c8, actors=0x2e3f8, procs=0x2ded8, events=0x2e3e8, world=0x2e148, vfr=0x2df08, caves=0x30030, forest=0x30028, tera=0x2efb0, culling=0x302e0,
      cull2=0x2f668, compose=0x2e188, reset=0x2f3a0, system=0x2fd48, pool=0x2f290, size=0x2f298, rails=0x31648).items()}
-NOTHING = [A(x) for x in (0xb1b3e4, 0xb1c280, 0xb1ec34, 0xb1fa00, 0x1955dec, 0x1956668, 0xbbcbc4 - 0, 0xbbcc34, 0xd7427c, 0x1054b28, 0x19568b8, 0xb232c4, 0x1956f4c, 0x7b6734, 0x1957d70, 0x1959800, 0x1959814, 0x1956c80, 0x1956e4c, 0x8cb22c, 0x8cb504, 0xb92780,
+NOTHING = [A(x) for x in (0xb1b3e4, 0xb1c280, 0xb1fa00, 0x1955dec, 0x1956668, 0xbbcbc4 - 0, 0xbbcc34, 0xd7427c, 0x1054b28, 0x19568b8, 0xb232c4, 0x1956f4c, 0x7b6734, 0x1957d70, 0x1959800, 0x1959814, 0x1956c80, 0x1956e4c, 0x8cb22c, 0x8cb504, 0xb92780,
            0x1156f34, 0x936ebc, 0xb22298, 0xc514fc, 0xc52800, 0xc528f0, 0x823060, 0x19597e8, 0x1955c40, 0x1959754, 0x1156b98, 0x1957ec4, 0x13e61a0, 0x1959878, 0x1955f80, 0x76f8f0, 0x91ee94, 0x91fcf0, 0xab91a8)]
 PREFABS = ['A.bcett.json', 'Sub/B_Set.bcett.json', 'NoDot', 'Dots.in.it', 'L' * 134 + '.bcett.json', 'M' * 120 + '.bcett.json']
 ENTITIES, SIZE, PLACE, NO_SET, NAN = 1011, 0xf200, 0x2e0, -0x80000000, float('nan')
@@ -59,6 +59,11 @@ class MapExe:
         on(0xb229d0, load); on(0xb1e508, lambda: (s.destroy((x(0) - s.entities) // PLACE), ret()))
         def center(): u.mem_write(x(1), bytes([1, s.answer('sky')])); say('ground ' + hx(*[struct.unpack('<f', struct.pack('<I', u.reg_read(UC_ARM64_REG_S0 + k) & 0xffffffff))[0] for k in range(3)])); ret()
         on(0xd42b40, center)
+        def ahead():
+            m = s.m; now = set(); P = lambda i: 'DeepHole_%d' % i if i < 41 else "DeepHole_13'" if i == 41 else 'CeilingClipper_%d' % (i - 42) if i < 59 else 'HotSpot_%d' % (i - 59); Q = lambda i: 'DeepHole_%d' % i if i < 41 else 'CeilingClipper_%d' % (i - 41)
+            for k, base, n, f in ((0, 0x130 + 0x1f5, 69, P), (1, 0x1428 + 0x54d, 58, Q), (2, 0x27b8 + 0x785, 58, Q)): mem = bytes(u.mem_read(m + base, 0x40 * n)); now |= {'%d %s' % (k, f(i)) for i in range(n) if mem[0x40 * i]}
+            [say('ahead %s %s' % ('+' if x in now else '-', x)) for x in now ^ s.ahead]; s.ahead = now; ret()
+        on(0xb1ec34, ahead)
         # small maps that are asked for by number. What their actors do is made up here, and compared in beginreference.py
         on(0x1955f80, lambda: (say('turn %d' % (x(1) & 0xffffffff)), ret()))
         on(0x1959230, lambda: (s.asked.append('ignite %d' % (x(1) & 0xffffffff)), ret()))
@@ -114,7 +119,7 @@ class MapExe:
         s.obj = r.put(b'\0' * 0x200); s.w(s.obj, s.vt); comps = [0] * 64; comps[9] = comps[29] = comps[51] = s.obj; c = r.put(struct.pack('<64Q', *comps)); s.scene = r.put(b'\0' * 0x100); W(s.scene + 0x50, 'i', 64); s.w(s.scene + 0x58, c)
         s.task = r.put(b'\0' * 32); s.pause = r.put(b'\0' * 0x20); t = r.put(b'\0' * 0x40); s.w(t, r.put(struct.pack('<I', 0xc67e547e)), r.put(b'\0' * 16)); W(t + 0x14, 'I', 1); s.w(s.pause + 0x10, t)
         # the exe never sets the three words at +0xc2a0 before it reads them: what the memory held before counts. -1 is what they are when there is none
-        s.nothing = r.put(b'\0' * 0x80); s.m = r.alloc(SIZE); u.mem_write(s.m, b'\0' * SIZE); r.call(CTOR, s.m, r.put(b'\0' * 16), s.scene); s.W(s.m + 0xc2a0, '3i', -1, -1, -1); r.call(SETUP, s.m); s.last = {}
+        s.nothing = r.put(b'\0' * 0x80); s.m = r.alloc(SIZE); u.mem_write(s.m, b'\0' * SIZE); r.call(CTOR, s.m, r.put(b'\0' * 16), s.scene); u.mem_write(s.m + 0xc300, bytes(u.mem_read(A(0x38234e8), 0xcc))); u.mem_write(s.m + 0xc3d0, bytes(u.mem_read(A(0x38235b4), 0xc8))); s.ahead = set(); s.W(s.m + 0xc2a0, '3i', -1, -1, -1); r.call(SETUP, s.m); s.last = {}
     # ---- a PreActor that is part of an island's far model
     def merge(s, sky, n, flags):
         r = s.r; p = r.put(b'\0' * 0x100); s.W(p + 0x98, 'I', flags); s.names[p] = 'p%d.%d' % (sky, n); s.valid[p] = 1; k = s.m + 0xc7e0 + sky * 0x58; head = k + 0x28; off = r.i(k + 0x3c); node = r.put(b'\0' * 0x40); s.w(node + 0x10, p); last = r.q(head)

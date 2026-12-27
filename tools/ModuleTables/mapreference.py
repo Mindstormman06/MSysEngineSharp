@@ -14,7 +14,7 @@ class Walk:
     def __init__(s, e, seed):
         s.e = e; s.g = random.Random(seed); g = s.g; s.field = g.random() < 0.93; s.path = FIELD if s.field else g.choice(OTHERS); e.begin(s.path); s.out = []; r = e.r
         s.marks = [[struct.unpack('<15f', r.u.mem_read(l + 0x60 * i + 0x10, 60)) for i in range(n)] for n, l in zip(e.counts, e.lists)]; s.flags = [r.i(e.lists[3] + 0x60 * i + 0x50) & 0xffffffff for i in range(e.counts[3])]
-        s.quick = g.choice((0.05, 0.2, 0.5, 1)); s.yes = g.choice((1, 0.9, 0.6)); s.at = None; s.goal = (0, 0, 0); s.steps = 0; s.bools = set(); s.base = None; s.left = 0; ev = []; s.kind = g.choice((0, 0, 0, 1, 2, 2, 2, 3, 4)); s.hides = 2; s.prefab = g.choice((0, 0, 0.05, 0.3, 1)); s.last = 0
+        s.quick = g.choice((0.05, 0.2, 0.5, 1)); s.yes = g.choice((1, 0.9, 0.6)); s.at = None; s.goal = (0, 0, 0); s.steps = 0; s.bools = set(); s.base = None; s.left = 0; ev = []; s.kind = g.choice((0, 0, 0, 1, 2, 2, 2, 3, 4)); s.hides = 2; s.prefab = g.choice((0, 0, 0.05, 0.3, 1)); s.last = 0; s.ahead = g.random() < 0.25
         if s.field:
             for i in g.sample(range(e.counts[0]), g.choice((0, 3, 10))):
                 for n in range(g.randint(1, 3)): ev.append('M %d %d %d' % (i, n, g.choice((0, 0, 0, 0x80, 0x100000, 0x400, 0x40000, 0x100))))
@@ -30,6 +30,10 @@ class Walk:
             else: s.goal = tuple((lo[j] + hi[j]) / 2 + g.uniform(-1, 1) * w * (hi[j] - lo[j]) / 2 for j in range(3))
             if k == 2 and g.random() < 0.5: s.goal = (s.goal[0], g.choice((-700, -300, 100, 400)) + g.uniform(-150, 150), s.goal[2])
             if k == 0 and g.random() < 0.3: s.goal = (s.goal[0], s.goal[1] - g.uniform(100, 1100), s.goal[2])
+        if s.field and s.ahead and g.random() < 0.6:       # the places with a list of things to load ahead of time
+            i = g.randrange(27); q = lambda a, k: struct.unpack('<%df' % k, s.e.u.mem_read(s.e.m + a, 4 * k)); m = q(0xc300 + 12 * i, 3) + (g.choice((50, 60, 200, 210)), 0) if i < 17 else q(0xc3d0 + 20 * (i - 17), 5)
+            w = m[3] * g.choice((0.5, 1, 1, 1.75, 2)) + g.uniform(-12, 12); a = g.uniform(0, 6.2832); y = m[1] + g.choice((0, m[4], g.uniform(0, 1) * m[4])) + g.uniform(-15, 15) * g.choice((1, 1, 14)); s.goal = (m[0] + w * M.math.cos(a), y, m[2] + w * M.math.sin(a))
+            if i == 26 and g.random() < 0.5: s.goal = (-250 + g.uniform(-40, 40), y, 300 + g.uniform(-40, 40))
         s.steps = g.choice((0, 0, 3, 8, 20)); s.left = s.steps + g.randint(1, 8)
         if s.field and g.random() < 0.12: s.bools ^= {s.e.extend}
         if s.field and g.random() < (0.15 if M.Forced not in s.bools else 0.7): s.bools ^= {M.Forced}
