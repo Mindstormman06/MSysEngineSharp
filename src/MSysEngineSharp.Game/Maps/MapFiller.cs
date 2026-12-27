@@ -14,6 +14,10 @@ public sealed class MapFiller(ActorMgr actors, ActorPresenceJudge judge) : IMapG
     private static readonly uint SageOfFireFlag = Murmur3.Hash("SageOfFire_IsAfter_TouchSecretStone_Exp");
     // lists of the save data, by the number of the map: the bits 5 to 7 of the judge
     private static readonly uint[] Lists = [0xce0c4dfe, 0x9c549e51, 0xed6b585d]; private const ulong NoFrame = 0xee2c180b55c35591;
+    // the actors that also calculate while the game loads
+    private static readonly HashSet<ulong> LoadingPause = [0x489c63d289b18e4, 0x930a56eb0aae550, 0x10bb5ae5293cc5e8, 0x126b36e1d7280835, 0x17087f0738e506fa, 0x198d311897942a22, 0x413b2fa68102e320, 0x66a6a58e353840f6,
+        0x8979892f05965178, 0x89d6b0175ebf92f4, 0x8e0cc9b0a09c7253, 0x9b24a489025ffe06, 0x9d23ec01dc6946fb, 0xa69a3fd72a90db89, 0xae077eae423ef0fb, 0xb0f33908b2f6dbd4,
+        0xb22cc9f3e50e6816, 0xbe273027b96daa53, 0xbf8719e1541cbe71, 0xcd91999ebb15fb0d, 0xde40929136416f9a, 0xe11c578b2e517ee8, 0xf6f8fa99abb168f0, 0xfb600d4810679902];
     private BancLoadMgr? _maps;
 
     /// <summary>The game data. Null: nothing in it counts.</summary>
@@ -61,7 +65,7 @@ public sealed class MapFiller(ActorMgr actors, ActorPresenceJudge judge) : IMapG
         }
         if (Dragons.Dragons.Contains((info.Name, a.Name))) { p.Flags |= (PreActorFlags)4; p.Judge |= (PreActorJudge)0x40000; Missing("the dragons, which have a manager of their own"); }
         if (Dragons.Others.Contains((info.Name, a.Name))) p.Flags |= (PreActorFlags)4;
-        if (a.IsForLoadingPause) { p.TraverseKinds |= 4; more |= 0x4000; }
+        if (LoadingPause.Contains(p.Hash)) { p.TraverseKinds |= 4; more |= 0x4000; }
         p.MoreFlags = more; judge.Format(p);
     }
     private void SetAbsent(PreActor p, bool absent)

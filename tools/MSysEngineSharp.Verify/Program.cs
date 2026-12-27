@@ -22,6 +22,7 @@ if (args.Length > 1 && args[0] is "--gameactors" or "--sleepingactors") return A
 if (args.Length > 1 && args[0] == "--placement") return PlacementCheck.Run(args);
 if (args.Length > 1 && args[0] == "--presence") return JudgeCheck.Run(args);
 if (args.Length > 1 && args[0] == "--maps") return MapCheck.Run(args);
+if (args.Length > 1 && args[0] == "--fill") return FillCheck.Run(args);
 if (args.Length > 1 && args[0] == "--romactors") return RomActorCheck.Run(args);
 if (args.Length > 1 && args[0] == "--runner") return RunnerCheck.Run(args);
 if (args.Length > 1 && args[0] == "--scenes") return SceneCheck.Run(args);
