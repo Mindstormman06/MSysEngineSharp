@@ -44,7 +44,7 @@ public class ActorModule(ModuleSystem system, ModuleInfo info) : StandInModule(s
         var s = arg.Settings; ushort At(int o, ushort none) => s?.TryGetNumber(o, 2, out uint v) == true ? (ushort)v : none;
         SystemJobsWithDraw = s?.TryGetNumber(0x288, 1, out uint with) == true && (with & 1) != 0; StartProcesses(ProcessSettings.From(s), At(0x28a, 0x800), At(0x28e, 0x800));
         if (s?.TryGetNumber(0x94, 4, out uint tied) == true) Actors.ConstraintGroupRoom = (int)tied; if (s?.TryGetNumber(0x98, 4, out uint pairs) == true) Actors.PairRoom = (int)pairs;
-        InitializePlacement(s); System.BetweenFrames += () => Actors.Around?.RunThread(); System.BetweenFrames += () => Processes.Requests.Run(); base.Prepare(arg);
+        if (s?.TryGetNumber(0x138, 4, out uint own) == true) Actors.DynamicRoom = (int)own; InitializePlacement(s); System.BetweenFrames += () => Actors.Around?.RunThread(); System.BetweenFrames += () => Processes.Requests.Run(); base.Prepare(arg);
     }
     internal void StartProcesses(ProcessSettings settings, int jobs, int low)
     {

@@ -86,10 +86,15 @@ public sealed class ProcessRequestQueue
     internal ProcessRequestQueue(BaseProcMgr manager, int requests, int deletes) { _manager = manager; _room = RoundUp(requests); _deleteRoom = RoundUp(deletes); }
     private static int RoundUp(int n) => n <= 0 ? 1 : (int)Math.Min(0x40000000u, global::System.Numerics.BitOperations.RoundUpToPowerOf2((uint)n));
 
+    internal void AskForCheck(int create, int delete) { for (int i = 0; i < 3; i++) { _threads[i].Asked[(int)Message.Create] = i < create; _threads[i].Asked[(int)Message.Delete] = i < delete; } }
+
     /// <summary>For the checker: a message to a thread, and that a thread takes one.</summary>
     internal Action<string>? Trace;
     /// <summary>Threads that still have something to make or to delete.</summary>
     public bool IsBusy => _messages.Count > 0;
+    /// <summary>+0xe0 and +0xe2: how many threads were asked to make or to delete and are not done yet.</summary>
+    public int Creating => _threads.Count(t => t.Asked[(int)Message.Create]);
+    public int Deleting => _threads.Count(t => t.Asked[(int)Message.Delete]);
     public int WaitingDeletes => _deletes.Count;
     public (int First, int Priority, int Last) Waiting => (_rings[0].Count, _heap.Count, _rings[1].Count);
 

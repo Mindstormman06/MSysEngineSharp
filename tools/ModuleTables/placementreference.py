@@ -50,6 +50,7 @@ def case(e, out, r, length):
         elif k < .74: do('frame')
         elif k < .85: do('ai', ai, int(r.random() < .15)); ai = (ai + 1) % 3
         elif k < .855: do('noturn', 0 if turned else 1); turned = not turned
+        elif k < .856: do('room', r.choice([0, 1, 2, 3, 1024, 1024]))
         elif k < .86: dyn.append(len(e.pre)); do('dyn', *one())
         elif k < .87: do('together', r.randrange(2))
         elif p is None: continue
@@ -59,7 +60,13 @@ def case(e, out, r, length):
                 if e.q(q + 0x20) > 3 or e.pf(q) & 0x40000 or r.random() < .1:
                     o = e.q(q + 0x20) & ~3; no = e.ano[o] if o else actors; actors += not o; do('actor', p, no, r.choice([2, 3, 4, 4, 4, 5, 6, 6, 7, 9]), r.choice(['0', '0', '100000', '400000']), '%x' % sum(1 << b for b in (1, 2, 3) if r.random() < .6), r.choice([0, 0, 0, 0, 1, 2]), int(r.random() < .05))
             elif e.q(q + 0x20) > 3 or r.random() < .2: do('gone', p, r.choice(['0', '80']))
-        elif k < .94: do('flag', p, *('%x' % (1 << r.choice([0, 1, 7, 7, 9, 10, 13, 20, 21, 25, 27, 6])) if r.random() < .6 else '0' for _ in range(2)))
+        elif k < .93:
+            busy = [x for x in alive if e.q(e.pre[x] + 0x20) > 3]
+            if busy:
+                p = r.choice(busy); n = len(e.pre); ways = r.choice([INFO_KINDS[e.infos.index(e.q(e.pre[p] + 0x18))]] * 5 + [0, 1, 2, 3, 4, 7]) | r.choice([0, 0, 0x20])
+                do('leaves', p, '%x' % r.choice([1 << 26, 1 << 26, 1 << 27, 1 << 27, 1 << 28, 1 << 28, 1 << 29, 1 << 30, 1 << 31, 3 << 26, 3 << 27, 3 << 29, r.randrange(1, 64) << 26]), ways, '%x' % r.getrandbits(22), '%x' % r.choice([0, 0x1000, r.getrandbits(16)]), r.choice(['nan', '12.5', '0']))
+                dyn.extend(range(n, len(e.pre)))
+        elif k < .945: do('flag', p, *('%x' % (1 << r.choice([0, 1, 7, 7, 9, 10, 13, 20, 21, 25, 27, 6])) if r.random() < .6 else '0' for _ in range(2)))
         elif k < .95: do('turn', p)
         elif k < .965: do('remake', p, r.choice([0, 1, 2]))
         elif k < .98: do('enable', p, r.choice([0, 1, 2]))

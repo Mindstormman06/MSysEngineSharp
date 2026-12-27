@@ -70,6 +70,7 @@ sealed class ActorCheck : ProcessCheck
         bool Ask(string name, int below, string more = "") { bool v = _c.Answer() < below; Say($"{name} {No} {Bit(v)}{more}"); return v; }
         void CalcOfAI(string name, float a, float b) { Say($"{name} {No} {B(a)} {B(b)}"); _c.Act(); }
         void Req(string name, int reason) { Say($"{name} {No} {reason}"); _c.Act(); }
+        protected internal override ProcessFlags UpdateUserState(ProcessFlags state) { Say($"updateUserState {No} {(uint)state:x}"); return 0; }
         protected override bool InitializeActor(MSysEngineSharp.Systems.EngineHeap heap)
         {
             bool ok = _c.Answer() < 9; base.InitializeActor(heap);
@@ -124,6 +125,7 @@ sealed class ActorCheck : ProcessCheck
         public void SetGoesHome() => GameFlags ^= GameActorFlags.SleepsWhenFar;
         void CalcOfAI(string name, float a, float b) { Say($"{name} {No} {B(a)} {B(b)}"); _c.Act(); }
         void Req(string name, int reason) { Say($"{name} {No} {reason}"); _c.Act(); }
+        protected internal override ProcessFlags UpdateUserState(ProcessFlags state) { Say($"updateUserState {No} {(uint)state:x}"); return 0; }
         protected override bool InitializeActor(MSysEngineSharp.Systems.EngineHeap heap)
         {
             bool ok = _c.Answer() < 9; base.InitializeActor(heap);
@@ -426,6 +428,7 @@ sealed class ActorCheck : ProcessCheck
             case "fadeSleep": Result(a!.RequestFadeOutSleep(N(1))); break;
             case "fadePause": Result(a!.RequestFadeOutPause(N(1))); break;
             case "cancelFade": Result(a!.RequestCancelFadePause(N(1))); break;
+            case "judge": new MSysEngineSharp.Maps.BancMgr(_actors, null!).JudgeActors(N(0), N(1)); break;
             case "farpause": a!.PauseFarDelete(v[1] == "1"); break;
             case "pair": if (Live(N(1)) && v[0] != v[1]) _actors.MakePair(a!, (ActorBase)_procs[N(1)]); break;
             case "tie":

@@ -12,21 +12,29 @@ TURN, REMAKE, TRY_ENABLE, SET_ALLOWED, END_TOGETHER, FORBID_TURN, ALLOW_TURN = 0
 REQUEST_ACTOR, WAKE, PRESENCE, STATUS, PROCESS, READY, VISIBILITY = 0x7100ab92cc, 0x7100aedc50, 0x71007ecfd0, 0x7100a891ac, 0x71008c6460, 0x71008cb658, 0x7100802df4
 OFF, ON, NAV, SHARE, SHARE_DEBUG, SHARE_OTHER = 0x7100751284, 0x710245a1b0, 0x710078a228, 0x7100c11eb4, 0x710122e6b0, 0x7100c11eb0
 DISABLE = 0x7100936ebc
+LEAVES_MAP, PRESENCE_CLASS, TAKEN_OVER, WATER = 0x7101406cf8, 0x7101407370, 0x7101407404, 0x710075135c
 G_COLLISION, G_NAV, G_XLINK = 0x710462e038, 0x710462df30, 0x7104634d28
 QT = 0x7b00000000       # traps of this file, 0x200 for each kind of object
-KINDS = ('judge', 'places', 'thread', 'callback', 'emptying', 'before', 'presence', 'group')
+KINDS = ('judge', 'places', 'thread', 'callback', 'emptying', 'before', 'presence', 'group', 'made')
+INFO_KINDS = (1, 1, 1, 1)
+def murmur3(b):
+    rot = lambda k: (k * 0xcc9e2d51 & 0xffffffff) << 15 & 0xffffffff | (k * 0xcc9e2d51 & 0xffffffff) >> 17
+    h = 0; n = len(b); m = n & ~3
+    for k in struct.unpack('<%dI' % (m // 4), b[:m]): h ^= rot(k) * 0x1b873593 & 0xffffffff; h = ((h << 13 | h >> 19) & 0xffffffff) * 5 + 0xe6546b64 & 0xffffffff
+    h ^= (rot(int.from_bytes(b[m:], 'little')) * 0x1b873593 & 0xffffffff) ^ n; h = (h ^ h >> 16) * 0x85ebca6b & 0xffffffff; h = (h ^ h >> 13) * 0xc2b2ae35 & 0xffffffff; return h ^ h >> 16
 
 class PlacementExe(ActorExe):
     LEFT_OUT = (); careful = False        # careful: slow, but ends what goes on forever
     ready = False
-    def hook(s, a, f): return super().hook(a, f) if s.ready or a not in (DISABLE, VISIBILITY) else None        # here the real one runs
+    def hook(s, a, f): return super().hook(a, f) if s.ready or a not in (DISABLE, VISIBILITY, UPDATE_USER_STATE) else None        # here the real one runs
     def run(s):
-        real = bytes(P.img[DISABLE - BASE:DISABLE - BASE + 4]); super().run(); s.ready = True; u = s.u; u.mem_write(DISABLE, real); u.mem_map(QT, 0x10000); u.mem_write(QT, RETURN * 0x4000); u.hook_add(UC_HOOK_CODE, s._qtrap, begin=QT, end=QT + 0xffff)
+        real = {a: bytes(P.img[a - BASE:a - BASE + 4]) for a in (DISABLE, UPDATE_USER_STATE)}; super().run(); s.ready = True; u = s.u; [u.mem_write(a, d) for a, d in real.items()]; u.mem_map(QT, 0x10000); u.mem_write(QT, RETURN * 0x4000); u.hook_add(UC_HOOK_CODE, s._qtrap, begin=QT, end=QT + 0xffff)
         def stub(a, f): u.mem_write(a, RETURN); s.hook(a, f)
         no = lambda a: s.pno.get(a, '?')
         stub(THREAD_CTOR, lambda: s.w(s.x(0), s._qt('thread'))); stub(SET_AFFINITY, lambda: None); stub(THREAD_SLEEP, lambda: None)
         stub(REQUEST_ACTOR, s._request); stub(WAKE, lambda: s.log('wake', s.ano[s.x(0)], s.x(1) & 0xffffffff)); stub(PRESENCE, lambda: s.log('presence', s.d(s.x(0) + 0xc)))
         stub(STATUS, lambda: s._say('status', (lambda d: 0 if d < 5 else 3 if d < 8 else 1)(s.answer()))); stub(PROCESS, lambda: s._say('process', int(s.answer() < 8))); stub(READY, lambda: s._say('ready', int(s.answer() < 7)))
+        stub(WATER, lambda: s.log('collision', s.x(1), s.x(2) & 1)); stub(PRESENCE_CLASS, lambda: None); stub(TAKEN_OVER, lambda: s.log('takenOver', s.presence[s.x(0)]))
         stub(VISIBILITY, lambda: s.log('visibility', no(s.x(1)))); stub(SHARE, lambda: s.log('share', s.shared[s.x(0)])); stub(SHARE_DEBUG, lambda: None); stub(SHARE_OTHER, lambda: None)
         stub(OFF, lambda: s.log('collision', s.x(2), 0)); stub(ON, lambda: s.log('collision', s.x(1), 1)); stub(NAV, lambda: s.log('nav', s.q(s.x(1)), s.x(2) & 1)); u.ctl_flush_tb()
         for g in (G_COLLISION, G_NAV, G_XLINK): s.cells[g] = s.q(g)
@@ -68,7 +76,10 @@ class PlacementExe(ActorExe):
             if k == 0x18 and s.x(1) != 0x696e6974: s.mail.append(s.x(1)); s.ret(1)
         elif kind == 'callback': s.log({0x10: 'searched', 0x18: 'forgotten'}[k])
         elif kind == 'emptying':
-            l = s.x(1); i = next(i for i, q in enumerate(s.sets) if s.q(q + 8) == s.q(l + 8)); s.log('emptying', i, s.i(l)); e = s.q(s.ai_mgr + 8) + 0x20 * i; s.w(e, s.q(e) & ~0xffffffff); u.mem_write(e + 0x10, struct.pack('<Ii', 0, -1))
+            l = s.x(1); i = next((i for i, q in enumerate(s.sets) if s.q(q + 8) == s.q(l + 8)), None)
+            if i is None: return        # a single one, away from the map
+            s.log('emptying', i, s.i(l)); e = s.q(s.ai_mgr + 8) + 0x20 * i; s.w(e, s.q(e) & ~0xffffffff); u.mem_write(e + 0x10, struct.pack('<Ii', 0, -1))
+        elif kind == 'made': pass
         elif kind == 'before':
             if k == 8: s.ret(int(s.has_before))
             elif k == 0: s.log('before', no(s.x(1)))
@@ -87,8 +98,13 @@ class PlacementExe(ActorExe):
         grid, square, nodes, found, ai, dist, kind, squares, sets, more, room, asks, interval, infos, before = v; u = s.u; ActorExe.start(s, 40, 20, 60, 60, 8, 16, 16); I = lambda t: [int(x) for x in t.split(',')]
         s.pno = {}; s.pre = []; s.ano = {}; s.act = {}; s.shared = {}; s.gno = {}; s.groups_ai = []; s.sims = []; s.radius = {}; s.presence = {}; s.mail = []; s.places_at = [None] * 3; s.seen = {}; s.link_at = []; s.has_before = before == '1'
         s.places_object = s._obj('places'); am = s.zero(0x200); s.w(am, s._obj('judge')); s.w(s.cells[G_ACTOR_MGR], am); pm = s.pm = s.zero(0x400); s.w(s.cells[G_PRE_MGR], pm)
-        c = s.zero(0x200); s.w(c + 200, s.zero(0x40)); s.w(s.cells[G_COLLISION], c); s.w(s.cells[G_NAV], s.zero(0x40)); s.w(s.cells[G_XLINK], 0); s.w(s.tls_thread if hasattr(s, 'tls_thread') else pm + 0x3f0, 0)
-        s.infos = [s.zero(0x100) for _ in range(4)]
+        c = s.zero(0x200); m = s.zero(0x300); node = s.zero(0x100); s.w(c + 200, m); s.w(m + 0x208, node, node); s.w(node, m + 0x208, m + 0x208); s.w(s.cells[G_COLLISION], c); s.w(s.cells[G_NAV], s.zero(0x40)); s.w(s.cells[G_XLINK], 0); s.w(s.tls_thread if hasattr(s, 'tls_thread') else pm + 0x3f0, 0)
+        table = s.zero(0xd8 * 4 + 0x40); s.infos = [table + 0xd8 * i for i in range(4)]; drawn = s.zero(0x40 * 4); names, ids = s.zero(32), s.zero(16); u.mem_write(ids, b'\xff' * 16)
+        for i in range(4):          # what createPreActor looks up by the name. The kinds are those of the four actors that the checker takes
+            n = b'Info%d' % i; u.mem_write(s.infos[i] + 0x14, n); u.mem_write(s.infos[i] + 0x54, b'A'); u.mem_write(s.infos[i] + 0xc0, struct.pack('<H', INFO_KINDS[i])); h = murmur3(n); j = h % 8
+            while s.d(names + 4 * j): j = (j + 1) % 8
+            u.mem_write(names + 4 * j, struct.pack('<I', h)); u.mem_write(ids + 2 * j, struct.pack('<h', i))
+        s.w(pm + 0x38, names, ids); u.mem_write(pm + 0x4c, struct.pack('<I', 8)); u.mem_write(pm + 0x70, struct.pack('<I', 4)); s.w(pm + 0x78, table); u.mem_write(pm + 0x80, struct.pack('<I', 4)); s.w(pm + 0x88, drawn); s.w(pm + 0x130, s._qt('made')); s.w(pm + 0x170, s._qt('made')); s.drawn = drawn; u.mem_write(pm + 0x100, struct.pack('<i', 1024)); s.w(pm + 0xf0, 0)
         for i, b in enumerate(I(infos)): u.mem_write(s.infos[i] + 0xbc, struct.pack('<I', (i & 1) << 20 | b << 27))
         s.renderer = s.zero(0x700); u.mem_write(s.renderer + 0x600, b'\1'); s.w(pm + 8, s.renderer); s.sets = []; per = []
         for o, t in ((0xa8, sets), (0xb8, more)):
@@ -117,7 +133,7 @@ class PlacementExe(ActorExe):
         elif n == 'place': s.places_at[I(0)] = None if v[1] == '-' else (float(v[1]), 0.0, float(v[2]))
         elif n == 'pre':        # new memory for a new map, so that the old ones are still told apart
             q = s.sets[I(0)]; k = s.d(q + 0x10); k or s.w(q + 8, s.zero(0x100 * s.d(q))); u.mem_write(q + 0x10, struct.pack('<II', k + 1, k + 1)); p = s.q(q + 8) + 0x100 * k; u.mem_write(p, bytes(0x100)); s._new_pre(p, v[1:]); u.mem_write(p + 0xa4, struct.pack('<i', I(0)))
-        elif n == 'dyn': p = s.zero(0x120); s._new_pre(p, v); s.pf(p, s.pf(p) | 1 << 22); u.mem_write(p + 0xa4, struct.pack('<i', -1)); h = pm + 0xd8; last = s.q(h); s.w(p + 0x100, last, h); s.w(last + 8, p + 0x100); s.w(h, p + 0x100)
+        elif n == 'dyn': p = s.zero(0x120); s._new_pre(p, v); s.pf(p, s.pf(p) | 1 << 22); u.mem_write(p + 0xa4, struct.pack('<i', -1)); h = pm + 0xd8; last = s.q(h); u.mem_write(pm + 0xe8, struct.pack('<i', s.i(pm + 0xe8) + 1)); s.w(p + 0x100, last, h); s.w(last + 8, p + 0x100); s.w(h, p + 0x100)
         elif n == 'link':
             k = len(s.link_at); r = s.links_at + 0x20 * k; x, y = P(0), P(1); nm = s.zero(0x20); u.mem_write(nm, v[2].encode()); s.link_at.append((x, y)); u.mem_write(r, struct.pack('<II', 0x7fffffff, 0x7fffffff)); s.w(r + 8, x, y, nm); of = [i for i, l in enumerate(s.link_at) if l[0] == x]
             if len(of) == 1: u.mem_write(x + 0xf0, struct.pack('<I', k))
@@ -158,8 +174,17 @@ class PlacementExe(ActorExe):
         elif n == 'finish': res = s.call(FINISH_DELETE, pm, I(0)) & 1
         elif n == 'actor':
             p = P(0); o = s.act.get(I(1))
-            if not o: o = s.act[I(1)] = s.zero(0x500); s.ano[o] = I(1)
+            if not o: o = s.act[I(1)] = s.zero(0x700); s.ano[o] = I(1); q = s.zero(0x40); s.w(q + 0x38, s.heap); s.w(o + 8, q)
             u.mem_write(o + 0x24, struct.pack('<II', I(2), int(v[3], 16))); u.mem_write(o + 0x440, struct.pack('<I', int(v[4], 16))); s.w(p + 0x20, o | I(5)); s.pf(p, s.pf(p) & ~0x1c0000 | 0x80000 | I(6) << 20)
+        elif n == 'room': u.mem_write(pm + 0x100, struct.pack('<i', I(0)))
+        elif n == 'leaves':     # GameActor::updateUserState. The number, the bits, what the map says: kinds, judge, more flags, further away
+            p = P(0); o = s.q(p + 0x20) & ~3; s.w(o + 0x370, p); u.mem_write(p + 0x94, struct.pack('<H', I(2))); u.mem_write(p + 0x14, struct.pack('<I', int(v[3], 16))); u.mem_write(p + 0x9c, struct.pack('<H', int(v[4], 16))); u.mem_write(p + 0x10, struct.pack('<f', float(v[5]))); u.mem_write(p + 0x70, struct.pack('<3f', 1, 2, .5))
+            own = s.q(p + 0x28); i = s.infos.index(s.q(p + 0x18)); s.w(p + 0x28, s.drawn + 0x40 * i); s.w(pm + 0xf0, 0)
+            for _ in range(4): s.w(pm + 0xf0, (lambda n: (s.w(n, s.q(pm + 0xf0)), n)[1])(s.zero(0x120)))
+            h = next((q for q in s.sets if s.i(p + 0xa4) == s.sets.index(q)), 0); refs = s.i(h + 0x18) if h else 0; s.call(LEAVES_MAP, o, int(v[1], 16)); s.w(p + 0x28, own); q = s.q(o + 0x370)
+            if q != p: k = len(s.pre); s.pre.append(q); s.pno[q] = k; s.radius[q] = s.radius[p]; s.w(q + 0x28, own); u.mem_write(q + 0xa0, struct.pack('<i', -1))       # nothing sets the last one, and nothing reads it
+            s.log('now', s.pno[q], 'refs', (s.i(h + 0x18) if h else 0) - refs, 'actor', '%x %x %x' % (s.d(o + 0x440), s.d(o + 0x5ac), s.d(o + 0x668)))
+            for x in {p: 1, q: 1}: s.log('is', s.pno[x], '%x %d %x %08x %x %x %d %d %s' % (s.q(x + 0x88), s.d(x + 0xc), s.d(x + 0x14), s.d(x + 0x10) & (0xffffffff if s.d(x + 0x10) & 0x7fffffff <= 0x7f800000 else 0x7fc00000), s.d(x + 0x9c) & 0xffff, s.d(x + 0x94) & 0xffff, s.i(x + 0xa4), int(s.q(x + 0x80) != 0), ' '.join('%08x' % y for y in struct.unpack('<15I', u.mem_read(x + 0x40, 60)))))
         elif n == 'gone': p = P(0); s.w(p + 0x20, 0); s.pf(p, s.pf(p) & ~0x1c8000 | int(v[1], 16))
         elif n == 'flag': p = P(0); s.pf(p, s.pf(p) & ~int(v[1], 16) | int(v[2], 16))
         elif n == 'turn': res = s.call(TURN, P(0)) & 0xffffffff

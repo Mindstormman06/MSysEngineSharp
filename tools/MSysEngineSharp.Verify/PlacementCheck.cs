@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using MSysROMSharp.Actor;
 using MSysROMSharp.Banc;
 using MSysEngineSharp.Maps;
+using MSysEngineSharp.Game.Actors;
 using MSysEngineSharp.Actors;
 using MSysEngineSharp.Modules;
 using MSysEngineSharp.Processes;
@@ -11,7 +12,7 @@ using MSysEngineSharp.Processes;
 /// <summary>The cases of tools/ModuleTables/placementreference.py: the search around the player, the sets of PreActors, how they get actors, and the AI groups.</summary>
 sealed class PlacementCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
 {
-    readonly Mgr _actors; readonly PlacementMgr _around; readonly List<Pre> _pres = []; readonly List<Group> _groups = []; readonly List<SimultaneousGroup> _sims = []; readonly Dictionary<int, ActorBase> _made = []; readonly ActorInfo[] _infos; readonly Vector3?[] _at = new Vector3?[3]; readonly Dictionary<string, string> _seen = []; bool _queued;
+    readonly Mgr _actors; readonly PlacementMgr _around; readonly List<PreActor> _pres = []; readonly Dictionary<PreActor, Extra> _extra = []; readonly List<Group> _groups = []; readonly List<SimultaneousGroup> _sims = []; readonly Dictionary<int, ActorBase> _made = []; readonly ActorInfo[] _infos; readonly Vector3?[] _at = new Vector3?[3]; readonly Dictionary<string, string> _seen = []; bool _queued;
     PreActorMgr All => _actors.PreActors;
 
     static int[] I(string s) => [.. s.Split(',').Select(int.Parse)];
@@ -37,26 +38,27 @@ sealed class PlacementCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
     readonly BancMgr? _maps; readonly MapFiles? _files; static readonly HashSet<string> OfPlacement = ["emptying", "searched", "forgotten", "collision", "nav", "visibility", "leave"];
     void Say(string s) { if (_maps == null || !OfPlacement.Contains(s.Split(' ')[0])) _out.Add(s); }
     int Say(string s, int v) { Say($"{s} {v}"); return v; }
-    static int No(PreActor p) => ((Pre)p).No;
+    int No(PreActor p) => _extra[p].No;
     bool Ask(string s, PreActor p, bool v) { Say($"{s} {No(p)} {Bit(v)}"); return v; }
 
-    sealed class Pre(ActorInfo info, int no) : PreActor(info) { public int No => no; public float Radius; public bool Drawn; }
-    sealed class Actor : ActorBase { public Actor() : base(null!, null!) { } }
+    sealed record Extra(int No, float Radius, bool Drawn);
+    sealed class Actor : GameActor { public Actor() : base(null!, null!) { } public string Bits => $"{(uint)ActorFlags:x} {(uint)GameFlags:x} {(UnloadsGoingDown ? 0x800000 : 0):x}"; }
     sealed class Wanted : IActorPlacement { public bool IsWanted(PreActor p) => true; public int GetPriority(PreActor p) => 0; public bool IsPresent(ActorBase a) => true; public bool IsFar(PreActor p, ActorBase a) => false; }
     sealed class Data(PlacementCheck c) : IActorGameData { public bool? GetBool(uint name, bool exp) { c.Say($"presence {name}"); return null; } }
 
     sealed class Mgr : ActorMgr
     {
         readonly PlacementCheck _c; public Mgr(PlacementCheck c, ModuleSystem s, BaseProcMgr m) : base(s, m, () => (m.Frame, m.Frame)) { _c = c; GameData = new Data(c); }
-        protected internal override void SetCollision(PreActor p, bool on) => _c.Say($"collision {PlacementCheck.No(p)} {Bit(on)}");
-        protected internal override void SetNavMesh(PreActor p, bool on) => _c.Say($"nav {PlacementCheck.No(p)} {Bit(on)}");
-        protected internal override void UpdateVisibility(PreActor p) => _c.Say($"visibility {PlacementCheck.No(p)}");
+        protected internal override void SetCollision(PreActor p, bool on) => _c.Say($"collision {_c.No(p)} {Bit(on)}");
+        protected internal override void SetNavMesh(PreActor p, bool on) => _c.Say($"nav {_c.No(p)} {Bit(on)}");
+        protected internal override void UpdateVisibility(PreActor p) => _c.Say($"visibility {_c.No(p)}");
     }
 
     sealed class Presence(PlacementCheck c, int no) : IActorPresence
     {
         public bool IsPresent => throw new NotSupportedException(); public bool IsKeptByActor => throw new NotSupportedException();
         public bool WantsSleep { get { bool v = c.Answer() >= 3; c.Say($"sleeps {no} {Bit(v)}"); return v; } }
+        public void OnTakenOver() => c.Say($"takenOver {no}");
         public void SetCalculating(bool on) => c.Say($"calculates {no} {Bit(on)}");
     }
 
@@ -113,23 +115,23 @@ sealed class PlacementCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
 
     void ITraverseJudge.OnStartTraverse(int id) => Say("starts"); void ITraverseJudge.OnEndTraverse() => Say("ends");
     TraverseState ITraverseJudge.GetTraverseState(PreActor p, TraverseKind kind) { int d = Answer(), v = d < 7 ? 0 : d == 7 ? 1 : 2; Say($"state {No(p)} {(int)kind} {v}"); return (TraverseState)v; }
-    float ITraverseJudge.GetLoadRadius(PreActor p) => ((Pre)p).Radius;
+    float ITraverseJudge.GetLoadRadius(PreActor p) => _extra[p].Radius;
     bool ITraverseJudge.ComesBack(PreActor p) => Ask("comes", p, Answer() >= 8); bool ITraverseJudge.IsWanted(PreActor p) => Ask("wanted", p, Answer() < 8); bool ITraverseJudge.ShowsModel(PreActor p) => Ask("shows", p, Answer() < 8);
     int ITraverseJudge.PositionCount => 3; Vector3? ITraverseJudge.GetPosition(int i) => _at[i];
     int IPreActorRenderer.Status { get { int d = Answer(); return Say("status", d < 5 ? 0 : d < 8 ? 3 : 1); } }
     public bool IsWaiting { get; private set; }
-    bool IPreActorRenderer.Process(TraverseGroup g) => Say("process", Bit(Answer() < 8)) != 0; bool IPreActorRenderer.IsReady(TraverseGroup g) => Say("ready", Bit(Answer() < 7)) != 0; bool IPreActorRenderer.WasDrawn(PreActor p) => ((Pre)p).Drawn;
+    bool IPreActorRenderer.Process(TraverseGroup g) => Say("process", Bit(Answer() < 8)) != 0; bool IPreActorRenderer.IsReady(TraverseGroup g) => Say("ready", Bit(Answer() < 7)) != 0; bool IPreActorRenderer.WasDrawn(PreActor p) => _extra[p].Drawn;
 
     // ---- steps ----
 
-    Pre Make(string[] v)
+    PreActor Make(string[] v)
     {
-        var p = new Pre(_infos[int.Parse(v[4])], _pres.Count) { Radius = F(v[2]), Drawn = v[6] == "1", PresenceFlag = v[7] == "0" ? 0 : 100u + (uint)_pres.Count, TraverseKinds = uint.Parse(v[1]), Flags = (PreActorFlags)X(v[0]) | PreActorFlags.IsMade }; var at = v[3].Split(',');
-        p.Transform = p.Transform with { Position = new(F(at[0]), 0, F(at[1])) }; if (v[5] == "1") p.Presence = new Presence(this, p.No); _pres.Add(p); return p;
+        int no = _pres.Count; var p = new PreActor(_infos[int.Parse(v[4])]) { PresenceFlag = v[7] == "0" ? 0 : 100u + (uint)_pres.Count, TraverseKinds = uint.Parse(v[1]), Flags = (PreActorFlags)X(v[0]) | PreActorFlags.IsMade }; var at = v[3].Split(',');
+        p.Transform = p.Transform with { Position = new(F(at[0]), 0, F(at[1])) }; if (v[5] == "1") p.Presence = new Presence(this, no); p.Hash = (ulong)no; _pres.Add(p); _extra[p] = new(no, F(v[2]), v[6] == "1"); return p;
     }
     protected override void Step(string line)
     {
-        var a = line.Split(' ')[1..]; var v = a[1..]; Pre P(int i) => _pres[int.Parse(v[i])]; int N(int i) => int.Parse(v[i]); int? result = null;
+        var a = line.Split(' ')[1..]; var v = a[1..]; PreActor P(int i) => _pres[int.Parse(v[i])]; int N(int i) => int.Parse(v[i]); int? result = null;
         if (a[0][0] == ':') result = MapStep(a[0][1..], v); else switch (a[0])
         {
             case "answers": SetAnswers(v[0]); break;
@@ -158,8 +160,15 @@ sealed class PlacementCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
             case "finish": result = Bit(All.FinishDelete(N(0))); break;
             case "actor":
                 {
-                    var p = P(0); if (!_made.TryGetValue(N(1), out var o)) { _made[N(1)] = o = (Actor)RuntimeHelpers.GetUninitializedObject(typeof(Actor)); typeof(BaseProc).GetField("<Manager>k__BackingField", Hidden)!.SetValue(o, _m); typeof(ActorBase).GetField("<Actors>k__BackingField", Hidden)!.SetValue(o, _actors); }
+                    var p = P(0); if (!_made.TryGetValue(N(1), out var o)) { _made[N(1)] = o = (Actor)RuntimeHelpers.GetUninitializedObject(typeof(Actor)); typeof(BaseProc).GetField("<Manager>k__BackingField", Hidden)!.SetValue(o, _m); typeof(ActorBase).GetField("<Actors>k__BackingField", Hidden)!.SetValue(o, _actors); typeof(ActorBase).GetField("_slots", Hidden)!.SetValue(o, new Dictionary<int, Component>()); }
                     o.State = (ProcessState)N(2); o.Flags = (ProcessFlags)X(v[3]); o.ActorFlags = (ActorFlags)X(v[4]); p.Actor = o; p.ActorMark = N(5); p.Flags = (PreActorFlags)((uint)p.Flags & ~0x1c0000u | 0x80000 | (uint)N(6) << 20); break;
+                }
+            case "room": _actors.DynamicRoom = N(0); break;
+            case "leaves":
+                {
+                    var p = P(0); var o = (Actor)p.Actor!; o.PreActor = p; p.TraverseKinds = uint.Parse(v[2]); p.Judge = (PreActorJudge)X(v[3]); p.MoreFlags = X(v[4]); p.ExtraRadius = v[5] == "nan" ? float.NaN : F(v[5]); p.Scale = new(1, 2, .5f);
+                    int before = p.Home?.ReferenceCount ?? 0; var home = p.Home; o.UpdateUserState((ProcessFlags)X(v[1])); var q = o.PreActor!; if (q != p) { _extra[q] = _extra[p] with { No = _pres.Count }; _pres.Add(q); }
+                    Say($"now {No(q)} refs {(home?.ReferenceCount ?? 0) - before} actor {o.Bits}"); foreach (var x in new[] { p, q }.Distinct()) Say($"is {No(x)} {Fields(x)}"); break;
                 }
             case "gone": { var p = P(0); p.Actor = null; p.ActorMark = 0; p.Flags = (PreActorFlags)((uint)p.Flags & ~0x1c8000u | X(v[1])); break; }
             case "flag": P(0).Flags = (PreActorFlags)((uint)P(0).Flags & ~X(v[1]) | X(v[2])); break;
@@ -177,6 +186,11 @@ sealed class PlacementCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
         }
         if (result != null) Say($"gives {result}"); Show();
     }
+    static string Fields(PreActor p)
+    {
+        var t = p.Transform; float[] at = [t.Position.X, t.Position.Y, t.Position.Z, t.R00, t.R01, t.R02, t.R10, t.R11, t.R12, t.R20, t.R21, t.R22, p.Scale.X, p.Scale.Y, p.Scale.Z];
+        return $"{p.Hash:x} {p.PresenceFlag} {(uint)p.Judge:x} {(float.IsNaN(p.ExtraRadius) ? "7fc00000" : B(p.ExtraRadius))} {p.MoreFlags:x} {p.TraverseKinds:x} {p.Index} {Bit(p.Presence != null)} {string.Join(' ', at.Select(B))}";
+    }
     void Show()
     {
         string List<T>(IEnumerable<T> l, Func<T, string> f) => string.Join(' ', l.Select(f)) is { Length: > 0 } s ? s : "-"; string G(AIGroupId g) => $"{g.Set}.{g.Index}"; var p = _around;
@@ -188,7 +202,7 @@ sealed class PlacementCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
         }
         Line("placement", $"{(uint)p.Flags:x} {p.State} {B(p.UntilNext)} {B(p.CoolDown)} {B(p.RenderWait)} {p.TraverseId} {p.FirstSearch} {B(p.Interval)}"); Line("cells", string.Join(' ', p.Cells)); Line("mail", List(p.Messages, m => m));
         for (int k = 0; k < 3; k++) Line($"found{k}", List(p.Found[(TraverseKind)k], x => No(x).ToString())); Line("near", List(p.FoundAIGroups, G)); Line("list", List(All.Groups.List, G));
-        foreach (var x in _pres) if (x.Has(PreActorFlags.IsDynamic) || x.Home?.Actors.Contains(x) == true) Line($"p{x.No}", $"{(uint)x.Flags:x} {x.TraverseId} {x.TraverseLevel} {x.ModelAlpha} {x.ActorMark} {Bit(x.Actor != null)}");
+        foreach (var x in _pres) if (x.Has(PreActorFlags.IsDynamic) || x.Home?.Actors.Contains(x) == true) Line($"p{No(x)}", $"{(uint)x.Flags:x} {x.TraverseId} {x.TraverseLevel} {x.ModelAlpha} {x.ActorMark} {Bit(x.Actor != null)}");
         foreach (var x in All.Sets) Line($"s{x.Index}", $"{(uint)x.Flags:x} {x.Actors.Count} {All.Groups[x.Index].Count}");
         for (int i = 0; i < _groups.Count; i++) { var g = _groups[i]; Line($"g{i}", $"{g.TraverseId} {(int)g.Step} {(int)g.StepBefore} {Bit(g.StaysNear) | Bit(g.IsRequested) << 1 | Bit(g.IsComplete) << 2} {Bit(g.Paused)} 0"); }
         for (int i = 0; i < _sims.Count; i++) Line($"t{i}", Bit(_sims[i].IsNew).ToString());
@@ -200,7 +214,7 @@ sealed class PlacementCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
         ActorInfo[]? infos = null; bool maps = args[0] == "--bancmodule";
         return Run(args, maps ? "BancModule-1.2.1.txt.gz" : "Placement-1.2.1.txt.gz", maps ? "series of steps with the maps" : "series of steps with the placement", (head, s) =>
         {
-            if (infos == null) { var all = s.Resources.ActorInfos.Names.Select(n => s.Resources.ActorInfos.Find(n)!); ActorInfo[] Two(bool far) => [.. all.Where(i => i.Flags.HasFlag(ActorInfoFlags.IsFarActor) == far).Take(2)]; var (n, f) = (Two(false), Two(true)); infos = [n[0], f[0], n[1], f[1]]; }
+            if (infos == null) { var all = s.Resources.ActorInfos.Names.Select(n => s.Resources.ActorInfos.Find(n)!); ActorInfo[] Two(bool far) => [.. all.Where(i => i.Flags.HasFlag(ActorInfoFlags.IsFarActor) == far).Take(2)]; var (n, f) = (Two(false), Two(true)); infos = [n[0], f[0], n[1], f[1]]; if (args.Contains("-names")) foreach (var i in infos) { var p = new PreActor(i); p.Begin(); Console.WriteLine($"{i.Name} {i.Flags} {p.TraverseKinds}"); } }
             if (maps) { var t = head.Split('\t', ' '); return new PlacementCheck($"{t[0]}\t{string.Join(' ', t[2..])}", s, infos, int.Parse(t[1])); } return new PlacementCheck(head, s, infos);
         });
     }

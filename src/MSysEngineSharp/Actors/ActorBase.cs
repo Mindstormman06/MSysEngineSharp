@@ -353,9 +353,8 @@ public partial class ActorBase : BaseProc, AI.IAIActor
         if (PreActor is not { } old || Actors.CreatePreActor(old.Info.Name, out _, p => takeOver(p, old)) is not { } p) return false;
         old.AddReference(-1); p.AddReference(1); PreActor = p; return true;
     }
-    /// <summary>turnDynamic (0x7102452d90): it does not depend on the map from here on.</summary>
-    public bool TurnDynamic() => PreActor == null || PreActor.Has(PreActorFlags.IsDynamic) || CanTurnDynamic() && PushStateRequest((ProcessFlags)(1u << 26));
-    protected virtual bool CanTurnDynamic() => true;
+    /// <summary>turnDynamic (0x7102452d90): it does not depend on the map from here on. False without a PreActor, and if this one has others with it.</summary>
+    public bool TurnDynamic() => PreActor is { } p && (p.Has(PreActorFlags.IsDynamic) || PreActorMgr.CanTurnDynamic(p) && PushStateRequest((ProcessFlags)(1u << 26)));
     protected virtual void LeaveAI() { }
 
     // ---- fading out ----

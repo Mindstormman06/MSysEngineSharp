@@ -24,8 +24,8 @@ sealed class JudgeCheck : IPlacementWeather, IPlacementCulling, IPlacementSave, 
     static float[] Fs(string s) => [.. s.Split(',').Select(F)];
     static Vector3 V(string s) => Fs(s) is var f ? new(f[0], f[1], f[2]) : default;
     static string B(float f) => BitConverter.SingleToUInt32Bits(f).ToString("x8");
-    static T New<T>() => (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
-    static T Put<T>(T o, string name, object? value) where T : class
+    internal static T New<T>() => (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
+    internal static T Put<T>(T o, string name, object? value) where T : class
     {
         for (var t = o.GetType(); t != null; t = t.BaseType) foreach (var n in new[] { name, $"<{name}>k__BackingField" }) if (t.GetField(n, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly) is { } f) { f.SetValue(o, value); return o; }
         throw new MissingFieldException(o.GetType().Name, name);

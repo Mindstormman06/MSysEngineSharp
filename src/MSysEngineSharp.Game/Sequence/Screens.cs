@@ -46,8 +46,10 @@ public class Screen
     internal virtual IEnumerable<(float Frame, float Speed, bool Enabled)> AnimationsForCheck => new[] { _in, _out }.OfType<Animation>().Select(a => (a.Frame, a.Speed, a.Enabled));
     /// <summary>+0x170.</summary>
     public bool IsVisible { get; set; } = true;
-    /// <summary>What a click on it does counts.</summary>
+    /// <summary>What a click on it does counts (bit 1 of its ButtonGroup +0x40). A button that is pressed switches this off.</summary>
     public bool AcceptsButtons { get; set; } = true;
+    /// <summary>+0xb0: what waits for its buttons.</summary>
+    internal ButtonHitHandler Buttons { get; } = new();
 
     /// <summary>0x71010da870.</summary>
     public bool IsOpen => State == ScreenState.Open && Request >= 0;
@@ -80,7 +82,7 @@ public class Screen
         }
         else if (State == ScreenState.Closed) { Request = 0; _isActive = false; return; }
         if (State == ScreenState.Opening && OpenEnd) State = ScreenState.Open;
-        Control(data);
+        Buttons.Update(AcceptsButtons ? Buttons.Pressed?.Invoke(Name) : null); Control(data);
         if (Request < 0)
         {
             if (State is ScreenState.Opening or ScreenState.Open) CloseStart(Request);
@@ -116,6 +118,53 @@ public class Screen
         if (_out != null) { _in?.Disable(); if (atOnce) _out.StopAt(_out.Size); else _out.Play(1); }
         else if (_in != null) { if (atOnce) _in.StopAt(0); else if (_in.Speed > 0) _in.PlayFromHere(-1); else _in.Play(-1); }
         _layout = atOnce || _in == null && _out == null ? ScreenState.Closed : ScreenState.Closing;
+    }
+}
+
+/// <summary>eui::ButtonHitCallback.</summary>
+internal class ButtonCall(Func<ButtonCall, string?, bool> work)
+{
+    /// <summary>The one that was added before it. <see cref="Done"/> once it was taken from there.</summary>
+    internal ButtonCall? Next; internal static readonly ButtonCall Done = new((_, _) => true);
+    /// <summary>+0x10: it waits. +0x1d: it was asked before.</summary>
+    public bool Waits { get; internal set; } public bool WasAsked { get; internal set; }
+    internal bool Ask(string? button) => work(this, button);
+}
+
+/// <summary>
+/// eui::ButtonHitHandler: each call is asked in every update of the menu until it gives true. New ones are in a chain, and one that is taken out is only noted, with the rest of the chain behind it, until the next update.
+/// One that was taken out and came again in between is lost with those before it, as in the exe.
+/// </summary>
+internal sealed class ButtonHitHandler
+{
+    private sealed class Removed(ButtonCall call, ButtonCall? next) { public readonly ButtonCall Call = call; public ButtonCall? Next = next; public bool IsFound; }
+    private readonly List<ButtonCall> _calls = []; private readonly List<Removed> _removed = []; private ButtonCall? _new;
+    /// <summary>Which button has been pressed. All that wait hear of the same one.</summary>
+    public Func<string, string?>? Pressed;
+
+    /// <summary>registerCallback (0x7100d40300).</summary>
+    public void Add(ButtonCall c) { if (c.Waits) return; c.Waits = true; c.WasAsked = false; c.Next = _new; _new = c; }
+    /// <summary>unregisterCallback (0x710111dcfc).</summary>
+    public void Remove(ButtonCall c) { _removed.Add(new(c, c.Next)); c.Waits = false; }
+
+    private bool Find(ButtonCall c) { foreach (var r in _removed) if (!r.IsFound && r.Call == c) return r.IsFound = true; return false; }
+    // getReservedCallback (0x7100ad2210)
+    private ButtonCall? Behind(ref int at) { while (at < _removed.Count) { var r = _removed[at++]; if (r.Next != ButtonCall.Done) { var n = r.Next; r.Next = ButtonCall.Done; return n; } } return null; }
+
+    /// <summary>0x7100ad1a68.</summary>
+    public void Update(string? button)
+    {
+        foreach (var r in _removed) if (r.Next is not { } n || Find(n)) r.Next = ButtonCall.Done;
+        _calls.RemoveAll(c => { if (Find(c)) return true; if (!c.Ask(button)) return false; c.Waits = false; return true; });
+        int at = 0; var next = _new; _new = null; List<ButtonCall> all = []; next ??= Behind(ref at);
+        while (all.Count < 256)
+        {
+            if (next == null || Find(next)) next = Behind(ref at);
+            if (next == null) break;
+            all.Add(next); (next, next.Next) = (next.Next, ButtonCall.Done);
+        }
+        for (int i = all.Count; i-- > 0;) if (all[i].Ask(button)) all[i].Waits = false; else { all[i].WasAsked = true; _calls.Add(all[i]); }
+        _removed.RemoveAll(r => r.IsFound);
     }
 }
 

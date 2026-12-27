@@ -20,8 +20,8 @@ namespace MSysEngineSharp.Game.Sequence;
 /// </summary>
 public sealed class SequenceNodes(MainSequence sequence, SequenceComponent component) : IAINodeFactory
 {
-    private const uint Pouch = 0xef4dd7ae, ShopInfo = 0x2cf32658, LoadingFade = 0x012ea343, EventFade = 0xf7450aa2;
-    private readonly record struct Steps(SequenceNode.Work? Enter, SequenceNode.Work? Update = null);
+    private const uint Pouch = 0xef4dd7ae, ShopInfo = 0x2cf32658, LoadList = 0x73033aab, LoadingFade = 0x012ea343, EventFade = 0xf7450aa2;
+    private readonly record struct Steps(SequenceNode.Work? Enter, SequenceNode.Work? Update = null, Action<SequenceNode>? Leave = null);
     private readonly Dictionary<string, Steps> _steps = []; private bool _filled;
 
     public AIElement? CreateNode(AIContext context, AINode data)
@@ -29,7 +29,7 @@ public sealed class SequenceNodes(MainSequence sequence, SequenceComponent compo
         if (CompiledModules.Create(context, data, sequence) is { } compiled) return compiled;
         if (!SequenceNodeInfo.All.TryGetValue(data.Name, out var info)) return null;
         if (!_filled) { _filled = true; Fill(); }
-        return new SequenceNode(context, data, info, sequence, Entering(info, _steps.TryGetValue(info.Name, out var s) ? s : s = StandIn(info)), s.Update);
+        return new SequenceNode(context, data, info, sequence, Entering(info, _steps.TryGetValue(info.Name, out var s) ? s : s = StandIn(info)), s.Update, s.Leave);
     }
     public AIAttachmentElement? CreateAttachment(AIContext context, AIAttachment data) => null;
     /// <summary>These have the exe's behaviour. The other names of <see cref="SequenceNodeInfo.All"/> are stand-ins.</summary>
@@ -147,8 +147,8 @@ public sealed class SequenceNodes(MainSequence sequence, SequenceComponent compo
             sequence.Map = sequence.System.Resources.LoadBancScene(path); sequence.MapPath = path; n.Set("BancParam", path); return true;
         });
         _steps["SeqOneShotUnloadBancParam"] = new(_ => { if (Component(6) is not { } c) return false; if (c is BancLoadComponent m) m.Loader?.UnloadScene(); else sequence.System.StandIns.Report("sequence: BancLoadMgr::unloadBancParam"); return true; });
-        // it looks until there is one, and keeps that
-        SequenceNode.Work current = n => { if (n.State == null && sequence.Map is { } m) { n.State = m; n.SetPointer("GameBancParam", m); } return null; }; _steps["SeqQueryGetCurrentGameBancParam"] = new(n => { n.State = null; return current(n); }, current);
+        // it looks until there is one, and keeps that. When it is entered again it looks again, but what it has stays if there is none
+        void Take(SequenceNode n) { if (sequence.Map is { } m) { n.State = m; n.SetPointer("GameBancParam", m); } } _steps["SeqQueryGetCurrentGameBancParam"] = new(n => { Take(n); return null; }, n => { if (n.State == null) Take(n); return null; });
         Ask("SeqQueryGetBoolFromGameBancParam", n => { if (Param(n)?.Value is bool v) n.Set("Value", v); });
         Ask("SeqQueryGetS32FromGameBancParam", n => { if (Param(n)?.Value is int v) n.Set("Value", v); });
         Ask("SeqQueryGetStringFromGameBancParam", n => { if (Param(n) is { } p) n.Set("Value", p.Value as string ?? ""); });
@@ -156,8 +156,8 @@ public sealed class SequenceNodes(MainSequence sequence, SequenceComponent compo
         Ask("SeqQueryGetStartPosFromGameBancParam", n =>
         {
             // first comes a list of start places for developers, by the file name of the map. A normal game has none in it
-            Vector3 pos = default, rot = default;
-            if (n.Pointer("GameBancParam") is BancScene m) { if (Read(m, "TraverseBasePos") is { IsDictionary: true } p) pos = Vector(p); if (Read(m, "TraverseBaseRot") is { IsDictionary: true } r) rot = new(0, Vector(r).Y * DegToRad, 0); }
+            if (n.Pointer("GameBancParam") is not BancScene m) return; Vector3 pos = default, rot = default;
+            if (Read(m, "TraverseBasePos") is { IsDictionary: true } p) pos = Vector(p); if (Read(m, "TraverseBaseRot")?.Value is float r) rot = new(0, r * DegToRad, 0);
             n.Set("Pos", pos); n.Set("Rot", rot);
         });
         Ask("SeqQueryGetTraverseBasePos", n => { if (!float.IsNaN(sequence.TraverseBasePos.X)) n.Set("TraverseBasePos", sequence.TraverseBasePos); });
@@ -201,19 +201,20 @@ public sealed class SequenceNodes(MainSequence sequence, SequenceComponent compo
         _steps["SeqExecuteWaitCreateActor"] = new(n => { n.State = 0; return null; }, n =>
         {
             if (Around is not { } p || Banc?.Maps is not { } maps) return true; var q = Actors!.Processes.Requests;
-            bool good = p.State == 6 && (p.Flags & PlacementFlags.IsSearching) == 0 && maps.Entities.All(e => !e.IsBusy) && maps.Entities.Any(e => e.IsBound) && (!n.Bool("IsWaitBaseProcRequestEmpty") || q.Waiting == default) && !q.IsBusy;
+            bool good = p.State == 6 && (p.Flags & PlacementFlags.IsSearching) == 0 && maps.Entities.All(e => !e.IsBusy) && maps.Entities.Any(e => e.IsBound) && (!n.Bool("IsWaitBaseProcRequestEmpty") || q.Waiting == default) && q.Creating == 0;
             int k = good ? (int)n.State! + 1 : 0; n.State = k; return k > 15 ? true : null;
         });
         _steps["SeqExecuteDeleteAllActor"] = new(n => { if (Actors is { } b) b.IsBlocked = true; Around?.Forbid(true); n.State = false; return null; }, n =>
         {
             if (Actors is not { } a) return true; a.DeleteAll(4); if (Around is { } p && !p.IsFinished && !(bool)n.State!) return null; n.State = true;
-            var q = a.Processes.Requests; return a.HasNoActors && !q.IsBusy && q.WaitingDeletes == 0 && q.Waiting == default ? true : null;
+            var q = a.Processes.Requests; return a.HasNoActors && q.Creating == 0 && q.Deleting == 0 && q.WaitingDeletes == 0 && q.Waiting == default ? true : null;
         });
         Do("SeqOneShotAfterDeleteAllActor", _ => { if (Actors is { } a) a.IsBlocked = false; Around?.Forbid(false); });
-        _steps["SeqExecuteDeleteMap"] = new(n => { Around?.Forbid(true); n.State = false; return null; }, n =>
+        // the exe also waits for the physics of the map here (BancModule::destroyPlacementGroups)
+        _steps["SeqExecuteDeleteMap"] = new(n => { Around?.Forbid(true); n.State = 0; return null; }, n =>
         {
-            if ((bool)n.State!) { sequence.Map = null; sequence.MapPath = ""; Around?.Forbid(false); return true; }
-            if (Around?.IsFinished != false) { Banc?.Maps?.DestroyAll(); n.State = true; } return null;
+            if (n.State is 1) { sequence.Map = null; sequence.MapPath = ""; n.State = 2; Around?.Forbid(false); return true; }
+            if (n.State is 0 && Around?.IsFinished != false) { Banc?.Maps?.DestroyAll(); n.State = 1; } return null;
         });
     }
     private const float DegToRad = MathF.PI / 180;
@@ -235,17 +236,23 @@ public sealed class SequenceNodes(MainSequence sequence, SequenceComponent compo
         _steps["SeqOneShotUnloadScreen"] = new(n => { if (ScreenOf(n) is not { } s) return true; if (n.Bool("IsUnloadRequest")) return Screens.RequestUnload(s.Hash); Screens.Unload(s.Hash); return true; });
         Do("SeqOneShotUnloadAllScreens", _ => Screens.UnloadAll());
         Do("SeqOneShotSetScreenVisible", n => { if (ScreenOf(n) is { } s) s.IsVisible = n.Bool("IsVisible"); });
-        Do("SeqOneShotSetEnableScreenButtonHitTest", n => { if (ScreenOf(n) is { } s) s.AcceptsButtons = n.Bool("IsEnable"); });
+        // both leave a call at the menu, which comes in its next update
+        Do("SeqOneShotSetEnableScreenButtonHitTest", n =>
+        {
+            if (ScreenOf(n) is not { } s) return; var w = (ButtonSwitch)(n.State ??= new ButtonSwitch()); w.On = n.Bool("IsEnable");
+            w.Call ??= new((_, _) => { w.At!.AcceptsButtons = w.On; return true; }); if (w.Call.Waits) return; w.At = s; s.Buttons.Add(w.Call);
+        });
         Ask("SeqQueryIsExistScreen", n => { bool there = ScreenOf(n) != null; n.Set("IsExist", there); n.Set("IsExsitOnMemory", there); });
 
         _steps["SeqExecuteLoadAndOpenScreen"] = new(n => { var s = ScreenOf(n) ?? Screens.Load(n.Text("ScreenName")); if (s.IsOpen) return true; s.Open(); return null; },
             n => { if (ScreenOf(n) is not { } s) return null; if (s.IsOpen) return true; if (s.IsClosed || s.IsClosing) s.Open(); return null; });
         _steps["SeqExecuteOpenScreen"] = new(n => { if (ScreenOf(n) is not { } s) return false; s.Open(); return null; }, n => ScreenOf(n) is { } s ? s.IsOpen ? true : null : false);
         _steps["SeqExecuteCloseScreen"] = new(n => { if (ScreenOf(n) is not { } s) return true; s.Close(); return null; }, n => ScreenOf(n) is not { IsClosed: false } ? true : null);
-        // these ask what the menu's own class knows, but have an answer if the menu is not there
-        foreach (var (name, screen, output) in ((string, uint, string)[])[("SeqQueryIsClosablePouch", Pouch, "IsClosable"), ("SeqQueryIsClosablePouchByBbutton", Pouch, "IsClosable"), ("SeqQueryIsClosableLoadListScreen", 0x73033aab, "IsClosable")])
-            Ask(name, n => { if (Screens[screen] != null) sequence.System.StandIns.Report($"sequence: {name}, if the menu is there"); n.Set(output, true); });
-        Ask("SeqQueryIsNeedCloseShopInfo", n => { bool open = Screens[ShopInfo] is { } s && (s.IsOpen || s.IsOpening); if (open) sequence.System.StandIns.Report("sequence: SeqQueryIsNeedCloseShopInfo, which kinds of shop count"); n.Set("IsNeedClose", open); });
+        // these ask what the menu's own class knows
+        Ask("SeqQueryIsClosablePouch", n => n.Set("IsClosable", Screens[Pouch] == null || sequence.Inputs.IsPouchClosable));
+        Ask("SeqQueryIsClosablePouchByBbutton", n => { if (Screens[Pouch] != null) n.Set("IsClosable", sequence.Inputs.IsPouchClosableByB); });
+        Ask("SeqQueryIsClosableLoadListScreen", n => n.Set("IsClosable", Screens[LoadList] == null || sequence.Inputs.IsLoadListClosable));
+        Ask("SeqQueryIsNeedCloseShopInfo", n => n.Set("IsNeedClose", Screens[ShopInfo] is { } s && (s.IsOpen || s.IsOpening) && sequence.Inputs.ShopKind is not (0x17 or 0x32)));
         _steps["SeqExecuteCloseAndUnloadScreen"] = new(n =>
         {
             n.State = 0f; if (ScreenOf(n) is not { } s) return true;
@@ -256,11 +263,14 @@ public sealed class SequenceNodes(MainSequence sequence, SequenceComponent compo
             if (!s.IsClosed) { s.Close(); return null; }
             float t = (float)n.State! + n.Frames; n.State = t; return t > 2 ? UnloadNow(n, s) : null;
         });
-        _steps["SeqExecuteWaitScreenButtonInput"] = new(n => ScreenOf(n) == null ? false : null, n =>
+        _steps["SeqExecuteWaitScreenButtonInput"] = new(n =>
         {
-            if (ScreenOf(n) is not { IsOpen: true, AcceptsButtons: true } || sequence.Inputs.PressedButton(n.Text("ScreenName")) is not { } b) return null;
-            n.Set("InputButton", b); return true;
-        });
+            if (ScreenOf(n) is not { } s) return false; var w = (ButtonWait)(n.State ??= new ButtonWait());
+            w.Call ??= new((c, b) => { if (!c.WasAsked) Button(""); if (b == null) return false; Button(Cut(b, 127)); w.At!.AcceptsButtons = false; return true; });
+            if (w.Call.Waits) return null; w.At = s; s.Buttons.Pressed = name => sequence.Inputs.PressedButton(name); s.Buttons.Add(w.Call); return null;
+            void Button(string b) { w.Button = b; if (w.IsPut) n.Set("InputButton", b); }        // the output points to the text that the node keeps
+        }, n => { if (n.State is not ButtonWait { Call.Waits: false } w) return null; w.IsPut = true; n.Set("InputButton", w.Button); return true; },
+        n => { if (n.State is ButtonWait { Call: { Waits: true } c } w) w.At!.Buttons.Remove(c); });
         _steps["SeqExecuteOpenLoadingFade"] = new(_ => { if (Screens[LoadingFade] is not { } s) return false; s.Open(); return null; }, _ => Screens[LoadingFade] is { } s ? s.IsOpen ? true : null : false);
         Do("SeqOneShotRequestCloseLoadingFade", _ => (Screens[LoadingFade] as LoadingFadeScreen)?.RequestClose(Data));
         _steps["SeqExecuteEventFadeOut"] = new(n => { if (Screens[EventFade] is not { } s) return false; if (n.Bool("IsNoPlayAnime")) { s.Open(3); return true; } s.Open(); return null; },
@@ -271,6 +281,8 @@ public sealed class SequenceNodes(MainSequence sequence, SequenceComponent compo
         };
         _steps["SeqSelectorScreenOpenCloseState"] = new(state, state);
     }
+    private sealed class ButtonWait { public Screen? At; public ButtonCall? Call; public string Button = ""; public bool IsPut; }
+    private sealed class ButtonSwitch { public Screen? At; public ButtonCall? Call; public bool On; }
     private bool? UnloadNow(SequenceNode n, Screen s) { if (n.Bool("IsUnloadRequest")) return Screens.RequestUnload(s.Hash) ? true : null; Screens.Unload(s.Hash); return true; }
 
     // ---- events
@@ -282,11 +294,12 @@ public sealed class SequenceNodes(MainSequence sequence, SequenceComponent compo
         Do("SeqOneShotGenericReserveBootEvent", n => e.ReserveBootEvent(n.Text("BootEventName")));
         Do("SeqOneShotSetDisableEventRequest", n => e.IsRequestDisabled = n.Bool("IsDisable"));
         Do("SeqOneShotSetDisableMainEvent", n => e.IsMainEventDisabled = n.Bool("IsDisable"));
-        SequenceNode.Work keep = n => e.Request(n.Text("EventName")) ? true : null; _steps["SeqExecuteKeepRequestEvent"] = new(null, keep);
-        _steps["SeqExecuteWaitEventStart"] = new(null, _ => true);      // none that is waiting to begin, or one that has begun
+        // it asks again and again until the event is there
+        _steps["SeqExecuteKeepRequestEvent"] = new(n => { e.Request(n.Text("EventName")); return null; }, n => { string name = Cut(n.Text("EventName"), 127); if (e.Current == name) return true; e.Request(name); return null; });
+        _steps["SeqExecuteWaitEventStart"] = new(null, _ => e.State is EventState.None or EventState.Running ? true : null);
         Ask("SeqQueryIsPlayingMainEvent", n =>
         {
-            n.Set("IsPlayingMainEvent", n.Bool("IsIncludeRequest") && e.IsRequested || e.Current != null); if (e.Current != null) n.Set("EventType", e.CurrentType);
+            n.Set("IsPlayingMainEvent", n.Bool("IsIncludeRequest") && e.IsRequested || e.State == EventState.Running || e.State != EventState.None && n.Bool("IsIncludePrepare")); if (e.State >= EventState.Ready) n.Set("EventType", e.CurrentType);
         });
     }
 

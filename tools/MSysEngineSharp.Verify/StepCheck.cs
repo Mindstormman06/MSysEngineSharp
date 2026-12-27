@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using MSysEngineSharp.Actors;
 using MSysEngineSharp.AI;
 using MSysEngineSharp.Game;
 using MSysEngineSharp.Game.Sequence;
@@ -10,6 +11,8 @@ using MSysEngineSharp.Modules;
 using MSysEngineSharp.Scenes;
 using MSysEngineSharp.Systems;
 using MSysROMSharp.AI;
+using MSysROMSharp.Banc;
+using MSysROMSharp.Byml;
 using MSysROMSharp.FileSystem;
 using MSysROMSharp.Hashing;
 using MSysROMSharp.Messages;
@@ -40,6 +43,7 @@ internal static class StepCheck
         {
             if (type == "Menu") return MenuCase(script);
             if (type == "Selector") return SelectCase(script);
+            if (type == "Buttons") return ButtonCase(script);
             var info = SequenceNodeInfo.All[type]; var data = sequence.Data!; List<string> got = []; bool repeats = script.Contains("repeats 1"); SequenceNode node = null!;
             string flag = info.Base == SequenceBase.OneShot ? "ExecuteEveryFrame" : "OutputOnlyOnEnter";
             var ai = new AINode
@@ -48,13 +52,13 @@ internal static class StepCheck
                 Properties = [new() { Name = flag, Type = AIType.Bool, Flags = default, Value = repeats == (info.Base == SequenceBase.OneShot) }],
                 Outputs = [.. info.Parameters.Where(p => p.Kind == 'o').Select(p => new AIOutput { Name = p.Name, Type = p.Type, Flag = script.Contains("flagged 1") })], Children = [.. info.Parameters.Where(p => p.Kind == 'c').Select(p => new AIChildLink { Name = p.Name, Node = 2 })],
             };
-            var cells = info.Parameters.Where(p => p.Kind is 'i' or 'p').ToDictionary(p => p.Name, p => new AICell(p.Type)); bool menus = type.Contains("Screen") || type.Contains("Fade");
+            var cells = info.Parameters.Where(p => p.Kind is 'i' or 'p').ToDictionary(p => p.Name, p => new AICell(p.Type)); bool isWorld = script.Any(l => l.StartsWith("= world")); if (isWorld) ClearWorld(); bool menus = !isWorld && (type.Contains("Screen") || type.Contains("Fade"));
             void Make() { if (node != null) return; node = (SequenceNode)nodes.CreateNode(context, ai)!; node.Parse(); foreach (var (n, c) in cells) node.Put(n, c); }
             void State()
             {
-                string o = $"= {(int)node.Result} {node.Skips:x} {node.Child}"; got.Add(o);
+                string o = $"= {(int)node.Result} {node.Skips:x} {node.Child}" + string.Concat(_asked.Select(a => " " + a)); got.Add(o); _asked.Clear();
                 foreach (var p in info.Parameters.Where(p => p.Kind == 'o')) got.Add($"= {p.Name} {Show(p.Type, node.Output(p.Type, p.Name)!)}");
-                if (menus) got.Add("= menus " + string.Join(", ", new[] { "Title_00", "LoadingFade_00", "EventFade_00", "SystemLoadList_00", "Nothing_00" }.Select(n => sequence.Screens[n]).OfType<Screen>().Select(s => $"{s.Name} {(int)s.State} {s.Request} {(s.IsVisible ? 1 : 0)}")));
+                if (isWorld) got.Add(World()); if (menus) got.Add("= menus " + string.Join(", ", new[] { "Title_00", "LoadingFade_00", "EventFade_00", "SystemLoadList_00", "Nothing_00" }.Select(n => sequence.Screens[n]).OfType<Screen>().Select(s => $"{s.Name} {(int)s.State} {s.Request} {(s.IsVisible ? 1 : 0)}")));
             }
             foreach (string l in script)
             {
@@ -64,6 +68,19 @@ internal static class StepCheck
                     case "menus": sequence.Screens.UnloadAll(); foreach (string m in l[6..].Split(", ", StringSplitOptions.RemoveEmptyEntries)) Menu(m, true); break;
                     case "menu": foreach (string m in l[5..].Split(", ", StringSplitOptions.RemoveEmptyEntries)) Menu(m, false); break;
                     case "i" or "p": { var c = cells[w[1]]; Read(c, l[(3 + w[1].Length)..]); break; }
+                    case "param": Param(w[1], w[2], l[(8 + w[1].Length + w[2].Length)..]); break;
+                    case "event": sequence.Events.SetForCheck(w[1] == "0" ? null : l[(w[0].Length + w[1].Length + w[2].Length + w[3].Length + 4)..], (Hex(w[2]) & 0x4000) != 0, (EventState)int.Parse(w[1])); sequence.Events.IsRequestDisabled = (Hex(w[2]) & 1) != 0; sequence.Events.IsMainEventDisabled = (Hex(w[2]) & 8) != 0; _kind = int.Parse(w[3]); break;
+                    case "around": _around.Flags = (PlacementFlags)Hex(w[2]); _around.State = int.Parse(w[3]); sequence.Map = w[1] == "-1" ? null : _maps[int.Parse(w[1])]; sequence.TraverseBasePos = new(Bits(w[4]), Bits(w[5]), Bits(w[6])); break;
+                    case "waiting":
+                        {
+                            _around.Flags = (PlacementFlags)Hex(w[1]); _around.State = int.Parse(w[2]); var actors = (system.Modules[ActorModule.Slot].Module as ActorModule)!.Actors!; var q = actors.Processes.Requests; int[] n = [.. w.Skip(3).Take(6).Select(int.Parse)];
+                            var rings = (Array)Field(q, "_rings"); Fill(rings.GetValue(0)!, n[0]); Fill(Field(q, "_heap"), n[1]); Fill(rings.GetValue(1)!, n[2]); Fill(Field(q, "_deletes"), n[3]); q.AskForCheck(n[4], n[5]); var maps = (system.Modules[BancModule.Slot].Module as BancModule)!.Maps!;
+                            for (int i = 0; i < 3; i++) { maps.Entities[i].State = (MSysEngineSharp.Maps.MapState)(w[9 + i][0] - '0'); maps.Entities[i].IsBound = w[9 + i][1] == '1'; } break;
+                        }
+                    case "own":
+                        sequence.Inputs.IsPouchClosableByB = w[2] == "1"; sequence.Inputs.ShopKind = (int)Hex(w[3]); sequence.Screens.Unload(Murmur3.Hash(w[1])); if (w[4] == "-") break;
+                        sequence.Screens.Load(w[1]).SetForCheck((ScreenState)int.Parse(w[4]), sbyte.Parse(w[5], CultureInfo.InvariantCulture)); sequence.Inputs.IsPouchClosable = w[6] == "1"; sequence.Inputs.IsLoadListClosable = w[7] == "1"; break;
+                    case "leave": node.CheckLeave(new AIStep(1, 1)); break;
                     case "enter": { Make(); float f = Bits(w[1]); system.Time.SetForCheck(f); node.Check(new AIStep(f, f), true); State(); break; }
                     case "update": { float f = Bits(w[1]); system.Time.SetForCheck(f); node.Check(new AIStep(f, f), false); State(); break; }
                     case "calc": data.Calc(); break;
@@ -82,10 +99,59 @@ internal static class StepCheck
                     case AIType.String: c.String = v; break;
                     case AIType.Vector3: { var p = v.Split(' '); c.Vector = new(Bits(p[0]), Bits(p[1]), Bits(p[2])); break; }
                     default:
-                        if (v == "-") c.Pointer = null; else if (v.StartsWith("struct")) { var p = v.Split(' '); uint h = Hex(p[1]); int k = int.Parse(p[2], CultureInfo.InvariantCulture); c.Pointer = (k < 0 ? data.TryGetStruct(h, out var s) : data.TryGetStruct(h, k, out s)) ? s : null; }
+                        if (v == "-") c.Pointer = null; else if (v.StartsWith("map ")) c.Pointer = _maps[int.Parse(v[4..])]; else if (v.StartsWith("struct")) { var p = v.Split(' '); uint h = Hex(p[1]); int k = int.Parse(p[2], CultureInfo.InvariantCulture); c.Pointer = (k < 0 ? data.TryGetStruct(h, out var s) : data.TryGetStruct(h, k, out s)) ? s : null; }
                         else c.Pointer = type.Contains("Mask") ? (PadButtons)Hex(v) : Hex(v); break;
                 }
             }
+        }
+        // what is around: maps of which only the values asked for are known, the placement of the main field, the events and pauses
+        void ClearWorld()
+        {
+            if (_maps == null)
+            {
+                _maps = [.. Enumerable.Range(0, 3).Select(_ => JudgeCheck.Put(JudgeCheck.New<BancScene>(), "Param", _params = JudgeCheck.Put(_params ?? JudgeCheck.New<MSysROMSharp.Param.GeneralFormatDocument>(), "_full", ByamlNode.Dictionary())))];
+                ((ZeldaGameSystem)system.Game).BeginPlacement(); _around = (system.Modules[ActorModule.Slot].Module as ActorModule)!.Actors!.Around!; _around.Reset += () => _asked.Add("no map"); (system.Modules[ActorModule.Slot].Module as ActorModule)!.Actors!.AllDeleted = r => _asked.Add("delete all " + r); system.PauseMgr.Requested += (h, on) => _asked.Add($"paused {h:x8} {(on ? 1 : 0)}");
+            }
+            _params!.MergedWithDefaults.Value = new ByamlDictionary(); sequence.Events.ForgetForCheck(); sequence.Events.AskedForCheck = n => _asked.Add("asked " + n); sequence.Inputs.EventType = _ => _kind; sequence.Map = null; sequence.MapPath = "map"; _around.Flags = 0; _around.State = 0; _around.Interval = 300;
+            sequence.TraverseBasePos = default; sequence.IsInitializeEnd = false; sequence.IsAutoSaveValid = true; sequence.Screens.UnloadAll(); foreach (var p in system.PauseMgr.Pauses) while (p.Requests != 0) system.PauseMgr.Release(p.NameHash); _asked.Clear();
+        }
+        void Param(string name, string type, string v)
+        {
+            var p = v.Split(' '); _params!.MergedWithDefaults.AsDictionary[name] = type switch
+            {
+                "Bool" => new(ByamlNodeType.Bool, v == "1"), "Int" => new(ByamlNodeType.Int, int.Parse(v, CultureInfo.InvariantCulture)), "Float" => new(ByamlNodeType.Float, Bits(v)), "String" => new(ByamlNodeType.String, v), _ => Vector(p),
+            };
+            static ByamlNode Vector(string[] p) { var n = ByamlNode.Dictionary(); for (int i = 0; i < 3; i++) n.AsDictionary["XYZ"[i].ToString()] = new(ByamlNodeType.Float, Bits(p[i])); return n; }
+        }
+        static object Field(object o, string name) => o.GetType().GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(o)!;
+        static void Fill(object list, int n) { var t = list.GetType(); t.GetMethod("Clear")!.Invoke(list, null); var add = t.GetMethod("Enqueue") ?? t.GetMethod("Add")!; for (; n > 0; n--) add.Invoke(list, [null]); }
+        string World()
+        {
+            var e = sequence.Events; var at = sequence.TraverseBasePos; if (sequence.Map == null && sequence.MapPath.Length == 0) sequence.MapPath = "map";
+            return $"= world {(uint)_around.Flags:x} {_around.State} {Bits(_around.Interval)} map {Array.IndexOf(_maps!, sequence.Map)} pos {(float.IsNaN(at.X) ? "-" : $"{Bits(at.X)} {Bits(at.Y)} {Bits(at.Z)}")} end {(sequence.IsInitializeEnd ? 1 : 0)} save {(sequence.IsAutoSaveValid ? 1 : 0)} event {(e.IsRequestDisabled ? 1 : 0) + (e.IsMainEventDisabled ? 8 : 0):x} {(e.BootEvent.Length == 0 ? "-" : e.BootEvent)} pauses "
+                + string.Join(' ', new[] { "DebugPause", "GamePause", "LoadingPause", "ResetGimmick", "SceneTransition" }.Select(n => Murmur3.Hash(n)).Order().Select(h => system.PauseMgr.Pauses.First(p => p.NameHash == h).Requests));
+        }
+        List<string> ButtonCase(List<string> script)
+        {
+            sequence.Screens.UnloadAll(); var s = sequence.Screens.Load("Title_00"); s.SetForCheck(ScreenState.Open, 0); s.AcceptsButtons = true; string? pressed = null; sequence.Inputs.PressedButton = _ => pressed; List<string> got = []; List<(SequenceNode Node, Dictionary<string, AICell> Cells)> all = [];
+            foreach (string l in script)
+            {
+                var w = l.Split(' '); var step = new AIStep(1, 1);
+                switch (w[0])
+                {
+                    case "button":
+                        var info = SequenceNodeInfo.All[w[2]]; var node = (SequenceNode)nodes.CreateNode(context, new AINode
+                        {
+                            Index = 0, Type = AINodeType.UserDefined, Flags = 0, Name = w[2], Hash = Murmur3.Hash(w[2]), Guid = default, Inputs = [], Transitions = [], Attachments = [], Queries = [], IsUsed = true, Properties = [new() { Name = "ExecuteEveryFrame", Type = AIType.Bool, Flags = default, Value = true }],
+                            Outputs = [.. info.Parameters.Where(p => p.Kind == 'o').Select(p => new AIOutput { Name = p.Name, Type = p.Type, Flag = true })], Children = [],
+                        })!; node.Parse(); var cells = info.Parameters.Where(p => p.Kind == 'i').ToDictionary(p => p.Name, p => new AICell(p.Type)); foreach (var (n, c) in cells) node.Put(n, c); cells["ScreenName"].String = "Title_00"; all.Add((node, cells)); break;
+                    case "enter": { var (n, c) = all[int.Parse(w[1])]; if (c.TryGetValue("IsEnable", out var on)) on.Bool = w[2] == "1"; n.Check(step, true); break; }
+                    case "update": { var (n, _) = all[int.Parse(w[1])]; n.ClearForCheck(); n.Check(step, false); got.Add($"= {(int)n.Result} {n.Output(AIType.String, "InputButton")!.String}"); break; }
+                    case "leave": all[int.Parse(w[1])].Node.CheckLeave(step); break;
+                    case "menu": pressed = w[1] == "-" ? null : w[1]; s.Update(1, sequence.Data); got.Add($"= {(s.AcceptsButtons ? 1 : 0)}"); break;
+                }
+            }
+            sequence.Inputs.PressedButton = _ => null; sequence.Screens.UnloadAll(); return got;
         }
         List<string> MenuCase(List<string> script)
         {
@@ -137,12 +203,13 @@ internal static class StepCheck
         }
         void Menu(string m, bool isNew) { var w = m.Split(' '); var s = isNew ? sequence.Screens.Load(w[0]) : sequence.Screens[w[0]]!; s.SetForCheck((ScreenState)int.Parse(w[1]), sbyte.Parse(w[2], CultureInfo.InvariantCulture)); s.IsVisible = w[3] == "1"; }
     }
+    private static BancScene[]? _maps; private static MSysROMSharp.Param.GeneralFormatDocument? _params; private static MSysEngineSharp.Actors.PlacementMgr _around = null!; private static int _kind; private static readonly List<string> _asked = [];
     private static uint Hex(string s) => uint.Parse(s, NumberStyles.HexNumber);
     private static float Bits(string s) => BitConverter.UInt32BitsToSingle(Hex(s));
     private static string Bits(float f) => float.IsNaN(f) ? "7fc00000" : BitConverter.SingleToUInt32Bits(f).ToString("x8");
     private static string Show(AIType t, AICell c) => t switch
     {
         AIType.Int => c.Int.ToString(CultureInfo.InvariantCulture), AIType.Bool => c.Bool ? "1" : "0", AIType.Float => Bits(c.Float), AIType.String => c.String, AIType.Vector3 => $"{Bits(c.Vector.X)} {Bits(c.Vector.Y)} {Bits(c.Vector.Z)}",
-        _ => c.Pointer switch { null => "-", StructHandle s => $"struct {s.Struct!.Hash:x8} {s.Index} {(s.IsArray ? 1 : 0)}", PadButtons b => ((uint)b).ToString("x8"), uint u => u.ToString("x8"), var x => x!.ToString()! },
+        _ => c.Pointer switch { null => "-", StructHandle s => $"struct {s.Struct!.Hash:x8} {s.Index} {(s.IsArray ? 1 : 0)}", BancScene m => $"map {Array.IndexOf(_maps!, m)}", PadButtons b => ((uint)b).ToString("x8"), uint u => u.ToString("x8"), var x => x!.ToString()! },
     };
 }

@@ -68,6 +68,8 @@ public class ActorMgr
     public PlacementMgr? Around { get; set; }
     /// <summary>PreActors that do not come from a map.</summary>
     public IReadOnlyList<PreActor> DynamicPreActors => _dynamic;
+    /// <summary>For how many of these there is room (+0x100 of the PreActorMgr, +0x138 of the settings of the module).</summary>
+    public int DynamicRoom { get; internal set; } = 0x400;
     /// <summary>+0x58: an actor begins, or begins anew.</summary>
     public event Action<ActorBase>? ActorReset;
 
@@ -125,7 +127,9 @@ public class ActorMgr
     protected internal virtual void UpdateVisibility(PreActor p) { Trace?.Invoke("visibility", p); System.StandIns.Report("actors: the models that stand in for actors (PreActorRenderer)"); }
     /// <summary>PreActor::disable (0x7100936ebc).</summary>
     /// <summary>deleteAllActors (0x71010930dc): all that have begun are asked to go.</summary>
-    public void DeleteAll(int reason) { foreach (var a in Processes.All.OfType<ActorBase>().ToArray()) if (a.State >= ProcessState.Initialized) a.RequestDelete(reason); }
+    public void DeleteAll(int reason) { AllDeleted?.Invoke(reason); foreach (var a in Processes.All.OfType<ActorBase>().ToArray()) if (a.State >= ProcessState.Initialized) a.RequestDelete(reason); }
+    /// <summary>For the checker: DeleteAll was called.</summary>
+    internal Action<int>? AllDeleted;
     /// <summary>clearActorLists (0x7101093170), which clears nothing: whether none is left that has begun.</summary>
     public bool HasNoActors => !Processes.All.OfType<ActorBase>().Any(a => a.State >= ProcessState.Initialized);
     protected internal virtual void Disable(PreActor p) { if (Trace != null) Trace("disable", p); else PreActors.Disable(p); }
@@ -149,11 +153,11 @@ public class ActorMgr
     /// <summary>Tells how to make the actors of a class.</summary>
     public void RegisterClass(string name, Func<ActorMgr, ActorArg, ActorBase?> make) => _classes[name] = make;
 
-    /// <summary>PreActorMgr::createPreActor (0x7100abab98) for an actor away from the map. Null: the game does not know it, or its info says that there is to be none (IsNotCreatePreActor).</summary>
+    /// <summary>PreActorMgr::createPreActor (0x7100abab98) for an actor away from the map. Null: the game does not know it, its info says that there is to be none (IsNotCreatePreActor), or there is no room left.</summary>
     /// <param name="name">The name in the ActorInfo table.</param><param name="result">Why there is none.</param><param name="fill">What the caller puts in. False: it is not to be made after all.</param>
     public PreActor? CreatePreActor(string name, out ActorCreateResult result, Func<PreActor, bool>? fill = null)
     {
-        if (Infos?.Find(name) is not { } info || (info.Flags & ActorInfoFlags.IsNotCreatePreActor) != 0) { result = ActorCreateResult.NotInTable; return null; }
+        if (Infos?.Find(name) is not { } info || (info.Flags & ActorInfoFlags.IsNotCreatePreActor) != 0 || _dynamic.Count >= DynamicRoom) { result = ActorCreateResult.NotInTable; return null; }
         result = ActorCreateResult.Ok; var p = new PreActor(info) { Flags = PreActorFlags.IsDynamic }; p.Begin();
         if (fill?.Invoke(p) == false) { result = ActorCreateResult.Cancelled; return null; }
         p.Flags |= PreActorFlags.IsMade; _dynamic.Add(p); return p;

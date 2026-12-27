@@ -65,7 +65,10 @@ def case(e, out, r, length):
             if len(bonds) > 5: bonds = bonds[2:]
         elif k < .984: do(*r.choice([('farpause', i, r.randrange(2)), ('pair', i, r.randrange(n))]))
         elif k < .99: do('wake', i, r.choice([0x7ff, 0x7ff, 8]), r.choice([0, 1, 2, 3, 4, 7, 8, 16, 24, 32, 0x43, 0x47, 0x41, 0x42, 0x44, 0x60, 0x19, 0x12]), floats(*spot(r, places[i]), *turn(r), 2, 1, 1))
-        elif k < .993: do('interval', r.choice([1, 2, 2, 3, 4]))
+        elif k < .992:
+            if r.random() < .7: [do('pre', j, '10') for j in live if r.random() < .6 and not e.i(e.q(e.procs[j] + 0x370) + 0x98) & 0x10]
+            do('judge', r.choice([-1, -1, -1, r.randrange(18), -2147483648]), r.randrange(3))
+        elif k < .994: do('interval', r.choice([1, 2, 2, 3, 4]))
         elif k < .996: do('moved', floats(*spot(r), *turn(r)))
         else: do(r.choice(['hold', 'hold', 'letGo']), r.choice(['0c05d321', '0c05d321', '4a02340c', '2d67e2da']))
 

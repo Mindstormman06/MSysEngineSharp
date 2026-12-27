@@ -121,8 +121,8 @@ public class PreActor(ActorInfo info)
     internal int ActorMark;
     /// <summary>+0xc: the bool of the game data that decides whether it is there. 0: none does.</summary>
     public uint PresenceFlag { get; set; }
-    /// <summary>+0x14.</summary>
-    public PreActorJudge Judge { get; set; }
+    /// <summary>+0x14. The upper ten bits are the number of the map that it is from, 0x3ff: from none.</summary>
+    public PreActorJudge Judge { get; set; } = (PreActorJudge)0xffc00000;
     /// <summary>+0x88: the number that the map file gives it.</summary>
     public ulong Hash { get; set; } = ulong.MaxValue;
     /// <summary>+0x40 and what follows: where it stands.</summary>
@@ -198,7 +198,8 @@ public class PreActor(ActorInfo info)
         if (!CanTakeOver(from) || from.Simultaneous != null || from.FarGroup != null || from.AIGroup != null) return false;
         Copy(from); PresenceFlag = from.PresenceFlag; ExtraRadius = from.ExtraRadius; Judge = from.Judge; Flags |= PreActorFlags.TookOver; from.DisableForTakeOver(manager); return true;
     }
-    private bool CanTakeOver(PreActor from) => !from.Has(PreActorFlags.IsDynamic) && Has(PreActorFlags.IsDynamic) && from.Has(PreActorFlags.IsMade) && !Has(PreActorFlags.IsMade) && from.Info == Info;
+    // it must be looked for in the same ways, which a map can change (IsLoadingPause)
+    private bool CanTakeOver(PreActor from) => ((from.TraverseKinds ^ TraverseKinds) & 7) == 0 && !from.Has(PreActorFlags.IsDynamic) && Has(PreActorFlags.IsDynamic) && from.Has(PreActorFlags.IsMade) && !Has(PreActorFlags.IsMade) && from.Info == Info;
     private void Copy(PreActor from) { Scale = from.Scale; Transform = from.Transform; Hash = from.Hash; Flags = from.Flags | PreActorFlags.IsDynamic; Index = -1; Home = null; Actor = from.Actor; ActorMark = from.ActorMark; from.Actor = null; from.ActorMark = 0; }
     // disableForTakeOver (0x710078a0bc)
     private void DisableForTakeOver(ActorMgr manager) { var old = Flags; Flags |= PreActorFlags.IsTakenOver; if ((old & PreActorFlags.OffReasons) == 0) { manager.SetCollision(this, false); manager.SetNavMesh(this, false); Presence?.SetCalculating(false); } }

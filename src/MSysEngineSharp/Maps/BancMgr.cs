@@ -147,7 +147,7 @@ public sealed class BancMgr
                 e.State = MapState.Building;
                 if (!e.IsFixed) { if (e.Set == BancEntity.NoSet) { if (pre.Take(e.Kind) is not { } s) { e.State = MapState.ToBuild; full = true; continue; } e.Set = s.Index; SetOwner(s.Index, e.Index); } }
                 else if (_sets[(uint)e.Set < _sets.Length ? e.Set : 0] != Shared) { pre.Take(pre.Find(e.Set)!); SetOwner(e.Set, Shared); }
-                if (e.Loaded == null) continue; e.File = e.Loaded;
+                if (e.Loaded == null) { e.State = MapState.Ready; continue; } e.File = e.Loaded;
                 if (!e.OnlyGroups && !MakeActors(e)) { e.State = MapState.ToBuild; again = true; continue; }
                 any = true; built.Add(e); if (pre.Find(e.Set) is not { } set || (set.Flags & PreActorSetFlags.NotSearched) == 0) search = true;
             }

@@ -21,6 +21,7 @@ DIRECT = {0x7100aa398c: (10, 'commitPlacement'), 0x7100639c98: (10, 'calcGraphic
           0x7100b240ec: (10, 'updateRigidBodyMatrix'), 0x7102455bd8: (10, 'postSensor'), 0x7100dded3c: (10, 'pausePhysics'), 0x71008aa924: (10, 'unpausePhysics'), 0x71008ae878: (10, 'forceSetMatrix'), 0x7100e8db80: (10, 'setPosition'), 0x7100e656a0: (10, 'setRotation'),
           0x71006333c8: (8, 'calc'), 0x7100d283fc: (8, 'calc'), 0x71014012a4: (8, 'calcRetarget'), 0x71024553e8: (8, 'postCalc'), 0x7100632e48: (8, 'postCalc2'), 0x7100832640: (1, 'applyAnimation'), 0x710064d388: (1, 'updateWorldMatrix_'), 0x7100823060: (1, 'updateWorldMatrix'),
           0x7102454a50: (18, 'calcAI'), 0x710081dee4: (16, 'postCalc'), 0x71008321e8: (13, 'postCalc'), 0x7100849b54: (13, 'requestCalc'), 0x71008ac5d8: (13, 'pause'), 0x71008ab844: (13, 'unpause'), 0x71008abce4: (16, 'unpause')}
+JUDGE_MAP, UPDATE_USER_STATE = 0x710246111c, (0x7101407150, 0x7101406cf8)        # of ActorBase and GameActor
 RESET_VALUES, ACOSF, TIED = 0x71011ebf2c, 0x7102b176d0, 0x7100756374
 STUBS = (RESET_VALUES, 0x7100eb76b0, 0x7100eb7854, PRESENTATION, 0x7100a858ac, 0x7100a85bc4, 0x7100d2c75c, 0x7100ee4f30, 0x7102af7830, 0x71012ba22c, 0x7100802df4, 0x7100936ebc, 0x71007df91c, 0x7100bc5f0c, 0x7100fb4548)
 S0, S1 = UC_ARM64_REG_S0, UC_ARM64_REG_S1
@@ -37,6 +38,7 @@ class ActorExe(ProcExe):
         s.hook(0x7100d2c75c, lambda: s.ret(1)); s.hook(0x71012ba22c, lambda: s.log('resetAutoAnimation', s.no(s.x(0)))); s.hook(0x7100802df4, lambda: s.log('visibility', s.pre_no.get(s.x(1), '?')))
         sdkmath.use(s)
         u.mem_write(TIED, RETURN); s.hook(TIED, lambda: s.ret(s.tied[s.x(0)]))
+        for a in UPDATE_USER_STATE: u.mem_write(a, RETURN); s.hook(a, lambda: s.log('updateUserState', s.no(s.x(0)), '%x' % (s.x(1) & 0xffffffff)))        # a PreActor of its own needs the real PreActorMgr
         s.hook(RESET_VALUES, lambda: s.log('c0 resetValues'))
         s.hook(0x7100936ebc, lambda: s.log('disable', s.pre_no[s.x(0)])); s.hook(0x71007df91c, lambda: s.ret(1)); s.hook(0x7100bc5f0c, lambda: s.log('register')); s.hook(0x7100fb4548, lambda: s.log('unregister'))
         for g in (G_TRANSCEIVER, G_PRE_MGR, G_ACTOR_MGR, G_TRAVERSER): setattr(s, 'o%x' % g, s.zero(0x200))
@@ -195,6 +197,7 @@ class ActorExe(ProcExe):
             m = s.q(s.q(o + 0x228) + 0x88) if s.q(o + 0x228) else 0
             if m: u.mem_write(m + 0x20, bytes([n(1) << 4]))
         elif k in REQUEST_FADE: s.log('r', s.call(REQUEST_FADE[k], o, n(1)) & 1)
+        elif k == 'judge': e = s.zero(0x300); u.mem_write(e + 0x278, struct.pack('<i', n(0))); s.call(JUDGE_MAP, s.mgr, s.put(struct.pack('<QQ', s.put(struct.pack('<II', n(1), 0)), s.put(struct.pack('<Q', e)))))      # a map goes: what happens to its actors
         elif k == 'farpause': s.call(PAUSE_FAR if n(1) else UNPAUSE_FAR, o)
         elif k == 'pair':
             if s.live(n(1)) and n(0) != n(1): l = s.zero(0x20); u.mem_write(l + 0x10, struct.pack('<iBBB', -1, 1, 0, 0)); s.call(CONNECT, l, s.procs[n(1)], 0); s.call(MAKE_PAIR, s.am, o, l)

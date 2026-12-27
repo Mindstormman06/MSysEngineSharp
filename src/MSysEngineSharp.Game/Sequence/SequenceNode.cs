@@ -11,11 +11,11 @@ public class SequenceNode : AIElement
 {
     /// <summary>What a node does. null: it says nothing about being done. True: success, false: failure.</summary>
     internal delegate bool? Work(SequenceNode node);
-    private readonly Dictionary<string, AIRef> _in = []; private readonly Dictionary<string, AICell?> _out = []; private readonly Work? _enter, _update; private readonly bool _repeats;
+    private readonly Dictionary<string, AIRef> _in = []; private readonly Dictionary<string, AICell?> _out = []; private readonly Work? _enter, _update; private readonly Action<SequenceNode>? _leave; private readonly bool _repeats;
 
-    internal SequenceNode(AIContext context, AINode data, SequenceNodeInfo info, MainSequence sequence, Work? enter, Work? update = null) : base(context, data)
+    internal SequenceNode(AIContext context, AINode data, SequenceNodeInfo info, MainSequence sequence, Work? enter, Work? update = null, Action<SequenceNode>? leave = null) : base(context, data)
     {
-        Info = info; Sequence = sequence; _enter = enter; _update = update;
+        Info = info; Sequence = sequence; _enter = enter; _update = update; _leave = leave;
         // initializeParametersImpl_ of the two (0x71010b56ac, 0x7100e8e954)
         _repeats = info.Base switch { SequenceBase.OneShot => Property(AIType.Bool, "ExecuteEveryFrame").Cell.Bool, SequenceBase.Query => !Property(AIType.Bool, "OutputOnlyOnEnter").Cell.Bool, SequenceBase.Repeat => true, _ => false };
     }
@@ -55,6 +55,9 @@ public class SequenceNode : AIElement
     internal void Put(string name, AICell cell) => _in[name] = new(cell);
     internal void Check(in AIStep step, bool enters) { if (enters) Enter(step); else { if ((Skips & 4) == 0) Update(step); Flags |= AIElementFlags.Updated; } }
 
+    internal void ClearForCheck() => Result = default;
+    internal void CheckLeave(in AIStep step) => Leave(step);
+
     private void Do(Work? work) { if (work?.Invoke(this) is { } done) Result = done ? AIResult.Success : AIResult.Failure; }
 
     internal bool WasUpdated => Has(AIElementFlags.Updated);
@@ -65,6 +68,8 @@ public class SequenceNode : AIElement
         if (Info.Base == SequenceBase.Query) { if (!_repeats) SkipOwnUpdates(); Result = AIResult.Success; }
         else if (Info.Base == SequenceBase.OneShot && !_repeats) SkipOwnUpdates();
     }
+
+    protected override void Leave(in AIStep step) => _leave?.Invoke(this);
 
     protected override void Update(in AIStep step)
     {
