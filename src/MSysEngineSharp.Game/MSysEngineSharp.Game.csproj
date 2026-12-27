@@ -14,6 +14,7 @@
   <ItemGroup>
     <ProjectReference Include="..\MSysEngineSharp\MSysEngineSharp.csproj" />
     <EmbeddedResource Include="Data\GameModules-1.2.1.txt" LogicalName="GameModules-1.2.1.txt" />
+    <EmbeddedResource Include="Data\GameSceneComponents-1.2.1.txt" LogicalName="GameSceneComponents-1.2.1.txt" />
     <EmbeddedResource Include="Data\GameJobs-1.2.1.txt" LogicalName="GameJobs-1.2.1.txt" />
     <EmbeddedResource Include="Data\ModuleSettings-1.2.1.txt" LogicalName="ModuleSettings-1.2.1.txt" />
     <EmbeddedResource Include="Data\GameActorCalls-1.2.1.txt" LogicalName="GameActorCalls-1.2.1.txt" />

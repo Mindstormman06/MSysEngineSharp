@@ -10,11 +10,13 @@ public sealed class StandIns
 
     /// <summary>The first time that each one is used.</summary>
     public event Action<string>? Reported;
+    /// <summary>Each time that one is used.</summary>
+    internal Action<string>? Trace { get; set; }
     /// <summary>Name → how often it was used.</summary>
     public IReadOnlyDictionary<string, int> Used => _used;
 
     /// <summary>For anything that is plugged in as well.</summary>
-    public void Report(string name) { int n = _used.GetValueOrDefault(name); _used[name] = n + 1; if (n == 0) Reported?.Invoke(name); }
+    public void Report(string name) { Trace?.Invoke(name); int n = _used.GetValueOrDefault(name); _used[name] = n + 1; if (n == 0) Reported?.Invoke(name); }
 }
 
 /// <summary>

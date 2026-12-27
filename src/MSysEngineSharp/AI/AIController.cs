@@ -5,7 +5,7 @@ using MSysROMSharp.AI;
 namespace MSysEngineSharp.AI;
 
 /// <summary>What a controller needs from outside.</summary>
-public sealed class AIControllerArg
+public class AIControllerArg
 {
     /// <summary>The root file, then its modules in the order of <see cref="AIFile.LoadModules"/>.</summary>
     public required IReadOnlyList<AIFile> Files { get; init; }
@@ -55,7 +55,7 @@ public class AIController
     /// <param name="name">Empty: the first one.</param>
     /// <param name="keepIfUnknown">What runs goes on if there is no such command. Otherwise the first one starts.</param>
     /// <returns>False: there is no such command.</returns>
-    public bool SetCommand(string name, bool keepIfUnknown = false)
+    public virtual bool SetCommand(string name, bool keepIfUnknown = false)
     {
         if (name.Length == 0) { _requested = First; return true; }
         var l = _contexts[0].File.Commands; for (int k = 0; k < l.Count; k++) if (l[k].Name == name) { _requested = k; return true; }
@@ -63,7 +63,7 @@ public class AIController
     }
 
     /// <summary>calcImpl_ (0x71007ddcc8): one step.</summary>
-    public void Calc(float frames, float seconds)
+    public virtual void Calc(float frames, float seconds)
     {
         Step = new(frames, seconds); var c = _contexts[0];
         if (_requested >= 0) { int k = _requested; _requested = -1; c.Leave(Step); c.EnterCommand(Step, k == First ? 0 : k); }
@@ -71,7 +71,10 @@ public class AIController
     }
 
     /// <summary>leaveAll (0x7100c1d65c).</summary>
-    public void LeaveAll() { foreach (var c in _contexts) c.Leave(Step); }
+    public virtual void LeaveAll() { foreach (var c in _contexts) c.Leave(Step); }
+
+    /// <summary>isAllFinished (0x710198ee98): nothing in the root file goes on.</summary>
+    public virtual bool IsAllFinished() => _contexts[0].IsAllFinished();
 
     /// <summary>getContextByName (0x7100c1e6c8): the first context with this file that nobody uses.</summary>
     internal AIContext? FindFreeModule(string name) { for (int k = 1; k < _contexts.Length; k++) if (_contexts[k].IsFree && _contexts[k].File.Name == name) return _contexts[k]; return null; }

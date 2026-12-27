@@ -82,6 +82,8 @@ public sealed partial class ModuleSystem
     public IReadOnlyList<ModuleSlot> Modules => _modules;
     public ModuleSystemFlags Flags { get; internal set; }
     public PauseInfo Pause { get; } = new();
+    /// <summary>sead::GlobalRandom. The exe starts it from the clock.</summary>
+    public SeadRandom Random { get; set; } = new((uint)Environment.TickCount64);
     public ModuleCalcArg CalcArg { get; }
     /// <summary>"ModuleSystem": the heap of this object, not of a module.</summary>
     public EngineHeap Heap { get; private set; }

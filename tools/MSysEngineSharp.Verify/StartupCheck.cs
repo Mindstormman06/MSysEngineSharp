@@ -30,7 +30,7 @@ static class StartupCheck
         public override void Initialize() { }
         public override void PostPrepareModule(int slot) { }
         public override void CalcController(PauseInfo pause) => System.Trace?.Invoke("GameSystem calcController");
-        public override object? CreateScene(IModule sceneModule, object scene, EngineHeap heap) => null;
+        public override MSysEngineSharp.Scenes.Scene CreateScene(MSysEngineSharp.Scenes.SceneModule sceneModule, MSysROMSharp.Param.GeneralFormatDocument sceneParam, EngineHeap heap) => new(sceneModule);
         public override object? CreateRSDBMgr(EngineHeap heap) => null;
         public override void PostInitializeModules(EngineHeap heap) { }
     }

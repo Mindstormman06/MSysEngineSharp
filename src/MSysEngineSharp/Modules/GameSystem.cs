@@ -1,5 +1,7 @@
 using MSysEngineSharp.Frame;
+using MSysEngineSharp.Scenes;
 using MSysEngineSharp.Systems;
+using MSysROMSharp.Param;
 
 namespace MSysEngineSharp.Modules;
 
@@ -21,8 +23,12 @@ public abstract class GameSystem
     public abstract void PostPrepareModule(int slot);
     /// <summary>calcController (+0x30): once a frame, before the background jobs.</summary>
     public abstract void CalcController(PauseInfo pause);
-    /// <summary>createScene (+0x38). Scenes are not built yet, so their types are open: null if the game has no such scene.</summary>
-    public abstract object? CreateScene(IModule sceneModule, object scene, EngineHeap heap);
+    /// <summary>createScene (+0x38): on the thread that loads the scene.</summary>
+    public abstract Scene CreateScene(SceneModule sceneModule, GeneralFormatDocument sceneParam, EngineHeap heap);
+    /// <summary>RomConfigMgr+0x08: the SceneParam of the first scene. Empty: none.</summary>
+    public virtual string BootupScene => "";
+    /// <summary>RomConfigMgr+0x118: a menu for the developers that asks for the first scene.</summary>
+    public virtual bool UsesSceneSelector => false;
     /// <summary>createRSDBMgr (+0x40).</summary>
     public abstract object? CreateRSDBMgr(EngineHeap heap);
     /// <summary>postInitializeModules (+0x48): once all modules are through, before the job graphs of the graphics are made.</summary>

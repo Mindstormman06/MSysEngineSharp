@@ -1,6 +1,6 @@
 # MSysEngineSharp: plan
 
-`MSysEngineSharp` is a working name. Stages 1 to 4 are built and checked; see [README.md](README.md). Addresses are for the TotK 1.2.1 exe, base 0x7100000000.
+`MSysEngineSharp` is a working name. Stages 1 to 5 are built and checked; see [README.md](README.md). Addresses are for the TotK 1.2.1 exe, base 0x7100000000.
 
 ## What it is
 
@@ -67,11 +67,11 @@ The layer under actors: states, parent links and requests.
 - **Exe:** `requestCreateActorAsync` 0x7100ab92cc, `requestCreateActorSync` 0x71012a8b44, `ActorBase::initialize` 0x7100d2ba4c, `PreCalcJob` 0x71007dd208, `ActorModule::calc` 0x7100a85380.
 - **Done when:** every actor in the romfs can be created, run for some frames and deleted, and a chosen set matches the exe step by step.
 
-### 5. Scenes
+### 5. Scenes (done)
 
 - The scene change: ask to leave, leave, finalize, destroy, load, start, calculate.
 - The scene component set, `FormalScene`, and the startup scene from `GameRomConfig`.
-- The AI runner: blackboards, expressions, and the 23 built-in node kinds. Named nodes are plug-ins. **(done)**
+- The AI runner: blackboards, expressions, and the 23 built-in node kinds. Named nodes are plug-ins.
 - **Exe:** `SceneModule::calc` 0x71009370e8, `loadScene` 0x71011ec7e0, `IScene::initialize` 0x7100cb8014, `FormalScene::initialize` 0x7100cb73a0, `SequenceComponent::initialize` 0x71011b7da0.
 - **Done when:** the scene change matches the exe, and AI files that use only built-in nodes give the same results as the exe.
 

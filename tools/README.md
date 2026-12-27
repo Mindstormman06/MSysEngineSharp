@@ -17,6 +17,7 @@ Needs Python with `unicorn` and `zstandard`, a decompressed image of the 1.2.1 e
 | `ModuleTables/gameexe.py` | Runs the exe's `GameActor` and writes its cases. With `sleep` at the end: the cases with its own rules for sleeping, waking and going |
 | `ModuleTables/runnerexe.py` | Runs the exe's AI runner on AI files, with made-up nodes in place of those with a name |
 | `ModuleTables/runnerreference.py` | Writes the cases for the AI runner, about 6 minutes. It needs the AI files in a folder: `--aifiles` |
+| `ModuleTables/sceneexe.py` | Runs the exe's scene module, `FormalScene` and its three job modules with made-up components, and writes the cases, about 2 minutes. With `table`: writes the lists of scene components |
 | `MSysEngineSharp.Verify` | Compares the library with those cases, a few seconds |
 
 ```
@@ -28,6 +29,8 @@ python tools/ModuleTables/actorreference.py <image prefix> <romfs> <out.txt.gz> 
 python tools/ModuleTables/gameexe.py <image prefix> <romfs> <out.txt.gz> <cases> <seed> [sleep]
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --aifiles <romfs> <folder>
 python tools/ModuleTables/runnerreference.py <image prefix> <folder> tools/MSysEngineSharp.Verify/Runner-1.2.1.txt.gz 0 92
+python tools/ModuleTables/sceneexe.py <image prefix> table src/MSysEngineSharp/Data src/MSysEngineSharp.Game/Data
+python tools/ModuleTables/sceneexe.py <image prefix> cases tools/MSysEngineSharp.Verify/Scenes-1.2.1.txt.gz 1500 101
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --startup <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --frames <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --processes <romfs>
@@ -35,6 +38,7 @@ dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --actors <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --gameactors <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --sleepingactors <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --runner <romfs>
+dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --scenes <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --romactors <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --show <romfs> [engine]
 ```

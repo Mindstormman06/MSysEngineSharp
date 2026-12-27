@@ -6,6 +6,7 @@
 //        MSysEngineSharp.Verify --gameactors <romfs folder> [GameActors-1.2.1.txt.gz] the same for actors of the class GameActor
 //        MSysEngineSharp.Verify --romactors <romfs>                          makes, runs and deletes every actor of the romfs; nothing of the exe to compare with
 //        MSysEngineSharp.Verify --runner <romfs folder> [Runner-1.2.1.txt.gz] the same for the AI runner, on the AI files of the game
+//        MSysEngineSharp.Verify --scenes <romfs folder> [Scenes-1.2.1.txt.gz] the same for scenes
 //        MSysEngineSharp.Verify --aifiles <romfs> <folder>                   writes all AI files of the game there, for tools/ModuleTables/runnerreference.py
 //        MSysEngineSharp.Verify --show <romfs> [engine]                      starts the game (or the engine alone) and prints the calls, the jobs, two frames and the stand-ins
 
@@ -16,6 +17,7 @@ if (args.Length > 1 && args[0] == "--actors") return ActorCheck.Run(args);
 if (args.Length > 1 && args[0] is "--gameactors" or "--sleepingactors") return ActorCheck.Run(args);
 if (args.Length > 1 && args[0] == "--romactors") return RomActorCheck.Run(args);
 if (args.Length > 1 && args[0] == "--runner") return RunnerCheck.Run(args);
+if (args.Length > 1 && args[0] == "--scenes") return SceneCheck.Run(args);
 if (args.Length > 2 && args[0] == "--aifiles") return RunnerCheck.WriteFiles(args);
 if (args.Length > 1 && args[0] == "--show") return StartupCheck.Show(args);
-Console.WriteLine("usage: --startup <romfs> [reference file] | --frames <romfs> [reference file] | --processes <romfs> [reference file] | --actors <romfs> [reference file] | --gameactors <romfs> [reference file] | --romactors <romfs> | --runner <romfs> [reference file] | --aifiles <romfs> <folder> | --show <romfs> [engine]"); return 2;
+Console.WriteLine("usage: --startup <romfs> [reference file] | --frames <romfs> [reference file] | --processes <romfs> [reference file] | --actors <romfs> [reference file] | --gameactors <romfs> [reference file] | --romactors <romfs> | --runner <romfs> [reference file] | --scenes <romfs> [reference file] | --aifiles <romfs> <folder> | --show <romfs> [engine]"); return 2;

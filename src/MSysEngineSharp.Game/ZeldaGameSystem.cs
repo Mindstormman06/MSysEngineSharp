@@ -1,7 +1,11 @@
 using MSysEngineSharp.Frame;
 using MSysEngineSharp.Game.Actors;
+using MSysEngineSharp.Game.Scenes;
 using MSysEngineSharp.Modules;
+using MSysEngineSharp.Scenes;
 using MSysEngineSharp.Systems;
+using MSysROMSharp.Byml;
+using MSysROMSharp.Param;
 
 namespace MSysEngineSharp.Game;
 
@@ -35,8 +39,8 @@ public class ZeldaGameSystem : GameSystem
     /// <summary>What <see cref="GameActor"/> asks the map. Null: nothing is known about it.</summary>
     public IGameActorPlacement? ActorPlacement { get; set; }
 
-    /// <summary>0x710109321c: three scenes (ParamViewerScene, RsdbViewerScene, FormalScene), and settings of modules that are not built.</summary>
-    public override void Initialize() => Missing("scenes and last settings");
+    /// <summary>0x710109321c: the classes of scenes, that caches are cleared between them, and settings of modules that are not built.</summary>
+    public override void Initialize() { if (System.Modules[SceneModule.Slot].Module is SceneModule scenes) scenes.ClearsCaches = true; Missing("last settings"); }
 
     /// <summary>0x7101057c90.</summary>
     public override void PostPrepareModule(int slot)
@@ -59,11 +63,28 @@ public class ZeldaGameSystem : GameSystem
     public bool IsPlayerControllerPaused { get; private set; }
     /// <summary>Set: the controllers are not read in the next frame (+0xd4).</summary>
     public bool SkipControllers { get; set; }
+    /// <summary>Before the sequence of the scene (0x710198d3f0): it sees the controllers even if the player's is paused, but they are read only once a frame.</summary>
+    internal void CalcPausedControllers() { if (IsPlayerControllerPaused && !SkipControllers) { SkipControllers = true; CalcControllers(); } }
     /// <summary>Reads the controllers (sead::ControllerMgr, +0xb0).</summary>
     protected virtual void CalcControllers() => Missing("controllers");
 
-    /// <summary>0x71010c5350.</summary>
-    public override object? CreateScene(IModule sceneModule, object scene, EngineHeap heap) { Missing("scenes"); return null; }
+    /// <summary>Classes of scenes, by the ClassName of the SceneParam. Any other name is a FormalScene, also that of the game's only scene, which is empty.</summary>
+    public Dictionary<string, Func<SceneModule, Scene>> SceneClasses { get; } = [];
+    /// <summary>What of a FormalScene calculates in which of three modules.</summary>
+    public SceneJobs SceneJobs { get; }
+    public ZeldaGameSystem() => SceneJobs = new(this);
+
+    /// <summary>0x71010c5350. The exe has two more classes, for the developers: ParamViewerScene and RsdbViewerScene.</summary>
+    public override Scene CreateScene(SceneModule sceneModule, GeneralFormatDocument sceneParam, EngineHeap heap)
+    {
+        string name = sceneParam.MergedWithDefaults["ClassName"]?.Value as string ?? ""; if (name is "ParamViewerScene" or "RsdbViewerScene" && !SceneClasses.ContainsKey(name)) Missing(name);
+        return SceneClasses.TryGetValue(name, out var make) ? make(sceneModule) : new FormalScene(sceneModule, SceneJobs);
+    }
+
+    // GameRomConfigMgr::initialize (0x7100e7c10c): the file for the kind of rom, "NormalProduct"
+    private ByamlNode? RomConfig => _romConfig ??= System.Resources.LoadGeneralFormat("System/GameRomConfig/NormalProduct.game__RomConfig.bgyml").MergedWithDefaults; private ByamlNode? _romConfig;
+    public override string BootupScene => RomConfig?["BootupScene"]?.Value as string ?? "";
+    public override bool UsesSceneSelector => RomConfig?["UseSceneSelector"]?.Value is true;
     /// <summary>0x710113dc24.</summary>
     public override object? CreateRSDBMgr(EngineHeap heap) { Missing("RSDB manager"); return null; }
     /// <summary>0x7101259b80: hit stop and the like.</summary>

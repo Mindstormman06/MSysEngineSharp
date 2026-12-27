@@ -1,0 +1,54 @@
+# TotK 1.2.1. index, key in SceneParam.Components, name, 1: it is made, what it takes if the scene names no file ("-": nothing, "none": then it is not made), its method table in the exe, methods that do something
+2	DragonMgrParam	DragonMgr	1	Work/Scene/Component/DragonMgrParam/Default.game__scene__DragonMgrParam.gyml	710438f5e0	initialize,finalize,calc
+3	PlayingInfoMgr	PlayingInfoMgr	1	-	7104390ae8	initialize,finalize,calc
+4	GlobalGameParameterTable	GlobalGameParameterTable	1	Work/Scene/Component/GlobalGameParameterTableParam/Default.game__scene__GlobalGameParameterTableParam.gyml	710438fb50	initialize,finalize
+5	TeraRigidBodyMgr	TeraRigidBodyMgr	1	-	7104391540	initialize,finalize,calc,drawTool2D
+6	BancLoadMgr	BancLoadMgr	1	-	710438e7e0	initialize,finalize,calc,drawTool2D
+7	LocationMgr	LocationMgr	1	-	71043905b8	initialize,finalize,drawTool2D,draw3DOpa
+8	NavMeshMgr	NavMeshMgr	1	-	71043908a8	initialize,finalize,calc
+9	StaticCompoundBodyMgr	StaticCompoundBodyMgr	1	-	71043913f0	initialize,finalize,calc,drawTool2D
+10	AutoSaveMgr	AutoSaveMgr	1	-	710438e548	initialize,finalize,calc,drawTool2D,draw3DOpa
+11	LoadProgressMgr	LoadProgressMgr	1	-	7104390510	initialize,calc
+12	ModelViewer	ModelViewer	0	none	7104390708	initialize,finalize
+13	ResidentActorMgr	ResidentActorMgr	1	Work/Scene/Component/ResidentActorMgrParam/Default.game__scene__ResidentActorMgrParam.gyml	7104390de8	initialize,finalize,calc
+14	BakeLoadMgr	BakeLoadMgr	1	-	710438e6f8	initialize,finalize,calc,draw3DXlu
+15	AutoPlacementMgr	AutoPlacementMgr	1	-	710438e308	initialize,finalize,calc,drawTool2D,draw3DOpa
+16	TrolleyRailMgr	TrolleyRailMgr	1	-	71043916e0	initialize,finalize
+17	ScopeMgr	ScopeMgr	1	-	7104390f98	initialize,finalize,calc
+18	CompanionMgr	CompanionMgr	1	-	710438ee88	initialize,finalize,calc
+19	SensorMgr	SensorMgr	1	-	7104391268	initialize,finalize,calc,draw3DOpa
+20	LargeDungeonMapMgr	LargeDungeonMapMgr	1	-	710438fee0	initialize,finalize,calc
+21	OwnedHorseMgr	OwnedHorseMgr	1	-	71043909a0	initialize,finalize,calc
+22	ChallengeFollowerMgr	ChallengeFollowerMgr	1	-	710438eaf0	initialize,finalize,calc
+23	JunkBoxMgr	JunkBoxMgr	1	-	710438fd80	initialize,start,finalize,calc
+24	TimerMgr	TimerMgr	1	-	71043915e8	initialize,finalize,calc
+25	LavaSolidMgr	LavaSolidMgr	1	-	7104390158	initialize,finalize,calc
+26	HorablinMgr	HorablinMgr	1	-	710438fca0	initialize,finalize,calc
+27	FlightMoveMgr	FlightMoveMgr	1	-	710438f908	initialize,finalize,calc
+28	RupeeRabbitMgr	RupeeRabbitMgr	1	-	71043924b0	
+29	LoadingPauseMgr	LoadingPauseMgr	1	-	7104390428	start,finalize,calc
+30	AmiiboMgr	AmiiboMgr	1	-	710438daf0	initialize,finalize,calc
+31	EnergyGaugeMgr	EnergyGaugeMgr	1	-	710438f810	initialize,finalize,calc
+32	WarpMgr	WarpMgr	1	-	7104391788	initialize,finalize
+33	ActorRenderingProxy	ActorRenderingProxy	1	Work/Scene/Component/ActorRenderingProxy/Default.game__scene__ActorRenderingProxy.gyml	710438d438	initialize,finalize,calc
+34	SystemCullingMgr	SystemCullingMgr	1	Work/Scene/Component/SystemCullingMgr/Default.game__scene__SystemCullingMgr.gyml	7104391498	initialize,finalize,calc
+35	RelocateObstacleMgr	RelocateObstacleMgr	1	-	7104390be8	initialize,finalize
+36	LightBallBudMgr	LightBallBudMgr	1	-	71043902a8	initialize,finalize,calc
+37	CaveMarkerMgr	CaveMarkerMgr	1	Work/Scene/Component/CaveMarkerMgrParam/Default.game__scene__CaveMarkerMgrParam.gyml	710438ea48	initialize,finalize,calc,draw3DOpa
+38	FootprintMgr	FootprintMgr	1	-	710438f9b0	initialize,finalize,calc,draw3DOpa
+39	HiddenKorokMgr	HiddenKorokMgr	1	-	710438fbf8	initialize,finalize,calc
+40	ColorVariationChangeMgr	ColorVariationChangeMgr	1	-	710438ede0	initialize,finalize
+41	EnemyGameSpecialInfoMgr	EnemyGameSpecialInfoMgr	1	-	710438f768	initialize,finalize,calc
+42	DropMgr	DropMgr	1	-	710438f6c0	initialize,calc
+43	LimiterActorCountMgr	LimiterActorCountMgr	1	-	7104390380	initialize,calc
+44	BattleTipsGolemMgr	BattleTipsGolemMgr	1	-	710438e9a0	
+45	CompoundNavMeshObjectMgr	CompoundNavMeshObjectMgr	1	-	710438f378	initialize,finalize
+46	DestructibleMgr	DestructibleMgr	1	-	710438f538	
+47	GameSafetyMgr	GameSafetyMgr	1	-	710438faa8	initialize,finalize,calc,drawTool2D,draw3DOpa
+48	LowGravityMgr	LowGravityMgr	1	-	7104390660	initialize,finalize,calc
+49	ShooterMgr	ShooterMgr	1	-	7104391348	initialize,finalize,calc
+50	AreaCullingMgr	AreaCullingMgr	1	-	710438e130	initialize,calc
+51	RouteRailMgr	RouteRailMgr	1	-	7104390e90	initialize,finalize
+52	CraftSignboardMgr	CraftSignboardMgr	1	-	710438f490	initialize,calc
+53	WildHorseMgr	WildHorseMgr	1	-	7104391830	initialize,finalize
+54	LaunchParameterMgr	LaunchParameterMgr	1	-	71043900b0	initialize,finalize,calc

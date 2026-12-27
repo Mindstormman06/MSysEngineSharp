@@ -3,12 +3,12 @@
 The part of Module System that runs the game, after the TotK 1.2.1 exe. .NET 10, no packages. It gets its data from
 [MSysROMSharp](../MSysROMSharp), which has to be in the folder next to this one. The plan with all stages is in [PLAN.md](PLAN.md).
 
-**Stages 1 to 4 of 7 are built: modules and startup, the frame, processes, and actors. Of stage 5 the AI runner is.** Every actor of the romfs can be made, live in the frames of the game and go again. What the components of an actor do (AI, animation, physics, drawing, sound) is for other libraries.
+**Stages 1 to 5 of 7 are built: modules and startup, the frame, processes, actors, scenes and the AI runner.** With the game's files it starts `FormalScene` and runs its main sequence, but the sequence's own nodes are stand-ins still, so it does not get to the field by itself. Every actor of the romfs can be made, live in the frames of the game and go again. What the components of an actor do (AI, animation, physics, drawing, sound) is for other libraries.
 
 | Project | Holds |
 |---|---|
-| `src/MSysEngineSharp` | The engine: module slots 0-40, job graphs and the three cores that run them, the order of the startup and of a frame, frame time, time rates, pauses, processes, actors. It does not refer to the game part |
-| `src/MSysEngineSharp.Game` | The Zelda part: module slots 41-76, their jobs, the settings of all modules, the names of the time rates, and `GameActor` |
+| `src/MSysEngineSharp` | The engine: module slots 0-40, job graphs and the three cores that run them, the order of the startup and of a frame, frame time, time rates, pauses, processes, actors, scenes, AI runner. It does not refer to the game part |
+| `src/MSysEngineSharp.Game` | The Zelda part: module slots 41-76, their jobs, the settings of all modules, the names of the time rates, `GameActor` and `FormalScene` |
 | `tools` | What gets the tables out of the exe, and the checker ([tools/README.md](tools/README.md)) |
 
 ## Use
@@ -75,6 +75,15 @@ ai.Calc(frames: 1, seconds: 1 / 30f);
 Console.WriteLine(ai.Contexts[0].GetResult());
 ```
 
+The scene changes on request. It loads after the frame, and starts in the next one:
+
+```csharp
+var scenes = (SceneModule)system.Modules[SceneModule.Slot].Module;
+scenes.ComponentFactories["TimerMgr"] = (scene, info, path) => new MyTimers(scene, info, path);       // before the scene loads
+scenes.SequenceNodes = component => myNodes;                                                          // for the sequence of the scene
+scenes.RequestChangeScene("Work/Scene/FormalScene.engine__scene__SceneParam.gyml");                    // false: it changes already
+```
+
 Another game than TotK derives from `GameSystem`. If its `GetModuleMgr` gives null, only the engine's modules are made, as in the exe.
 
 ## What is built
@@ -97,6 +106,8 @@ Another game than TotK derives from `GameSystem`. If its `GetModuleMgr` gives nu
 - `PreActor`, `ActorMgr`: the place of an actor in the map while it is not there itself, the 8 reasons to refuse one, the numbers of actors, groups by constraints.
 - `GameActor`: what TotK adds. Which time rate counts for it, its own pauses, the simple calculation of actors far away, when it goes to sleep and wakes, and in which order it calls the game's components, from a table that was taken out of the exe.
 - `AIController`: the runner for AI, Logic and Sequence files. Commands, nodes that enter, update and leave, queries, attachments, transitions, modules with their inputs, outputs and children, blackboards that are linked to each other, all kinds of nodes without a name, and expressions with all 73 functions that the exe registers.
+- `SceneModule`: the first scene from the game's settings, and the change of scenes over several frames, with all that is asked, left, finalized, destroyed, loaded and started on the way.
+- `Scene` and `FormalScene`: the 55 components, their files, when each one is made, starts, calculates, draws and goes, and on which of three modules it calculates. `SequenceComponent` runs the AI file of the scene, also in the background while the game loads.
 - The settings of each module. They are kept by their offset in the exe's object, as most have no known name.
 
 ## Stand-ins
@@ -124,9 +135,14 @@ Where the exe does something that is not built yet, the library notes it in `Mod
 | Loading threads | Moving the second one to another core during the startup |
 | Threads for loading at boot | `BootupBackgroundWorkMgr` |
 | Work in the background once actors are ready | 0x7101057d9c |
-| Scenes and last settings | `GameSystem::initialize` (stage 5) |
+| Last settings | `GameSystem::initialize`: settings of modules that are not built |
+| "scene: component ..." | A component of the scene without a library behind it. It holds its parameters and notes what the exe does in it |
+| "scene: ..." with the name of a manager | What `FormalScene` starts and ends besides its components: `UMiiConstructionMgr`, `CookingMgr`, `PouchMgr`, `GameLodMgr`, `TravelerMgr`, `HorseInnMgr`, `AttentionMgr`, `GraphicsModule`, `PlacementMgr` (stage 7) |
+| "scene: reports of too little memory..." | The end of `FormalScene::calc` |
+| "scene: BlackboardAccessor" | How a scene reaches shared blackboards |
+| ParamViewerScene, RsdbViewerScene, "scene: SceneSelector" | Scenes and a menu for the developers. The game's files do not use them |
 | Controllers | `sead::ControllerMgr`: reading them, once a frame |
-| Scenes, RSDB manager | Two methods of `GameSystem` that nothing calls yet |
+| RSDB manager | A method of `GameSystem` that nothing calls yet |
 
 ## Limits
 
@@ -135,6 +151,7 @@ Where the exe does something that is not built yet, the library notes it in `Mod
 - **Time of the graphics chip** is an input. Without it, a picture stays 1/30 s.
 - **Memory of processes.** Each has a heap in the exe. If there is no memory for it, the process is not made. Here that never happens by itself.
 - **Threads that create processes.** On the console they work at the same time as the frame. Here they do all that waits at the end of `RunFrame`.
+- **Loading a scene** takes no time by itself: it is done at the end of the same `RunFrame`. On the console it takes many frames.
 - **What `GameActor` does not do yet.** What it can be eaten or cooked as (+0x5a8), the size of its box from the info table or the model (+0x350), the blackboard value "IsDisableOutOfCollisionPhysicalPause", and who fills the list of actors that keep it (+0x628). Nothing here reads them except the last one, which stays empty until something fills it.
 - **Arc cosine.** The exe takes it from the math library of the console. .NET's is used here; the last digit can differ.
 - **AI.** The runner writes values at once. The exe can also hold back what nodes give until a later point, and mark what changed, for its tools; both are left out, and the marks make no difference to what runs. It makes every node of a context at the start or when a transition first needs it, not later on demand. The engine's own version of the module caller, which some modules get when they run in an actor, is not here yet.
@@ -158,6 +175,7 @@ Against the exe's own code in an emulator, all without a difference:
 | The same for `GameActor`, with every call it makes to the game's components | 630 (390 are kept here) |
 | The same with `GameActor`'s own rules for sleeping, waking and going | 805 (565 are kept here) |
 | AI files of the game, each root file and part of the others, with commands, changed blackboard values and frames of different length: every value that a node reads, the order of all calls, and the state of all nodes after each frame. In part of them the settings of the built-in nodes are changed | 6,623 |
+| Changes of scenes, with components that answer at random, scenes that take a random time to load, pauses and requests at any time. In one of ten the sequence component by itself | 1,500 |
 | Each expression function that does not need the console's math library, the blackboard or an actor, with random and odd numbers | 39 x 200 |
 | Random job graphs on three cores that take turns at random. In 1,000 of them jobs often leave the middle of the queue | 5,000 |
 | Runs of 60 frame times with random time rates, and 3 with rates that last 254 frames and longer | 203 |
@@ -177,9 +195,12 @@ Mistakes were put into the library on purpose, to see whether the checks find th
 - `ActorBase`, 14 of 37: how far away fading ends, asking before sleep while fading, three of four pauses for far actors, looking for the nearest traverser each time, making tied actors and pairs at once, the limits of ties, of pairs and of the 9th mask, keeping the home place on waking, the make-up timer, the reason for the end of a fade, skipping the drawing at 16, and the number -1.
 - `GameActor`, 6 of 23: what the LOD component pauses (two), that a place whose actor is absent is not asked, that a paused actor is not found to be far, user state 27 (the actor of one place taking over another), and `WantsDelete` asking for the actor to be deleted.
 
+- Scenes, 8 of 40. None of them can make a difference: they concern a scene that calculates while it leaves, a component in two slots, a second read of the controllers in a frame, and loading that is done in one go here.
 - AI runner, 14 of 42: an attachment that runs for each of its nodes, leaving a node before or after its child is forgotten, clearing "child failed" on entering and "cut off" on choosing, the start values that an expression gets, an attachment whose blackboard entry has a double name, the frame counter after 4 billion frames, the join node, a state end without a command, a result of several slots, the number that tells a new caller, `SplitTiming` with one child for two times, users of a module's queries after it is left, and which of several callers a blackboard entry belongs to. Several of these cannot make a difference with the files of the game.
 
 No file of the game has a `Fork`, `Join` or `Alert` node. They were read in the exe and never ran in a comparison. The same goes for `GetBB` with a name, and for blackboard entries that several AIs share.
+
+The components are made up in the scene cases, and so are the managers of `FormalScene`; which of them is called when is compared.
 
 The nodes with a name are made up in the AI cases, for the exe and the library alike: they answer at random. What the real ones do is not part of this library.
 

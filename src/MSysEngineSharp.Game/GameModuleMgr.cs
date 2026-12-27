@@ -15,6 +15,8 @@ public class GameModuleMgr : ModuleMgr
     private static readonly JobTable GameJobs = JobTable.Load(typeof(GameModuleMgr).Assembly, "GameJobs-1.2.1.txt");
     private static readonly ILookup<int, string[]> SettingsRows = ModuleTable.Lines(typeof(GameModuleMgr).Assembly, "ModuleSettings-1.2.1.txt").ToLookup(c => int.Parse(c[0], CultureInfo.InvariantCulture));
 
+    public GameModuleMgr() { foreach (int slot in (int[])[74, 75, 76]) Factories[slot] = (s, i) => new Scenes.SceneJobsModule(s, i); }
+
     /// <summary>getMaxJobCount (0x71027f10ac).</summary>
     public override ushort MaxJobCount => GameJobs.MaxJobs;
     /// <summary>getMaxJobLinkCount (0x71027f10b4).</summary>

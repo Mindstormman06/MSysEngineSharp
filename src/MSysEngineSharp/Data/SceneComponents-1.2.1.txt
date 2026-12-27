@@ -1,0 +1,3 @@
+# TotK 1.2.1. index, key in SceneParam.Components, name, 1: it is made, what it takes if the scene names no file ("-": nothing, "none": then it is not made), its method table in the exe, methods that do something
+0	SequenceRef	Sequence	1	Work/Sequence/SequenceParam/Default.engine__component__SequenceRef.gyml	710460cf40	initialize,start,finalize,calc
+1	BlackboardRef	Blackboard	1	none	710460c950	initialize,finalize,calc
