@@ -26,9 +26,9 @@ def murmur3(b):
 class PlacementExe(ActorExe):
     LEFT_OUT = (); careful = False        # careful: slow, but ends what goes on forever
     ready = False
-    def hook(s, a, f): return super().hook(a, f) if s.ready or a not in (DISABLE, VISIBILITY, UPDATE_USER_STATE) else None        # here the real one runs
+    def hook(s, a, f): return super().hook(a, f) if s.ready or a not in (DISABLE, VISIBILITY, *UPDATE_USER_STATE) else None        # here the real one runs
     def run(s):
-        real = {a: bytes(P.img[a - BASE:a - BASE + 4]) for a in (DISABLE, UPDATE_USER_STATE)}; super().run(); s.ready = True; u = s.u; [u.mem_write(a, d) for a, d in real.items()]; u.mem_map(QT, 0x10000); u.mem_write(QT, RETURN * 0x4000); u.hook_add(UC_HOOK_CODE, s._qtrap, begin=QT, end=QT + 0xffff)
+        real = {a: bytes(P.img[a - BASE:a - BASE + 4]) for a in (DISABLE, *UPDATE_USER_STATE)}; super().run(); s.ready = True; u = s.u; [u.mem_write(a, d) for a, d in real.items()]; u.mem_map(QT, 0x10000); u.mem_write(QT, RETURN * 0x4000); u.hook_add(UC_HOOK_CODE, s._qtrap, begin=QT, end=QT + 0xffff)
         def stub(a, f): u.mem_write(a, RETURN); s.hook(a, f)
         no = lambda a: s.pno.get(a, '?')
         stub(THREAD_CTOR, lambda: s.w(s.x(0), s._qt('thread'))); stub(SET_AFFINITY, lambda: None); stub(THREAD_SLEEP, lambda: None)

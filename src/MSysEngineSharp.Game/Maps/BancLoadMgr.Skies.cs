@@ -161,8 +161,8 @@ public sealed partial class BancLoadMgr
             {
                 if ((k.Unit?.Unit is null or { Status: UnitStatus.Free }) && !k.Failed && p.FarActorPath.Length > 0)
                 {
-                    // without a unit it is asked for again
-                    k.Unit = new(_actors.Processes); var r = k.Unit.TryAcquire() ? World.RequestFarActor(p, k.Unit.Unit!) : ActorCreateResult.NoMemory; if (r != ActorCreateResult.Ok) { k.Unit.Clear(true); k.Unit = null; } if ((int)r > 1 && r != ActorCreateResult.NoMemory) k.Failed = true;
+                    if (k.Unit?.Unit == null) k.Unit = new(_actors.Processes); var r = World.RequestFarActor(p, k.Unit);
+                    if ((int)r > 1 && r != ActorCreateResult.NoMemory) k.Failed = true;
                 }
                 Hold(k, false); k.State.IsLoaded = true; return;
             }

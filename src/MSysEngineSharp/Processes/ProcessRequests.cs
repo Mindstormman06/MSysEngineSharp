@@ -18,6 +18,8 @@ public class ProcessArg : IDisposable
     public long HeapSize { get; init; }
     /// <summary>+0x28: it does not start to calculate by itself.</summary>
     public bool StartsAsleep { get; init; }
+    /// <summary>+0x2b: it has a heap that only grows (sead::FrameHeap). Without this it is one that takes back what is freed (ExpHeap).</summary>
+    public bool HasFrameHeap { get; init; }
     /// <summary>+0x2c: the heap is made as small as its contents at the end.</summary>
     public bool AdjustsHeap { get; init; } = true;
     /// <summary>+0x58: without its resources it is not made.</summary>
@@ -46,7 +48,7 @@ public sealed class ProcessCreateRequest(Func<ProcessArg, BaseProc?> factory, Pr
     public Func<ProcessArg, BaseProc?> Factory { get; } = factory;
     public ProcessArg Arg { get; } = arg;
     /// <summary>+0x98: where the one who asks finds the process, or what went wrong.</summary>
-    public ProcessUnit? Unit { get; init; }
+    public ProcessUnit? Unit { get; set; }
     /// <summary>+0x130: for an actor of a map, the number of its set.</summary>
     public int? Set { get; init; }
     /// <summary>+0xf0: it was made but not made ready yet. False: it is thrown away again, since there was no place for links.</summary>
@@ -90,6 +92,8 @@ public sealed class ProcessRequestQueue
 
     /// <summary>For the checker: a message to a thread, and that a thread takes one.</summary>
     internal Action<string>? Trace;
+    /// <summary>For the checker: gets the requests instead of the queue.</summary>
+    internal Func<ProcessCreateRequest, ProcessQueueKind, bool>? Taker;
     /// <summary>Threads that still have something to make or to delete.</summary>
     public bool IsBusy => _messages.Count > 0;
     /// <summary>+0xe0 and +0xe2: how many threads were asked to make or to delete and are not done yet.</summary>
@@ -101,6 +105,7 @@ public sealed class ProcessRequestQueue
     /// <summary>requestCreate (0x7100ab9ebc). False: there is no room.</summary>
     public bool Create(ProcessCreateRequest request, ProcessQueueKind kind)
     {
+        if (Taker != null) return Taker(request, kind);
         if (kind == ProcessQueueKind.Priority) { if (_heap.Count >= _room) return false; _heap.Add(request); Up(_heap.Count - 1); }
         else { var ring = _rings[kind == ProcessQueueKind.Last ? 1 : 0]; if (ring.Count >= _room - 3) return false; ring.Enqueue(request); }
         Send(Message.Create); return true;

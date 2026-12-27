@@ -171,6 +171,8 @@ class MapExe:
         elif k == 'O':
             p = s.ids[n[0]]; s.parts[p][1:] = n[1:4]
             if n[0] >= 8: W(p + 0x98, 'I', n[4]); a = s.actor('d', n[5], False) if n[5] >= 0 else 0; s.w(p + 0x20, a | (n[6] if a else 0))
+        elif k == 'B':      # the start, as the sequence has it (0x710128db44)
+            s.log.clear(); at = r.put(struct.pack('<4I', *[v & 0xffffffff for v in n], 0)); below = r.call(A(0x128dc1c), s.m, at) & 1; r.call(A(0xb12aa0), s.m, below ^ 1, 1, r.put(struct.pack('<4f', NAN, 0, 0, 0)), 0); s.asked += sorted('start ' + x for x in s.log); s.log.clear()
         elif k == 'W': r.call(A(0xb1fa00), s.m, r.put(struct.pack('<4f', NAN, 0, 0, 0)))
     def frame(s, v):
         r = s.r; W = s.W; s.v = v; s.log.clear(); W(s.m + 0xed20, '3f', *(v['base'] or (NAN, 0, 0))); W(s.pause, 'I', v['paused']); W(s.flags + 0x16, 'B', s.extend in v['bools']); W(s.flags + 0x18 + 0x16, 'B', Forced in v['bools']); W(s.ints + 0x1c, 'i', v['counter']); W(s.vfr + 8, 'f', v['dt'])

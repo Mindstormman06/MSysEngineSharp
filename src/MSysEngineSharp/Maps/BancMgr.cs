@@ -175,7 +175,7 @@ public sealed class BancMgr
         if (pre.Find(e.Set) is not { } set) return true; var of = new Dictionary<BancActor, PreActor>(ReferenceEqualityComparer.Instance); int begin = set.Actors.Count;
         foreach (var a in file.Actors)
         {
-            var p = pre.Create(set, a.Info, p => { p.Hash = a.Hash; p.Transform = ToTransform(a.Transform); p.Scale = a.Scale; Place(p, a); Game?.Fill(e, a, p); }); if (p == null) continue; of[a] = p; e.Actors.TryAdd(a.Hash, p);
+            var p = pre.Create(set, a.Info, p => { p.Hash = a.Hash; p.InstanceName = a.Name; p.Transform = ToTransform(a.Transform); p.Scale = a.Scale; Place(p, a); Game?.Fill(e, a, p); }); if (p == null) continue; of[a] = p; e.Actors.TryAdd(a.Hash, p);
         }
         e.Range = set.Actors.Count > begin ? (begin, set.Actors.Count - 1) : (-1, -1);
         foreach (var g in file.SimultaneousGroups) { var m = Members(g); var made = new SimultaneousGroup(m) { CreatePriority = g.CreatePriority ?? ActorCreatePriority.Normal, HasAIGroup = g.HasAIGroup }; foreach (var p in m) p.Simultaneous = made; }

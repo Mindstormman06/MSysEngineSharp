@@ -130,6 +130,10 @@ public class PreActor(ActorInfo info)
     public Transform Transform { get; set; } = Transform.Identity;
     /// <summary>+0x70.</summary>
     public Vector3 Scale { get; set; } = Vector3.One;
+    /// <summary>+0xf8: the name that this one has, mostly empty. From a map it is "Name".</summary>
+    public string InstanceName { get; set; } = "";
+    /// <summary>+0xd0 (PreActorOverwriteParam): parameters of this one alone. The components know what is in it; the engine only passes it on, and lets it go with the request that comes to nothing.</summary>
+    public object? Overwrite { get; set; }
     /// <summary>+0x80.</summary>
     public IActorPresence? Presence { get; set; }
     /// <summary>+0x98.</summary>
@@ -197,7 +201,7 @@ public class PreActor(ActorInfo info)
     internal bool CopyToDynamic(PreActor from, ActorMgr manager)
     {
         if (!CanTakeOver(from) || from.Simultaneous != null || from.FarGroup != null || from.AIGroup != null) return false;
-        Copy(from); PresenceFlag = from.PresenceFlag; ExtraRadius = from.ExtraRadius; Judge = from.Judge; Flags |= PreActorFlags.TookOver; from.DisableForTakeOver(manager); return true;
+        Copy(from); InstanceName = from.InstanceName; Overwrite = from.Overwrite; from.Overwrite = null; PresenceFlag = from.PresenceFlag; ExtraRadius = from.ExtraRadius; Judge = from.Judge; Flags |= PreActorFlags.TookOver; from.DisableForTakeOver(manager); return true;
     }
     // it must be looked for in the same ways, which a map can change (IsLoadingPause)
     private bool CanTakeOver(PreActor from) => ((from.TraverseKinds ^ TraverseKinds) & 7) == 0 && !from.Has(PreActorFlags.IsDynamic) && Has(PreActorFlags.IsDynamic) && from.Has(PreActorFlags.IsMade) && !Has(PreActorFlags.IsMade) && from.Info == Info;

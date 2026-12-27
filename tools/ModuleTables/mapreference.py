@@ -14,7 +14,7 @@ class Walk:
     def __init__(s, e, seed):
         s.e = e; s.g = random.Random(seed); g = s.g; s.field = g.random() < 0.93; s.path = FIELD if s.field else g.choice(OTHERS); e.begin(s.path); s.out = []; r = e.r
         s.marks = [[struct.unpack('<15f', r.u.mem_read(l + 0x60 * i + 0x10, 60)) for i in range(n)] for n, l in zip(e.counts, e.lists)]; s.flags = [r.i(e.lists[3] + 0x60 * i + 0x50) & 0xffffffff for i in range(e.counts[3])]
-        s.quick = g.choice((0.05, 0.2, 0.5, 1)); s.yes = g.choice((1, 0.9, 0.6)); s.at = None; s.goal = (0, 0, 0); s.steps = 0; s.bools = set(); s.base = None; s.left = 0; ev = []; s.kind = g.choice((0, 0, 0, 1, 2, 2, 2, 3, 4)); s.hides = 2; s.prefab = g.choice((0, 0, 0.05, 0.3, 1)); s.last = 0; s.ahead = g.random() < 0.25; s.dungeon = s.field and s.kind == 3 or g.random() < 0.1; s.near = {}
+        s.quick = g.choice((0.05, 0.2, 0.5, 1)); s.yes = g.choice((1, 0.9, 0.6)); s.at = None; s.goal = (0, 0, 0); s.steps = 0; s.bools = set(); s.base = None; s.left = 0; ev = []; s.kind = g.choice((0, 0, 0, 1, 2, 2, 2, 3, 4)); s.hides = 2; s.prefab = g.choice((0, 0, 0.05, 0.3, 1)); s.last = 0; s.ahead = g.random() < 0.25; s.dungeon = s.field and s.kind == 3 or g.random() < 0.1; s.near = {}; s.starts = random.Random(seed ^ 0x5a5a).random() < 0.6
         if s.field:
             for i in g.sample(range(e.counts[0]), g.choice((0, 3, 10))):
                 for n in range(g.randint(1, 3)): ev.append('M %d %d %d' % (i, n, g.choice((0, 0, 0, 0x80, 0x100000, 0x400, 0x40000, 0x100))))
@@ -80,7 +80,7 @@ class Walk:
         if s.steps > 0 and s.at: k = 1 / s.steps; s.at = tuple(a + (b - a) * k for a, b in zip(s.at, s.goal)); s.steps -= 1
         else: s.at = s.goal
         if g.random() < 0.01: s.base = tuple(x + g.gauss(0, 200) for x in s.goal) if s.base is None else None
-        ev = s.events() if n else []
+        ev = s.events() if n else ['B %d %d %d' % struct.unpack('<3i', struct.pack('<3f', *s.at))] if s.starts else []
         for x in ev: e.event(x)
         an = {k: int(g.random() < s.yes) for k in ('terrain', 'stable', 'actors', 'forest', 'sky', 'mist', 'sees')}; an['far'] = 0 if g.random() < 0.9 else g.choice((1, 2, 3, 7)); an['hides'] = s.hides
         at = None if g.random() < 0.005 else tuple(map(f32, s.at)); base = s.base and tuple(map(f32, s.base)); v = dict(at=at, base=base, paused=int(g.random() < 0.02), bools=set(s.bools), counter=g.choice((0, 0, 0, -1, 1)) if g.random() < 0.02 else 0, dt=g.choice((1.0, 1.0, 1.5, 30.0)), answers=an)

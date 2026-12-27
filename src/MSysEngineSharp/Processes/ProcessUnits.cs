@@ -98,6 +98,9 @@ public sealed class ProcessHandle(BaseProcMgr manager)
         Unit = null; return true;
     }
 
+    /// <summary>The queue had no room for the request.</summary>
+    internal void Drop() { Unit?.Cancel(); Unit = null; }
+
     /// <summary>acquireBaseProcLink (0x7100ec9c2c): the process is there; it stays, and the unit goes.</summary>
     public BaseProc? Acquire(bool start, object? arg = null) { if (Unit is not { Status: UnitStatus.Success } u) return null; var p = u.Acquire(start, arg); Unit = null; return p; }
 }

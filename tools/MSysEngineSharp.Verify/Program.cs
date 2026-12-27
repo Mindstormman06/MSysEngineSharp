@@ -7,6 +7,7 @@
 //        MSysEngineSharp.Verify --placement <romfs folder> [Placement-1.2.1.txt.gz] the same for what is around the player: PreActors and AI groups
 //        MSysEngineSharp.Verify --bancmodule <romfs folder> [BancModule-1.2.1.txt.gz] the same for loading maps and taking them away
 //        MSysEngineSharp.Verify --presence <romfs folder> [Presence-1.2.1.txt.gz] the same for the rules of the game: which actors are there
+//        MSysEngineSharp.Verify --requests <romfs folder> [Request-1.2.1.txt.gz]  asks for actors as the cases of tools/ModuleTables/requestreference.py do, and compares with what the exe makes of it
 //        MSysEngineSharp.Verify --beginnings <romfs folder> [Begin-1.2.1.txt.gz] the same for what an actor finds out about itself once it is made (GameActor::finishInitialization), and its box
 //        MSysEngineSharp.Verify --maps <romfs> [Maps-1.2.1.txt.gz]           the same for which maps are loaded around a position
 //        MSysEngineSharp.Verify --fill <romfs> [Fill-1.2.1.txt.gz]           the same for what a map puts into its actors
@@ -25,6 +26,7 @@ if (args.Length > 1 && args[0] == "--actors") return ActorCheck.Run(args);
 if (args.Length > 1 && args[0] is "--gameactors" or "--sleepingactors") return ActorCheck.Run(args);
 if (args.Length > 1 && args[0] is "--placement" or "--bancmodule") return PlacementCheck.Run(args);
 if (args.Length > 1 && args[0] == "--beginnings") return BeginCheck.Run(args);
+if (args.Length > 1 && args[0] == "--requests") return RequestCheck.Run(args);
 if (args.Length > 1 && args[0] == "--presence") return JudgeCheck.Run(args);
 if (args.Length > 1 && args[0] == "--maps") return MapCheck.Run(args);
 if (args.Length > 1 && args[0] == "--fill") return FillCheck.Run(args);

@@ -103,7 +103,10 @@ public sealed partial class BaseProcMgr
     private void Remove(BaseProc p) { if (_byName.TryGetValue(p.Name, out var l) && l.Remove(p)) { if (l.Count == 0) _byName.Remove(p.Name); Count--; } }
 
     /// <summary>createBaseProcFromRequest (0x7100cf0820): right now, on this thread. The request is not disposed.</summary>
-    public BaseProc? Create(ProcessCreateRequest request) => Initialize(CreateProc(request), request);
+    public BaseProc? Create(ProcessCreateRequest request) => Maker != null ? Maker(request) : Initialize(CreateProc(request), request);
+
+    /// <summary>For the checker: gets the requests instead.</summary>
+    internal Func<ProcessCreateRequest, BaseProc?>? Maker;
 
     // createProc (0x71007fd2c4)
     private BaseProc? CreateProc(ProcessCreateRequest r)

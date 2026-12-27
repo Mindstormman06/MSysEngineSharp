@@ -97,7 +97,7 @@ public sealed class PreActorMgr
     /// <summary>createPreActor (0x7100abab98) for a map. Null: the set is full, or the actor is one that maps leave out.</summary>
     public PreActor? Create(PreActorSet set, ActorInfo info, Action<PreActor>? fill = null)
     {
-        if ((info.Flags & ActorInfoFlags.IsNotCreatePreActor) != 0) return null; var p = new PreActor(info); if (!set.Add(p)) return null; p.Begin(); fill?.Invoke(p); p.Flags |= PreActorFlags.IsMade; return p;
+        if (info.ClassName.Length == 0 || (info.Flags & ActorInfoFlags.IsNotCreatePreActor) != 0) return null; var p = new PreActor(info); if (!set.Add(p)) return null; p.Begin(); fill?.Invoke(p); p.Flags |= PreActorFlags.IsMade; return p;
     }
 
     // ---- actors ----

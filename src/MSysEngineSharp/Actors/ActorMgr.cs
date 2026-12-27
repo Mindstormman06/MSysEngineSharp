@@ -2,30 +2,51 @@ using MSysROMSharp.Actor;
 using MSysROMSharp;
 using MSysEngineSharp.Modules;
 using MSysEngineSharp.Processes;
+using System.Numerics;
 
 namespace MSysEngineSharp.Actors;
 
 /// <summary>What came of asking for an actor, with the numbers of the exe.</summary>
 public enum ActorCreateResult { Ok = 0, Blocked = 1, NoName = 2, NotInTable = 3, Cancelled = 4, NoClass = 5, UnknownClass = 6, NoMemory = 7, NotMade = 8 }
 
-/// <summary>How an actor is asked for.</summary>
+/// <summary>How an actor is asked for (ActorMgr::CreateArg, 0xa8 bytes). What is said about the PreActor "made for it" does nothing to one that was there before.</summary>
 public sealed class ActorCreateRequest
 {
-    public ProcessUnit? Unit { get; init; }
+    /// <summary>Gets a unit, by which the one who asks finds the actor. It must not have one yet; if there is none left the actor is not made. Only for <see cref="ActorMgr.RequestCreate"/>.</summary>
+    public ProcessHandle? Handle { get; init; }
     public ProcessQueueKind Queue { get; init; } = ProcessQueueKind.Last;
     public ActorCopyConfig? Copy { get; init; }
+    /// <summary>+0x68, +0x70 and +0x78.</summary>
     public BaseProc? Parent { get; init; }
     public BaseProc? Dependent { get; init; }
     public BaseProc? LinkTo { get; init; }
+    /// <summary>+0x80: what asks for it.</summary>
+    public ActorMaker Maker { get; init; }
+    /// <summary>+0x48.</summary>
     public bool StartsAsleep { get; init; }
-    /// <summary>+0x4b: it does not wait for the neighbourhood to be loaded. Null as well: only if it has a <see cref="Unit"/>.</summary>
+    /// <summary>+0x49: the PreActor made for it gets <see cref="PreActorFlags.WaitsForOthers"/>.</summary>
+    public bool WaitsForOthers { get; init; }
+    /// <summary>+0x4a: the PreActor made for it gets <see cref="PreActorFlags.KeepsActor"/>.</summary>
+    public bool KeepsActor { get; init; }
+    /// <summary>+0x4c, if +0x4d is set: it does not wait for the neighbourhood to be loaded. Null: only if it has a <see cref="Handle"/>, or is made right now.</summary>
     public bool? Begins { get; init; }
+    /// <summary>+0x4b.</summary>
     public bool MayBegin { get; init; }
+    /// <summary>+0x4e, if +0x4f is set: true gives its PreActor <see cref="PreActorFlags.UsesPlacement"/>. Null: if all actors that it is tied to (<see cref="Parent"/>, <see cref="Dependent"/>, <see cref="LinkTo"/>) have it.</summary>
+    public bool? UsesPlacement { get; init; }
     /// <summary>The actor is there (it begins some frames later).</summary>
     public Action<ActorBase>? OnCreated { get; init; }
-    /// <summary>Where it begins.</summary>
-    public Transform? At { get; init; }
-    /// <summary>+0x10 of the arguments in the exe: false turns the request down once there is a PreActor.</summary>
+    /// <summary>+0, with bit 0 of +0x90: where it begins. Null: where its PreActor is.</summary>
+    public Vector3? Position { get; init; }
+    /// <summary>+0xc, with bit 1: how it is turned. The position in it does not count.</summary>
+    public Transform? Rotation { get; init; }
+    /// <summary>+0x30, with bit 2.</summary>
+    public Vector3? Scale { get; init; }
+    /// <summary>+0x40: <see cref="PreActor.InstanceName"/> of the PreActor made for it.</summary>
+    public string InstanceName { get; init; } = "";
+    /// <summary>+0x58 and +0x60: <see cref="PreActor.Overwrite"/>, if it has none yet.</summary>
+    public object? Overwrite { get; init; }
+    /// <summary>The caller has the last word on the PreActor: false turns the request down.</summary>
     public Func<PreActor, bool>? OnPreActor { get; init; }
 }
 
@@ -58,6 +79,11 @@ public class ActorMgr
     public void SetPlacement(IActorPlacement? placement) => _placement = placement;
     /// <summary>+0xe1, bit 1: no actor is made.</summary>
     public bool IsBlocked { get; set; }
+    /// <summary>+0x48: how much memory an actor gets if its info does not say.</summary>
+    public long InstanceHeapSize { get; set; }
+    /// <summary>+0xe0, and bit 0 of +0xe1: <see cref="ProcessArg.HasFrameHeap"/> and <see cref="ProcessArg.AdjustsHeap"/> of every actor.</summary>
+    public bool HasFrameHeaps { get; set; }
+    public bool AdjustsHeaps { get; set; } = true;
     /// <summary>+0x70: how many there are.</summary>
     public int Count { get; private set; }
     /// <summary>+0x78: those that got as far as being asked whether they are ready.</summary>
@@ -153,11 +179,11 @@ public class ActorMgr
     /// <summary>Tells how to make the actors of a class.</summary>
     public void RegisterClass(string name, Func<ActorMgr, ActorArg, ActorBase?> make) => _classes[name] = make;
 
-    /// <summary>PreActorMgr::createPreActor (0x7100abab98) for an actor away from the map. Null: the game does not know it, its info says that there is to be none (IsNotCreatePreActor), or there is no room left.</summary>
+    /// <summary>PreActorMgr::createPreActor (0x7100abab98) for an actor away from the map. Null: the game does not know it, its info has no class or says that there is to be none (IsNotCreatePreActor), or there is no room left.</summary>
     /// <param name="name">The name in the ActorInfo table.</param><param name="result">Why there is none.</param><param name="fill">What the caller puts in. False: it is not to be made after all.</param>
     public PreActor? CreatePreActor(string name, out ActorCreateResult result, Func<PreActor, bool>? fill = null)
     {
-        if (Infos?.Find(name) is not { } info || (info.Flags & ActorInfoFlags.IsNotCreatePreActor) != 0 || _dynamic.Count >= DynamicRoom) { result = ActorCreateResult.NotInTable; return null; }
+        if (Infos?.Find(name) is not { } info || info.ClassName.Length == 0 || (info.Flags & ActorInfoFlags.IsNotCreatePreActor) != 0 || _dynamic.Count >= DynamicRoom) { result = ActorCreateResult.NotInTable; return null; }
         result = ActorCreateResult.Ok; var p = new PreActor(info) { Flags = PreActorFlags.IsDynamic }; p.Begin();
         if (fill?.Invoke(p) == false) { result = ActorCreateResult.Cancelled; return null; }
         p.Flags |= PreActorFlags.IsMade; _dynamic.Add(p); return p;
@@ -169,43 +195,62 @@ public class ActorMgr
     protected internal virtual void RequestActor(PreActor p) { if (Trace == null) PreActors.Remake(p, 0); }
 
     /// <summary>requestCreateActorAsync (0x7100ab92cc): the actor is made by the threads for that.</summary>
-    public ActorCreateResult RequestCreate(string name, ActorCreateRequest? request = null, PreActor? preActor = null) => Prepare(name, request ??= new(), preActor, out var r) is var result && r == null ? result : Processes.Requests.Create(r, request.Queue) ? ActorCreateResult.Ok : NotMade(r);
-    private static ActorCreateResult NotMade(ProcessCreateRequest r) { r.NotCreated?.Invoke(); r.Dispose(); return ActorCreateResult.NotMade; }
+    /// <param name="preActor">What the actor is made of. Null: one is made for it.</param>
+    public ActorCreateResult RequestCreate(string name, ActorCreateRequest? request = null, PreActor? preActor = null)
+    {
+        request ??= new() { Begins = false }; var result = Prepare(name, request, preActor, false, out var r); if (r == null) return result; bool unit = request.Handle?.TryAcquire() != false;
+        if (unit) { r.Unit = request.Handle?.Unit; if (Processes.Requests.Create(r, request.Queue)) return ActorCreateResult.Ok; request.Handle?.Drop(); }
+        r.NotCreated?.Invoke(); r.Dispose(); return ActorCreateResult.NotMade;
+    }
 
-    /// <summary>createActorSync (0x71012a8b44): right now.</summary>
+    /// <summary>requestCreateActorSync (0x71012a8b44): right now.</summary>
     public ActorBase? Create(string name, out ActorCreateResult result, ActorCreateRequest? request = null, PreActor? preActor = null)
     {
-        result = Prepare(name, request ?? new(), preActor, out var r); if (r == null) return null;
+        result = Prepare(name, request ?? new() { Begins = false }, preActor, true, out var r); if (r == null) return null;
         using (r) { var a = Processes.Create(r) as ActorBase; if (a == null) result = ActorCreateResult.NotMade; return a; }
     }
 
-    private ActorCreateResult Prepare(string name, ActorCreateRequest request, PreActor? p, out ProcessCreateRequest? made)
+    private ActorCreateResult Prepare(string name, ActorCreateRequest request, PreActor? given, bool now, out ProcessCreateRequest? made)
     {
         made = null; if (IsBlocked) return ActorCreateResult.Blocked; if (name.Length == 0) return ActorCreateResult.NoName;
-        if (p == null && (p = CreatePreActor(name, out var none)) == null) return none;
-        bool own = p.Has(PreActorFlags.IsDynamic) && p.References == 0; ActorCreateResult Fail(ActorCreateResult r) { if (own) _dynamic.Remove(p); return r; }
-        if (request.OnPreActor?.Invoke(p) == false) return Fail(ActorCreateResult.Cancelled);
-        var info = p.Info; if (info.ClassName.Length == 0) return Fail(ActorCreateResult.NoClass);
+        var p = given; bool own = p == null;
+        if (own) { if ((p = CreatePreActor(name, out var none, q => Fill(q, request, true))) == null) return none; }
+        else if (!Fill(p!, request, false)) { p!.Overwrite = null; return ActorCreateResult.Cancelled; }
+        // one that was given stays counted even if nothing comes of it now
+        p!.AddReference(1); var info = p.Info; ActorCreateResult Fail(ActorCreateResult r) { if (own) _dynamic.Remove(p); return r; }
+        if (info.ClassName.Length == 0) return Fail(ActorCreateResult.NoClass);
         if (!_classes.TryGetValue(info.ClassName, out var make)) return Fail(ActorCreateResult.UnknownClass);
-        if (request.At is { } at) p.Transform = at;
-        p.AddReference(1); var files = Load(name); var arg = new ActorArg { Name = info.Name, PreActor = p, Copy = request.Copy, Data = files, HasNoFiles = files == null && Loader != null, Parent = request.Parent, Dependent = request.Dependent, Other = request.LinkTo, StartsAsleep = request.StartsAsleep };
+        var files = Load(info.Name); var arg = new ActorArg
+        {
+            Name = info.ClassName, HeapSize = info.InstanceHeapSize != 0 ? info.InstanceHeapSize + 0x1000L : InstanceHeapSize, HasFrameHeap = HasFrameHeaps, AdjustsHeap = AdjustsHeaps, PreActor = p, Copy = request.Copy, Data = files, HasNoFiles = files == null && Loader != null,
+            Parent = request.Parent, Dependent = request.Dependent, Other = request.LinkTo, StartsAsleep = request.StartsAsleep, Maker = request.Maker,
+        };
         bool map = !p.Has(PreActorFlags.IsDynamic) && p.Has(PreActorFlags.UsesPlacement);
         made = new(a => make(this, (ActorArg)a), arg)
         {
-            Unit = request.Unit, Set = p.Has(PreActorFlags.IsDynamic) ? null : p.Index, Priority = map ? Placement.GetPriority(p) : 0, GetPriority = map ? () => Placement.GetPriority(p) : null,
-            Created = (q, ok) => OnCreated(p, q as ActorBase, ok, request), NotCreated = () => OnNotCreated(p),
+            Set = p.Has(PreActorFlags.IsDynamic) ? null : p.Index, Priority = map ? Placement.GetPriority(p) : 0, GetPriority = map ? () => Placement.GetPriority(p) : null,
+            Created = (q, ok) => OnCreated(p, q as ActorBase, ok, request, now), NotCreated = () => OnNotCreated(p),
         };
         return ActorCreateResult.Ok;
     }
+    // 0x7100aba674, and 0x71012a9544 for right now
+    private static bool Fill(PreActor p, ActorCreateRequest r, bool own)
+    {
+        if (r.Position is { } at) p.Transform = p.Transform.At(at); if (r.Rotation is { } turn) p.Transform = turn.At(p.Transform.Position); if (r.Scale is { } scale) p.Scale = scale;
+        if (own && r.InstanceName.Length != 0) p.InstanceName = r.InstanceName; p.Overwrite ??= r.Overwrite; if (own && r.WaitsForOthers) p.Flags |= PreActorFlags.WaitsForOthers; if (own && r.KeepsActor) p.Flags |= PreActorFlags.KeepsActor;
+        bool any = false, all = true; foreach (var x in (BaseProc?[])[r.Parent, r.Dependent, r.LinkTo]) if (x is ActorBase { PreActor: { } q }) { any = true; all &= q.Has(PreActorFlags.UsesPlacement); }
+        if (r.UsesPlacement ?? (any && all)) p.Flags |= PreActorFlags.UsesPlacement;
+        if (r.OnPreActor?.Invoke(p) == false) return false; if (own) p.Flags |= PreActorFlags.ActorAsked; return true;
+    }
     // 0x71010ef264
-    private void OnCreated(PreActor p, ActorBase? a, bool ok, ActorCreateRequest request)
+    private void OnCreated(PreActor p, ActorBase? a, bool ok, ActorCreateRequest request, bool now)
     {
         if (a == null) { OnNotCreated(p); return; }
-        a.PreActor = p; if (ok) { if (request.MayBegin) a.ActorFlags |= ActorFlags.MayBegin; if (request.Begins ?? request.Unit != null) a.ActorFlags |= ActorFlags.Begins; request.OnCreated?.Invoke(a); return; }
+        a.PreActor = p; if (ok) { if (request.MayBegin) a.ActorFlags |= ActorFlags.MayBegin; if (request.Begins ?? (now || request.Handle != null)) a.ActorFlags |= ActorFlags.Begins; request.OnCreated?.Invoke(a); return; }
         p.Actor = a; bool wakes = p.Has(PreActorFlags.WakesActor); p.Flags = p.Flags & (PreActorFlags)0xfbe3ffff | PreActorFlags.ActorReady | PreActorFlags.ActorFailed; if (wakes) a.RequestCancelSleep(0, new ActorStart());       // 0x710140d754
     }
     // 0x71010ef37c
-    private void OnNotCreated(PreActor p) { p.AddReference(-1); if (p.Has(PreActorFlags.IsDynamic)) _dynamic.Remove(p); else p.ShowModel(this); }
+    private void OnNotCreated(PreActor p) { p.Overwrite = null; p.AddReference(-1); if (p.Has(PreActorFlags.IsDynamic)) _dynamic.Remove(p); else p.ShowModel(this); }
     // Without files the exe makes the actor all the same: it is initializeActor_ that finds no ActorParam.
     private Actor? Load(string name) { if (Loader == null) return null; if (!_data.TryGetValue(name, out var a)) { try { a = Loader.Load(name); } catch (ResourceNotFoundException) { a = null; } _data[name] = a; } return a; }
 }

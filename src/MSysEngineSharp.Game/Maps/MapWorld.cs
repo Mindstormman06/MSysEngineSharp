@@ -72,8 +72,8 @@ public class MapWorld(ActorMgr actors)
     public virtual bool HasNoCollision { get; set; }
 
     /// <summary>Asks for the actor that stands for a sky island from far away.</summary>
-    /// <param name="sky">Which one.</param><param name="unit">Where it will be.</param>
-    public virtual ActorCreateResult RequestFarActor(BancPlacemark sky, ProcessUnit unit) => Actors.RequestCreate(Path.GetFileName(sky.FarActorPath).Split('.')[0], new() { Unit = unit, Queue = ProcessQueueKind.Priority, Begins = true, At = new Transform(1, 0, 0, 0, 1, 0, 0, 0, 1, FarActorPlace(sky)) });
+    /// <param name="sky">Which one.</param><param name="handle">Where it will be. It has no unit yet.</param>
+    public virtual ActorCreateResult RequestFarActor(BancPlacemark sky, ProcessHandle handle) => Actors.RequestCreate(Path.GetFileName(sky.FarActorPath).Split('.')[0], new() { Handle = handle, Queue = ProcessQueueKind.Priority, Position = FarActorPlace(sky) });
     /// <summary>"PrefabPosition" of the placemark.</summary>
     protected Vector3 FarActorPlace(BancPlacemark sky) => sky.Index < FarActorPlaces.Count ? FarActorPlaces[sky.Index] : default;
     internal IReadOnlyList<Vector3> FarActorPlaces { get; private set; } = [];
