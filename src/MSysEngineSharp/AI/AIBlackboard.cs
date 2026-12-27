@@ -26,9 +26,7 @@ public sealed class AIBlackboard
         _controller = controller; Outer = outer; var b = file.Data; int bb = I(b, 0x20);
         // the order in the file: strings, ints, floats, bools, vectors, pointers
         var words = file.Blackboard.Select((e, i) => (e, Flags: (uint)I(b, bb + 0x30 + 8 * i))).ToArray();
-        // a bool takes four bytes in the file like every other value; AIBlackboardEntry.Default of MSysROMSharp (bce2d73) reads them one byte apart, so they are read here
-        int bools = bb == 0 ? 0 : bb + 0x30 + (U(b, bb + 0x28) + U(b, bb + 0x2A)) * 8 + U(b, bb + 8 * 3 + 4);
-        for (int t = 0; t < 6; t++) _entries[t] = words.Where(x => (int)x.e.Type == t).Select((x, i) => new Entry { Data = x.e, Flags = x.Flags, Own = new((AIType)t), Default = (AIType)t == AIType.Bool ? I(b, bools + 4 * i) != 0 : x.e.Default }).ToArray();
+        for (int t = 0; t < 6; t++) _entries[t] = words.Where(x => (int)x.e.Type == t).Select(x => new Entry { Data = x.e, Flags = x.Flags, Own = new((AIType)t), Default = x.e.Default }).ToArray();
     }
 
     private static int U(ReadOnlyMemory<byte> b, int at) => BinaryPrimitives.ReadUInt16LittleEndian(b.Span[at..]);
