@@ -66,7 +66,7 @@ public sealed class PreActorMgr
     /// <summary>0x7100b9235c: the same for a set that several maps share.</summary>
     public void Take(PreActorSet s) { if (((uint)s.Flags & 0xd) == 0) s.Flags |= PreActorSetFlags.InUse; }
     /// <summary>0x7101956f4c.</summary>
-    public void Invalidate(int index) { if (Find(index) is { } s) s.Flags |= PreActorSetFlags.Invalid; }
+    public void Invalidate(int index) { OnSet?.Invoke("invalid", index); if (Find(index) is { } s) s.Flags |= PreActorSetFlags.Invalid; }
     /// <summary>checkPreActorGroupHasRefs (0x710245aa7c).</summary>
     public bool HasReferences(int index) => Find(index) is { ReferenceCount: > 0 };
     /// <summary>requestDeleteGroup (0x7101156f34). False: it was asked for already.</summary>

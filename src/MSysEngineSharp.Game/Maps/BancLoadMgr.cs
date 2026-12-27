@@ -60,7 +60,7 @@ public sealed partial class BancLoadMgr
         _scene = scene; Set(MapFlags.IsSetUp); Set(MapFlags.StaticsLoaded | MapFlags.DungeonLoaded | MapFlags.HidesFarDungeon, false);
         Set(MapFlags.HasDepths, scene.HasMinusField); Maps.DepthsHeight = scene.MinusLoadHeight; Maps.DeepHoles = scene.DeepHoles.Count; Maps.Caves = scene.Caves.Count; Maps.Columns = scene.Columns; Maps.Rows = scene.Rows;
         for (int n = 0; n < 2; n++) _views[n] = scene.MainPath.Length > 0 ? null : scene.StartFiles(n == 1, false).FirstOrDefault(f => f.Entity == scene.DeepHoles.Count * 2 + n);
-        Set(MapFlags.HasAreas, scene.Param.MergedWithDefaults["IsEnableStaticGameDataArea"]?.Value is true); World.ReadScene(scene); _large.Clear(); _skies = [.. scene.Skies.Select((p, i) => new SkyMap(p, IsLarge(p, i)))]; Maps.Skies = [.. _skies.Select(s => s.State)];
+        Set(MapFlags.HasAreas, scene.Param.MergedWithDefaults["IsEnableStaticGameDataArea"]?.Value is true); World.ReadScene(scene); _large.Clear(); _skies = [.. scene.Skies.Select((p, i) => new SkyMap(p, IsLarge(p, i)) { DrawDistance = World.GetFarActorRadius(p) is var r ? r * r : 0 })]; Maps.Skies = [.. _skies.Select(s => s.State)];
     }
     /// <summary>finishSetup (0x71012015f4) and onFinishSetup (0x710120176c).</summary>
     public void FinishSetup() { if (!Is(MapFlags.IsSetUp)) return; Around?.ResetState(); Set(MapFlags.IsActive | MapFlags.WantsSearch); Set(MapFlags.IsSetUp, false); }
@@ -82,7 +82,7 @@ public sealed partial class BancLoadMgr
     public void Reset()
     {
         _scene = null; Maps.Flags = 0; Maps.Layer = 0; Maps.VisibleHoles = 0; Maps.CurrentHole = null; Maps.Skies = []; Array.Clear(_views); _skies = []; _large.Clear(); CurrentSky = PreviousSky = CurrentDungeon = CurrentHole = -1; SmallSkies = (-1, -1); CaveDepth = 0; HoleBodies = 0; ForgetDungeons();
-        Array.Clear(SkyBodies); Array.Clear(CaveBits); Array.Clear(_pending); _window = default; _good = _dungeonWait = _mist = 0; BasePosition = new(float.NaN); Forest = 3;
+        Array.Clear(SkyBodies); Array.Clear(CaveBits); Array.Clear(_pending); _window = default; _good = _dungeonWait = _mist = 0; _hasMistEffect = false; BasePosition = new(float.NaN); Forest = 3;
     }
     /// <summary>checkLoadedByPos (0x71013e4864): the maps of the square at a place are there.</summary>
     public bool IsLoadedAt(Vector3 at)
@@ -104,8 +104,8 @@ public sealed partial class BancLoadMgr
         if (Layer == MapLayer.FreesDepths && IsUnloadFinished()) { Set(MapFlags.WantsSearch, false); Layer = MapLayer.LoadsMain; LoadFixed(true, false, null, FixedLoad.All); }
         else if (Layer == MapLayer.FreesMain && IsUnloadFinished()) { Set(MapFlags.OnlySky | MapFlags.AllSkies | MapFlags.SkyFirst | MapFlags.HidesSkies, false); Layer = MapLayer.LoadsDepths; Set(MapFlags.WantsSearch, false); LoadFixed(false, false, World.Position, FixedLoad.NearFirst); World.HasNoCollision = true; }
         Set(MapFlags.SeesInside, false);
-        if (Is(MapFlags.HasMist) && _mist < 20 && CurrentHole >= 0 && Layer <= MapLayer.LeavesMain) { if (Layer == MapLayer.Main && World.SeesBelowMist) Set(MapFlags.SeesInside); else _mist = 20; }
-        // here the exe also draws the far models of the skies
+        if (Is(MapFlags.HasMist) && _mist < 20 && CurrentHole >= 0 && Layer <= MapLayer.LeavesMain) { if (Layer == MapLayer.Main && World.SeesBelowMist) Set(MapFlags.SeesInside); else { _mist = 20; FadeMist(1); } }
+        DrawFarSkies(scene);
     }
 
     // calcImpl (0x7100b1333c)

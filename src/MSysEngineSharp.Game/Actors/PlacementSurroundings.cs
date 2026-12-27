@@ -84,6 +84,8 @@ public enum MapFlags : uint
     ExtendsSky = 1 << 14,
     /// <summary>The place that the player is in hides the sky.</summary>
     HidesSkies = 1 << 18,
+    /// <summary>An event hides the sky islands that are far away.</summary>
+    HidesFarSkies = 1 << 19,
     /// <summary>The player is still so high in a chasm that the sky is to be seen.</summary>
     SeesDepths = 1 << 23,
     /// <summary>There is mist in the chasm, and the way below it can be seen.</summary>

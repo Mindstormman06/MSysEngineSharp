@@ -32,6 +32,8 @@ public enum ActorFlags : uint
     StaysAwake = 1 << 20, CanBeFar = 1 << 21,
     TransformChanged = 1 << 22, ForcesTransformChanged = 1 << 23,
     SkipsEffects = 1 << 24, EffectsNeedCalc = 1 << 25,
+    /// <summary>The map that it is from was left. It sleeps, and is deleted once that map is given up for good.</summary>
+    KeptAsleep = 1 << 27,
 }
 
 /// <summary>What an actor wakes up with (the argument of requestCancelSleep).</summary>

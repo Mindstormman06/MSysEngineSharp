@@ -54,13 +54,28 @@ public sealed partial class BancLoadMgr
         if (layer == 8 && now >= 0) { if (Is(MapFlags.FreeInDepths) && now != 0x1d) Set(MapFlags.HoldsLayer); Set(MapFlags.FreeInDepths, false); }
         else { if (now < 0) Set(MapFlags.HoldsLayer, false); Set(MapFlags.FreeInDepths, layer == 8); }
         if (layer is < 1 or > 7) Set(MapFlags.SeesDepths, false);
-        if (layer == 8) { if (now < 0 || now == 0x1d) { if (Is(MapFlags.HasMist)) { Set(MapFlags.HasMist, false); _mist = 0; } } else if (!Is(MapFlags.HasMist) && ShowMist(s, now)) { _mist = 20; Set(MapFlags.HasMist); } }
+        if (layer == 8) { if (now < 0 || now == 0x1d) { if (Is(MapFlags.HasMist)) EndMist(); } else if (!Is(MapFlags.HasMist) && ShowMist(s, now)) { _mist = 20; FadeMist(1); Set(MapFlags.HasMist); } }
         // +0xf03c: it comes and goes within 20 frames
-        _mist = Is(MapFlags.HasMist) ? Math.Min(20, _mist + 1) : Math.Max(0, _mist - 1);
+        if (Is(MapFlags.HasMist)) { float a = _mist < 20 ? _mist / 20f : 1; _mist = Math.Min(20, _mist + 1); FadeMist(a); World.SetChasmAlpha(a); }
+        else if (_hasMistEffect && World.IsMistAlive)
+        {
+            if (_mist == 0) EndMist(); else { float a = _mist / 20f; FadeMist(a); World.SetChasmAlpha(a); _mist--; }
+        }
+        // the chasm below the castle has no such effect: it depends on how deep the player is
+        if (now == 0x1d && by.Y > -200 && by.Y < 165 && (layer != 0 || (1304 - by.X) * (1304 - by.X) + (2380 - by.Z) * (2380 - by.Z) < 900)) World.SetChasmAlpha(MathF.Min((165 - by.Y) / 10, 1));
         bool Inside(BancPlacemark p) => p.Min.X <= by.X && by.X <= p.Max.X && p.Min.Y <= by.Y && by.Y <= p.Max.Y && p.Min.Z <= by.Z && by.Z <= p.Max.Z;
     }
 
-    private bool ShowMist(BancScene s, int hole) { var p = s.DeepHoles[hole]; return World.ShowMist(p.Position with { Y = MistHeight(hole, p.LoadMax.Y) }); }
+    private bool ShowMist(BancScene s, int hole) { var p = s.DeepHoles[hole]; bool shows = World.ShowMist(p.Position with { Y = MistHeight(hole, p.LoadMax.Y) }); _hasMistEffect |= shows; return shows; }
+    // setHideUnloadEffectAlpha (0x7101955dec): from above the camera would see that it is flat
+    private void FadeMist(float alpha)
+    {
+        if (CurrentHole >= 0 && World.CameraHeight is { } y && _scene!.DeepHoles is { Count: > 0 } holes && y > MistHeight(CurrentHole, MSysEngineSharp.Frame.Fz.Add(holes[CurrentHole < holes.Count ? CurrentHole : 0].LoadMax.Y, -3))) alpha = 0;
+        World.SetMistAlpha(alpha);
+    }
+    /// <summary>onHideUnloadForChasmEffectEnd (0x71019563fc).</summary>
+    private void EndMist() { World.EndMist(); _hasMistEffect = false; _mist = 0; Set(MapFlags.HasMist | MapFlags.SeesInside, false); }
+    private bool _hasMistEffect;
     // GetHideUnloadEffectHeight (0x7101956480)
     private static float MistHeight(int i, float top) => i switch
     {
@@ -78,7 +93,7 @@ public sealed partial class BancLoadMgr
                 if (wants && !holds)
                 {
                     Set(MapFlags.HoldsLayer, false);
-                    if (!Is(MapFlags.HasMist) && CurrentHole >= 0 && CurrentHole != 0x1d && ShowMist(s, CurrentHole)) { Set(MapFlags.HasMist); return false; }
+                    if (!Is(MapFlags.HasMist) && CurrentHole >= 0 && CurrentHole != 0x1d && ShowMist(s, CurrentHole)) { FadeMist(0); Set(MapFlags.HasMist); return false; }
                     if (Is(MapFlags.SeesInside) && !below) return false;
                     Leave(); LoadFixed(false, false, at, FixedLoad.NearFirst); LoadAround(at, false); Layer = MapLayer.LeavesMain; Change(true); return false;
                 }
@@ -117,7 +132,7 @@ public sealed partial class BancLoadMgr
     {
         Around?.Forbid(true); _actors.PreActors.Forbid(true); World.HasNoCollision = false; _actors.Processes.Requests.CancelMap(); Set(MapFlags.IsUnloading); if (Forest is >= 0 and < 3) { World.ReleaseForest(); Forest = ~Forest; } foreach (var k in _skies) k.Forget(); ForgetDungeons();
     }
-    private void ResetSkies() { foreach (var k in _skies) { k.Unit?.Clear(true); k.Unit = null; if (Alive(k.Actor) is { } a) { World.Delete(a); k.Actor = null; } k.Forget(); } }
+    private void ResetSkies() { foreach (var k in _skies) { k.Unit?.Clear(true); k.Unit = null; if (Alive(k.Actor) is { } a) { World.Delete(a); k.Actor = null; } k.Forget(); } World.DeleteKept(); }
     // isUnloadFinished (0x7100b12a10)
     private bool IsUnloadFinished()
     {
@@ -158,7 +173,7 @@ public sealed partial class BancLoadMgr
     private bool UnloadActors(bool down)
     {
         bool creates = Work.Creates;
-        foreach (var a in _actors.Processes.All.OfType<ActorBase>().ToArray()) if (!a.IsDeleting) Leave(a, down);
+        foreach (var a in _actors.Processes.All.OfType<ActorBase>().ToArray()) if (a.State is >= Processes.ProcessState.Initialized and <= Processes.ProcessState.Sleep && !a.Has(Processes.ProcessFlags.Delete)) Leave(a, down);
         return !creates && Around?.IsFinished != false && _actors.PreActors.IsFinishedTurnToActor;
     }
     // 0x710195d2d4
@@ -169,7 +184,7 @@ public sealed partial class BancLoadMgr
         {
             case LayerAction.TakesOver: if (dynamic || a.PushStateRequest((Processes.ProcessFlags)(1u << 31))) return; break;
             case LayerAction.GoesOn: if (dynamic || (down ? a.PushStateRequest((Processes.ProcessFlags)(1u << 29)) : PreActorMgr.CanTurnDynamic(p) && a.PushStateRequest((Processes.ProcessFlags)(1u << 30)))) return; break;
-            case LayerAction.Goes: if (down && (dynamic || Has(a, 128) && a.PushStateRequest((Processes.ProcessFlags)(1u << 29)))) { a.ActorFlags |= (ActorFlags)(1u << 27); a.RequestSleep(0); return; } break;
+            case LayerAction.Goes: if (down && (dynamic || Has(a, 128) && a.PushStateRequest((Processes.ProcessFlags)(1u << 29)))) { a.ActorFlags |= ActorFlags.KeptAsleep; a.RequestSleep(0); return; } break;
         }
         a.RequestDelete(6);
     }

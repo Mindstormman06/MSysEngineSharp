@@ -11,11 +11,11 @@ A = lambda x: 0x7100000000 + x
 CTOR, SETUP, UPDATE, FINISH, ON_THREAD = A(0x130227c), A(0xed3214), A(0xb12044), A(0x120176c), A(0x195d708)
 G = {n: A(0x4600000 + x) for n, x in dict(module=0x2fce0, data=0x2e3d8, place=0x2f748, pre=0x2e3c8, actors=0x2e3f8, procs=0x2ded8, events=0x2e3e8, world=0x2e148, vfr=0x2df08, caves=0x30030, forest=0x30028, tera=0x2efb0, culling=0x302e0,
      cull2=0x2f668, compose=0x2e188, reset=0x2f3a0, system=0x2fd48, pool=0x2f290, size=0x2f298, rails=0x31648, areas=0x31658).items()}
-NOTHING = [A(x) for x in (0xb1b3e4, 0xb1c280, 0x1955dec, 0x1956668, 0xbbcbc4 - 0, 0xbbcc34, 0xd7427c, 0x1054b28, 0x19568b8, 0xb232c4, 0x1956f4c, 0x7b6734, 0x1957d70, 0x1959800, 0x1959814, 0x1956c80, 0x1956e4c, 0x8cb22c, 0x8cb504, 0xb92780,
+NOTHING = [A(x) for x in (0xb1b3e4, 0xb1c280, 0x1956668, 0xbbcbc4 - 0, 0xbbcc34, 0xd7427c, 0x1054b28, 0x19568b8, 0xb232c4, 0x1956f4c, 0x7b6734, 0x1957d70, 0x1959800, 0x1959814, 0x1956c80, 0x1956e4c, 0x8cb22c, 0x8cb504, 0xb92780,
            0x1156f34, 0x936ebc, 0xb22298, 0xc514fc, 0xc52800, 0xc528f0, 0x823060, 0x19597e8, 0x1955c40, 0x1959754, 0x1156b98, 0x1955f80, 0x76f8f0, 0x91ee94, 0x91fcf0, 0xab91a8)]
 PREFABS = ['A.bcett.json', 'Sub/B_Set.bcett.json', 'NoDot', 'Dots.in.it', 'L' * 134 + '.bcett.json', 'M' * 120 + '.bcett.json']
 ENTITIES, SIZE, PLACE, NO_SET, NAN = 1011, 0xf200, 0x2e0, -0x80000000, float('nan')
-BOOLS = ExtendSky, Forced, Counter = 0, 0xa10acec0, 0x363a3b6e
+BOOLS = ExtendSky, Forced, Counter, Shown = 0, 0xa10acec0, 0x363a3b6e, 0xf08c3ce0
 UNIT, BODY, COVER = 0x85e858, 0x827b44, 0x8274d8       # StaticCompoundBodyMgr: isUnitLoaded, isStaticCompoundLoaded, isContainedByValidStaticCompound
 AREAS = ['Banc/%s/StaticGameDataArea/%s.staticgamedataarea.byml' % (f, f) for f in ('MainField', 'MinusField')]
 S0 = UC_ARM64_REG_S0
@@ -34,7 +34,7 @@ class MapExe:
         def document():
             p = resource_path(name(1)); d = r.docs.get(p, 0); r.w(x(8), d)
             if not d and p and p not in r.absent: s.miss.add(p)
-        on(0x7a395c, document); on(0xabd750, lambda: ret(0xffffffff))
+        on(0x7a395c, document); on(0xabd750, lambda: ret(s.radius(name(1))))
         def flag(): u.mem_write(x(1), bytes([(x(2) & 0xffffffff) in s.v['bools']])); ret(1)
         on(0x7aab98, flag)
         on(0x1956560, lambda: (say('mist?'), ret(s.answer('mist')), s.mist())); on(0x1955d38, lambda: ret(s.answer('sees')))
@@ -49,7 +49,14 @@ class MapExe:
         on(0x1956b40, lambda: ret(s.answer('terrain'))); on(0x1956e08, lambda: ret(s.answer('stable'))); on(0x1959a50, lambda: ret(s.answer('actors'))); on(0x922e20, lambda: ret(1 - s.answer('models')))
         on(0x1957f00, lambda: ret(s.answer('draws')))
         on(0x1959a48, lambda: ret(s.v['answers'].get('highest', -0x80000000) & 0xffffffff)); on(0x1957ec4, lambda: ret(s.v['answers'].get('waits', 0))); on(0x13e61a0, lambda: ret(s.v['answers'].get('makes', 0))); on(0x1959878, lambda: ret(s.v['answers'].get('deletes', 0)))
-        on(0x115f4c4, lambda: ret(s.answer('forest'))); on(0x1156b2c, lambda: ret(1)); on(0x1959858, lambda: ret(1)); on(0x74adbc, lambda: ret(1)); on(0x995af8, lambda: ret(1)); on(0x2461160, lambda: ret(1))
+        on(0x115f4c4, lambda: ret(s.answer('forest'))); on(0x1156b2c, lambda: ret(1 - s.v['answers'].get('searching', 0))); on(0x1959858, lambda: ret(1 - s.v['answers'].get('turning', 0))); on(0x74adbc, lambda: ret(1)); on(0x995af8, lambda: ret(s.answer('gsys'))); on(0x2461160, lambda: ret(1))
+        who = lambda: s.names.get(x(0)) or 'd%d' % s.parts[x(0)][0]; byte = lambda i: x(i) & 0xff
+        on(0x7b6734, lambda: say('forest + %d' % byte(1))); on(0x1957d70, lambda: say('forest -')); on(0x1959800, lambda: say('cancel')); on(0x1956e4c, lambda: say('order')); on(0x1956c80, lambda: say('kept')); on(0x1956f4c, lambda: (say('invalid %d' % (x(1) & 0xffffffff)), ret(1)))
+        on(0x936ebc, lambda: say('off ' + who())); on(0xb22298, lambda: say('on ' + who()))
+        def forbid(k, n): s.forbid[k] += n
+        on(0x1959754, lambda: forbid(0, 1)); on(0x1156b98, lambda: forbid(0, -1)); on(0x19597e8, lambda: forbid(1, 1)); on(0x1955c40, lambda: forbid(1, -1))
+        s0 = lambda: '%08x' % (u.reg_read(S0) & 0xffffffff); on(0xe67f4c, lambda: say('alpha ' + s0())); on(0x1956668, lambda: say('chasm ' + s0())); on(0xbbcc34, lambda: say('mist ends'))
+        on(0x996150, lambda: ret(s.camera if 'camera' in s.v['answers'] else 0)); on(0x1624d48, lambda: W(x(1), '3f', 0, s.v['answers']['camera'], 0))
         def unload():
             m = s.module
             if not r.i(m + 0x250) & 8: ret(0); return
@@ -124,10 +131,10 @@ class MapExe:
         ar = s.cell('areas', 0x1000)
         for k, b in enumerate(s.areas): root = struct.unpack_from('<I', b, 12)[0]; s.w(ar + 0x988 + 16 * k, r.put(b)); W(ar + 0x990 + 16 * k, 'IB', root, b[root] if root else 0)
         s.noted = {}; s.parts = {}; s.ids = {}; s.frames = 0
-        s.place = s.cell('place', 0x400); s.w(r.q(G['rails']), 0); p = s.cell('pre', 0x400); pool = r.put(b'\0' * 0x40); s.links = r.put(b'\0' * 0x20 * 8); s.w(p + 0x240, pool); W(pool + 0x20, 'I', 8); s.w(pool + 0x28, s.links); s.reference = r.put(b'Reference\0'); a = r.put(b'\0' * 0x700); s.body = r.put(b'\0' * 0x100); s.w(p + 8, a); s.w(a + 0x5f8, s.body); W(s.procs + 0x424, 'I', 0)
+        s.place = s.cell('place', 0x400); s.w(r.q(G['rails']), 0); p = s.cell('pre', 0x400); pool = r.put(b'\0' * 0x40); s.links = r.put(b'\0' * 0x20 * 8); s.w(p + 0x240, pool); s.radii = {}; s.forbid = [0, 0]; s.camera = r.put(struct.pack('<2Q', p, p)); s.infos = r.put(bytes(0xd8 * 96)); W(p + 0x70, 'I', 96); s.w(p + 0x78, s.infos); s.graphics = r.put(bytes(0x4300)); W(s.graphics + 0x42a8, 'B', 1); W(s.graphics + 0x42c4, 'I', 80); s.w(s.graphics + 0x42c8, r.put(bytes(640))); W(s.graphics + 0x42d4, 'I', 80); s.w(s.graphics + 0x42d8, r.put(bytes(640))); s.shown = {}; W(pool + 0x20, 'I', 8); s.w(pool + 0x28, s.links); s.reference = r.put(b'Reference\0'); a = r.put(b'\0' * 0x700); s.body = r.put(b'\0' * 0x100); s.w(p + 8, a); s.w(a + 0x5f8, s.body); W(s.procs + 0x424, 'I', 0)
         t = s.cell('tera', 0x100); s.w(t + 0x88, r.put(b'\0' * 0x9600)); s.w(s.caves, r.put(b'\0' * 0x100)); s.w(s.reset + 0x48, r.put(b'\0' * 64)); g = r.put(b'\0' * 0x40); s.w(g, s.pv); a = r.put(b'\0' * 0x40); s.w(a, g); s.w(r.q(G['actors']), a)
         s.w(r.q(G['culling']), 0); s.effects = r.put(b'\0' * 0x40); s.w(G['pool'], r.put(struct.pack('<Q', s.effects))); s.w(G['size'], r.put(struct.pack('<Q', 0x40)))
-        g = s.data = s.cell('data', 0xd00); s.flags = r.put(b'\0' * 0x18 * 4); s.w(g + 0x18, s.flags); W(g + 0x10, 'I', 4); hs = [s.extend, Forced]; tab = [0] * 16
+        g = s.data = s.cell('data', 0xd00); s.flags = r.put(b'\0' * 0x18 * 4); s.w(g + 0x18, s.flags); W(g + 0x10, 'I', 4); hs = [s.extend, Forced] + [Shown] * s.known; tab = [0] * 16
         for k, h in enumerate(hs):
             j = h % 16
             while tab[j]: j = (j + 1) % 16
@@ -137,6 +144,12 @@ class MapExe:
         s.task = r.put(b'\0' * 32); s.pause = r.put(b'\0' * 0x20); t = r.put(b'\0' * 0x40); s.w(t, r.put(struct.pack('<I', 0xc67e547e)), r.put(b'\0' * 16)); W(t + 0x14, 'I', 1); s.w(s.pause + 0x10, t)
         # the exe never sets the three words at +0xc2a0 before it reads them: what the memory held before counts. -1 is what they are when there is none
         s.nothing = r.put(b'\0' * 0x80); s.m = r.alloc(SIZE); u.mem_write(s.m, b'\0' * SIZE); r.call(CTOR, s.m, r.put(b'\0' * 16), s.scene); u.mem_write(s.m + 0xc300, bytes(u.mem_read(A(0x38234e8), 0xcc))); u.mem_write(s.m + 0xc3d0, bytes(u.mem_read(A(0x38235b4), 0xc8))); s.ahead = set(); s.W(s.m + 0xc2a0, '3i', -1, -1, -1); r.call(SETUP, s.m); s.last = {}
+    # the DisplayRadius of an actor that stands for an island, made up. None: ActorInfo does not know it
+    def radius(s, n):
+        if n not in s.radii:
+            i = len(s.radii); v = s.radii[n] = (1000.0, 3000.0, None, 6000.0, 500.5, 0.0, 9999.0)[sum(n.encode()) % 7]
+            if v is not None: row = s.r.put(bytes(0x100)); s.W(row + 0xac, 'f', v); s.w(s.infos + 0xd8 * i + 200, row)
+        return list(s.radii).index(n)
     # ---- a PreActor that is part of an island's far model
     def merge(s, sky, n, flags):
         r = s.r; p = r.put(b'\0' * 0x100); s.W(p + 0x98, 'I', flags); s.names[p] = 'p%d.%d' % (sky, n); s.valid[p] = 1; k = s.m + 0xc7e0 + sky * 0x58; head = k + 0x28; off = r.i(k + 0x3c); node = r.put(b'\0' * 0x40); s.w(node + 0x10, p); last = r.q(head)
@@ -144,7 +157,9 @@ class MapExe:
         l = node + off; s.w(l, last, head); s.w(last + 8, l); s.w(head, l); s.W(k + 0x38, 'I', r.i(k + 0x38) + 1); return p
     def actor(s, name, state, model=False, far=False):
         r = s.r; a = r.put(b'\0' * 0x600); s.w(a, s.vt); s.W(a + 0x24, 'i', state); cs = r.put(b'\0' * 0x400); s.w(a + 0x228, cs)
-        if far: g = r.put(b'\0' * 0x20); s.w(g, s.vt, r.put(b'\0' * 0x300) if model else 0); s.w(cs + 8, g)
+        if far:
+            g = r.put(b'\0' * 0x20); t = r.put(b'\0' * 0x300) if model else 0; s.w(g, s.vt, t); s.w(cs + 8, g)
+            if t: s.shown[t] = name; W = s.W; W(t + 0x20, 'i', 1); s.w(t + 0x60, s.graphics)
         elif model: s.w(cs + 0x170, s.obj)
         n = r.put(b'\0' * 0x80); s.w(n + 0x40, a); s.W(n + 0x48, 'i', 7); s.nodes[a] = n; s.names[a] = name; return a
 
@@ -163,6 +178,12 @@ class MapExe:
         elif k == 'S': W(s.place + 0x120, 'i', n[0])
         elif k == 'F': un = s.units[n[0]]; W(un, 'I', 3); s.actor_of[un] = s.fars[n[0]] = s.actor('f%d' % n[0], n[1], n[2], True) if n[1] >= 0 else 0
         elif k == 'f': W(s.fars[n[0]] + 0x24, 'i', n[1]) if s.fars[n[0]] else None
+        elif k == 'V':      # how far its model is: ready, none yet, given already, one that goes to the other list
+            for t, x in s.shown.items():
+                if x == 'f%d' % n[0]: W(t + 0x20, 'i', (1, 0, 1, 3)[n[1]]); W(t + 0x241, 'B', n[1] == 2)
+        elif k == 'H': W(s.m + 0xed38, 'II', n[0], n[1])       # what ExecuteSetSkyVisible sets (0x7101dc8ed4)
+        elif k == 'h': W(s.m + 0xed30, 'I', r.i(s.m + 0xed30) & 0xfff7ffff | n[0] << 19)
+        elif k == 'K': W(s.effects + 0x20, 'I', 0)
         elif k == 'M': s.merged.setdefault(n[0], []).append(s.merge(n[0], n[1], n[2]))
         elif k == 'P': p = s.merged[n[0]][n[1]]; s.valid[p] = n[2]; W(p + 0x98, 'I', r.i(p + 0x98) & 1 | n[3]); a = s.actor('a%d.%d' % (n[0], n[1]), n[4], n[5]) if n[4] >= 0 else 0; s.w(p + 0x20, a | (n[6] if a else 0))
         elif k == 'R':      # a prefab: which name, and its place
@@ -186,11 +207,15 @@ class MapExe:
         elif k == 'Y': s.v['answers']['forest'] = n[0]; s.asked.append('gone %d %d' % (r.call(A(0x115f468), s.m) & 1, *struct.unpack('b', bytes(s.u.mem_read(s.m + 0xed40, 1)))))
         elif k == 'W': r.call(A(0xb1fa00), s.m, r.put(struct.pack('<4f', NAN, 0, 0, 0)))
     def frame(s, v):
-        r = s.r; W = s.W; s.v = v; s.log.clear(); W(s.m + 0xed20, '3f', *(v['base'] or (NAN, 0, 0))); W(s.pause, 'I', v['paused']); W(s.flags + 0x16, 'B', s.extend in v['bools']); W(s.flags + 0x18 + 0x16, 'B', Forced in v['bools']); W(s.ints + 0x1c, 'i', v['counter']); W(s.vfr + 8, 'f', v['dt'])
+        r = s.r; W = s.W; s.v = v; s.log.clear(); W(s.m + 0xed20, '3f', *(v['base'] or (NAN, 0, 0))); W(s.pause, 'I', v['paused']); W(s.flags + 0x16, 'B', s.extend in v['bools']); W(s.flags + 0x18 + 0x16, 'B', Forced in v['bools']); W(s.flags + 0x30 + 0x16, 'B', Shown in v['bools']); W(s.ints + 0x1c, 'i', v['counter']); W(s.vfr + 8, 'f', v['dt'])
         W(s.place + 0x11c, 'I', 0); h = v['answers'].get('hides', 2)
         if h == 2: s.w(r.q(G['culling']), 0)
         else: s.w(r.q(G['culling']), s.hide); W(s.hide + 0x18, 'I', 0x202 if h else 0)
-        r.call(UPDATE, s.m, s.pause); return '\n'.join(sorted(s.log) + s.state() + (s.ask(v['ask'].split(' ')) if v.get('ask') else []))      # within a frame the order between different things says nothing
+        r.call(UPDATE, s.m, s.pause)
+        for l in (0x42c0, 0x42d0):
+            for i in range(r.i(s.graphics + l)): t = r.q(r.q(s.graphics + l + 8) + 8 * i); s.log.append('draw %s' % s.shown[t]); W(t + 0x241, 'B', r.b(t + 0x241) & ~2)
+            W(s.graphics + l, 'I', 0)
+        return '\n'.join(sorted(s.log) + s.state() + (s.ask(v['ask'].split(' ')) if v.get('ask') else []))      # within a frame the order between different things says nothing
     def state(s):
         r = s.r; m = s.m; mem = s.u.mem_read; o = ['asked ' + x for x in s.asked]; s.asked = []; fl = r.i(m + 0xed30) & 0xffffffff; I = lambda a: r.i(m + a)
         o.append('is %08x %d %d %d %d %d %d %d %016x %016x %08x' % (fl, r.b(m + 0xed2c), I(0xc2a0), I(0xc2a4), I(0xc2a8), I(0xc2ac), I(0xc2c0), struct.unpack('<b', mem(m + 0xf03d, 1))[0], r.q(m + 0xc2f0), r.q(m + 0xc2e8), I(0xc498) & 0xffffffff))
@@ -201,6 +226,7 @@ class MapExe:
             if st or b: set_, kind = struct.unpack_from('<ii', a, i * PLACE + 0x278); now[i] = '%d.%d.%d%s' % (st if st != 5 else 50 + (a[i * PLACE + 0x2d8] >> 6), set_ if set_ != NO_SET else -1, kind, '*' if a[i * PLACE + 0x280] else '') + ('g' if a[i * PLACE + 0x281] else '')
         o.append('maps ' + ' '.join('%d:%s' % (i, now.get(i, '-')) for i in sorted(now.keys() | s.last.keys()) if now.get(i) != s.last.get(i))); s.last = now
         b = bytes(mem(m + 0xc7e0, 0x58 * 0x45)); sk = ''.join('%d' % (b[0x58 * i + 0x50] | b[0x58 * i + 0x51] << 1 | b[0x58 * i + 0x52] << 2) for i in range(s.counts[0])); o.append('skies ' + sk); 
+        o.append('forbids %d %d' % tuple(s.forbid))
         if s.prefabs:
             k = min(I(0xf024), 3); a = bytes(mem(m + 0xf018, 9)); base = I(0xed10) * I(0xed14) * 4 + (I(0x3d88) + I(0x3da8) + I(0x3d98)) * 2 + 12
             o.append('prefabs %s wait %d' % (' '.join('%d.%d.%d' % (a[3 * i], struct.unpack('<b', a[3 * i + 1:3 * i + 2])[0], a[3 * i + 2]) for i in range(k)) or '-', I(0xed58)))
@@ -221,4 +247,4 @@ class MapExe:
         p = r.put(bytes(0x100)); W(p + 0x40, '3f', *q[3:6]); W(p + 0x98, 'I', q[7] << 22 | 0x10); W(p + 0x14, 'I', (q[6] & 0x3ff) << 22); W(p + 0x94, 'H', q[8]); a = r.put(bytes(0x400)); W(a + 0x2b4, '3f', *q[:3]); s.w(a + 0x370, p)
         c = r.q(s.scene + 0x58); old = r.q(c + 72); g = r.put(bytes(0xc00)); s.w(g, s.vt); W(g + 0xb61, 'B', q[12] >> 1); s.w(c + 72, g if q[9] else 0); s.bodies_say = q[10], q[11], q[12] & 1; s.covered = '-'
         k = r.call(A(0x826de0), m, a, q[14]) & 0xffffffff; s.w(c + 72, old); o.append('pause %d %s' % (k, s.covered)); return o
-    def begin(s, path): s.fars = {}; s.merged = {}; s.asked = []; s.made = []; s.prefabs = False; s.make(path); s.hide = s.r.put(b'\0' * 0x100); return s
+    def begin(s, path, known=True): s.known = known; s.fars = {}; s.merged = {}; s.asked = []; s.made = []; s.prefabs = False; s.make(path); s.hide = s.r.put(b'\0' * 0x100); return s

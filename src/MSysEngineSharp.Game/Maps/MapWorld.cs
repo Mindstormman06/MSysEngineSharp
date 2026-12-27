@@ -23,7 +23,11 @@ public class MapWorld(ActorMgr actors)
     /// <summary>The pause 0xc67e547e: which chasms can be seen does not count.</summary>
     public virtual bool IsPaused => System.Pause.IsPaused(0xc67e547e);
     /// <summary>A bool of the game data, or an "_Exp" one. False: there is none.</summary>
-    public virtual bool GetBool(uint nameHash) => Actors.GameData is { } d && (d.GetBool(nameHash, false) ?? d.GetBool(nameHash, true)) == true;
+    public virtual bool GetBool(uint nameHash) => FindBool(nameHash) == true;
+    /// <summary>The same. Null: there is none.</summary>
+    public virtual bool? FindBool(uint nameHash) => Actors.GameData is { } d ? d.GetBool(nameHash, false) ?? d.GetBool(nameHash, true) : null;
+    /// <summary>isPausedGSys (0x7100995af8): nothing is given to the graphics.</summary>
+    public virtual bool IsDrawingPaused => System.Pause.IsPaused(0x278b1c12) || System.Pause.IsPaused(0xefcd53e4) || System.Pause.IsPaused(0xe57eb13e);
     /// <summary>GameDataMgr::setBool. One that there is none of is left alone.</summary>
     public virtual void SetBool(uint nameHash, bool value) => Actors.GameData?.SetBool(nameHash, value);
     /// <summary>0x71008d433c: the renderer of the PreActors has its model, with all that belongs to it.</summary>
@@ -65,6 +69,14 @@ public class MapWorld(ActorMgr actors)
     /// <summary>TryEmitHideUnloadXLink (0x7101956560): the mist that hides that the other field is being loaded. False: there is none, and nothing waits for it.</summary>
     /// <param name="at">The middle of the chasm, at the height that the exe has a table for.</param>
     public virtual bool ShowMist(Vector3 at) => Missing("the mist in a chasm", false);
+    /// <summary>How much of it is to be seen, and how much of what hides the change of the field in the graphics of a chasm (wm::Module::setChasmUnloadAlphaScale, 0x7101956668). 0 to 1.</summary>
+    public virtual void SetMistAlpha(float alpha) => Missing("the mist in a chasm", 0); /// <inheritdoc cref="SetMistAlpha"/>
+    public virtual void SetChasmAlpha(float alpha) => Missing("the mist in a chasm", 0);
+    /// <summary>The effect that <see cref="ShowMist"/> began still runs, and: it ends now.</summary>
+    public virtual bool IsMistAlive => Missing("the mist in a chasm", true); /// <inheritdoc cref="IsMistAlive"/>
+    public virtual void EndMist() => Missing("the mist in a chasm", 0);
+    /// <summary>How high the camera is. Null: there is none.</summary>
+    public virtual float? CameraHeight => Missing("the camera", (float?)null);
     /// <summary>isInsideOfChasmVisible (0x7101955d38): the camera still sees what is below the mist.</summary>
     public virtual bool SeesBelowMist => Missing("the mist in a chasm", false);
     /// <summary>ForestModule::loadScene (0x71007b6734).</summary>
@@ -80,6 +92,10 @@ public class MapWorld(ActorMgr actors)
     /// <summary>Asks for the actor that stands for a sky island from far away.</summary>
     /// <param name="sky">Which one.</param><param name="handle">Where it will be. It has no unit yet.</param>
     public virtual ActorCreateResult RequestFarActor(BancPlacemark sky, ProcessHandle handle) => Actors.RequestCreate(Path.GetFileName(sky.FarActorPath).Split('.')[0], new() { Handle = handle, Queue = ProcessQueueKind.Priority, Position = FarActorPlace(sky) });
+    /// <summary>In setup: the "DisplayRadius" of that actor. -1 if ActorInfo does not know it, and 8000 if there is no such actor.</summary>
+    public virtual float GetFarActorRadius(BancPlacemark sky) => sky.FarActorPath.Length == 0 ? 8000 : Actors.Infos is { } t && t.Find(Path.GetFileName(sky.FarActorPath).Split('.')[0]) is { } i ? PlacementRanges.Of(i, t).Display.Radius : -1;
+    /// <summary>The model of that actor is to be drawn in this frame. False: the graphics do not take it (its model is not ready, or it was given already).</summary>
+    public virtual bool DrawFarSky(ActorBase actor) => Missing("the models of actors", true);
     /// <summary>"PrefabPosition" of the placemark.</summary>
     protected Vector3 FarActorPlace(BancPlacemark sky) => sky.Index < FarActorPlaces.Count ? FarActorPlaces[sky.Index] : default;
     internal IReadOnlyList<Vector3> FarActorPlaces { get; private set; } = [];
@@ -96,6 +112,11 @@ public class MapWorld(ActorMgr actors)
         FarActorPlaces = all;
     }
     internal virtual void FadeOut(ActorBase actor) => actor.RequestFadeOutDelete(0);
+    // 0x7101956c80: once the field above is given up, the actors go that only slept because the player might have come back
+    internal virtual void DeleteKept()
+    {
+        foreach (var a in Actors.Processes.All.OfType<ActorBase>().ToArray()) if (a.State is >= ProcessState.Initialized and <= ProcessState.Sleep && (a.ActorFlags & ActorFlags.KeptAsleep) != 0) a.RequestDelete(6);
+    }
     internal virtual void Delete(ActorBase actor) => actor.RequestDelete(0);
     /// <summary>It has a model. While it has none, nothing has to be faded over.</summary>
     public virtual bool HasModel(ActorBase actor) => Missing("models of actors", true);

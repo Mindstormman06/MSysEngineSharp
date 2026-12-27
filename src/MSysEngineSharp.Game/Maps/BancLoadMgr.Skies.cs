@@ -19,6 +19,8 @@ public sealed partial class BancLoadMgr
     {
         internal SkyMap(BancPlacemark p, bool onlyLarge) { Placemark = p; State = new() { HasPartners = (p.Flags & BancPlacemarkFlags.Castle) != 0, OnlyLarge = onlyLarge }; }
         public BancPlacemark Placemark { get; } public PlacementMaps.Sky State { get; }
+        /// <summary>+0x54 of the placemark: from how far away that actor is drawn, squared.</summary>
+        public float DrawDistance { get; internal init; }
         /// <summary>+0xc830: it is far away, and one actor stands for it. State.IsLoaded says that this one is there, or that it is not needed.</summary>
         public bool IsFar { get; internal set; } = true;
         /// <summary>+0xc832: the actor could not be made.</summary>
@@ -171,6 +173,25 @@ public sealed partial class BancLoadMgr
         Hold(k, true); k.State.IsLoaded = false;
         static bool Within(float v, float a, float b) { if (b <= a) (a, b) = (b, a); return a <= v && v <= b; }
     }
+    /// <summary>ExecuteSetSkyVisible (0x7101dc8ed4), for an event: these islands (Murmur3 of their names, +0xed38 and +0xed3c) are not drawn from far away. 0: none. Without a name it is <see cref="MapFlags.HidesFarSkies"/>.</summary>
+    public (uint First, uint Second) HiddenSkies { get; set; }
+    /// <summary>The same without a name: no island is drawn from far away.</summary>
+    public bool HidesFarSkies { get => Is(MapFlags.HidesFarSkies); set => Set(MapFlags.HidesFarSkies, value); }
+    private readonly List<ActorBase> _drawn = [];
+    /// <summary>The far models that <see cref="Update"/> has given to the graphics in this frame.</summary>
+    public IReadOnlyList<ActorBase> DrawnFarSkies => _drawn;
+    // the end of update (0x7100b122a4)
+    private void DrawFarSkies(BancScene s)
+    {
+        _drawn.Clear(); if (World.IsDrawingPaused || Is(MapFlags.HidesSkies | MapFlags.HidesFarSkies)) return; var at = World.Position; bool shown = World.FindBool(0xf08c3ce0) != false;
+        foreach (var k in _skies)
+        {
+            if (Alive(k.Actor) is not { } a || !k.HasModel) continue; var p = k.Placemark; uint name = Murmur3.Hash(p.BaseName);
+            if ((HiddenSkies.First != 0 || !shown) && (name == HiddenSkies.First || name == HiddenSkies.Second || !shown && name == 0x34940aa)) continue;
+            if ((p.Flags & BancPlacemarkFlags.Castle) == 0 && at is { } v) { float x = p.Position.X - v.X, z = p.Position.Z - v.Z; if (x * x + z * z > k.DrawDistance) continue; }
+            if (World.DrawFarSky(a)) _drawn.Add(a);
+        }
+    }
     private static ActorBase? Alive(BaseProc? p) => p is ActorBase { State: < ProcessState.Delete } a ? a : null;
     private void FadeOut(ActorBase? a) { if (Alive(a) is { } there) World.FadeOut(there); }
     // What is part of it is not there by itself
@@ -178,7 +199,7 @@ public sealed partial class BancLoadMgr
     {
         foreach (var p in k.Merged)
         {
-            if (fades && (p.ActorMark & 1) == 0) FadeOut(p.Actor); var old = p.Flags; p.Flags |= PreActorFlags.HeldBack; if ((old & PreActorFlags.OffReasons) == 0) _actors.PreActors.Disable(p);
+            if (fades && (p.ActorMark & 1) == 0) FadeOut(p.Actor); var old = p.Flags; p.Flags |= PreActorFlags.HeldBack; if ((old & PreActorFlags.OffReasons) == 0) _actors.Disable(p);
         }
     }
     private static void Release(SkyMap k) { k.Unit?.Clear(true); k.Unit = null; k.Failed = false; k.HasModel = false; }

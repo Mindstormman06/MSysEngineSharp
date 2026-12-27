@@ -8,12 +8,13 @@ def murmur3(b):
     h = 0; n = len(b); m = n & ~3
     for k in struct.unpack('<%dI' % (m // 4), b[:m]): h ^= rot(k) * 0x1b873593 & 0xffffffff; h = ((h << 13 | h >> 19) & 0xffffffff) * 5 + 0xe6546b64 & 0xffffffff
     h ^= (rot(int.from_bytes(b[m:], 'little')) * 0x1b873593 & 0xffffffff) ^ n; h = (h ^ h >> 16) * 0x85ebca6b & 0xffffffff; h = (h ^ h >> 13) * 0xc2b2ae35 & 0xffffffff; return h ^ h >> 16
+r_name = lambda e, i: e.r.cstr(e.r.q(e.lists[0] + 0x60 * i + 8)).encode()
 r_f32 = lambda r, a: struct.unpack('<f', struct.pack('<I', r.i(a) & 0xffffffff))[0]
 f32 = lambda v: struct.unpack('<f', struct.pack('<f', v))[0]
 
 class Walk:
     def __init__(s, e, seed):
-        s.e = e; s.g = random.Random(seed); g = s.g; s.field = g.random() < 0.93; s.path = FIELD if s.field else g.choice(OTHERS); e.begin(s.path); s.out = []; r = e.r
+        s.e = e; s.g = random.Random(seed); g = s.g; s.field = g.random() < 0.93; s.path = FIELD if s.field else g.choice(OTHERS); s.h = random.Random(seed ^ 0x77); e.begin(s.path, s.h.random() < 0.9); s.names = [murmur3(r_name(e, i)) for i in range(e.counts[0])]; s.out = []; s.gsys = s.h.choice((0, 0.02, 0.5)); r = e.r
         s.marks = [[struct.unpack('<15f', r.u.mem_read(l + 0x60 * i + 0x10, 60)) for i in range(n)] for n, l in zip(e.counts, e.lists)]; s.flags = [r.i(e.lists[3] + 0x60 * i + 0x50) & 0xffffffff for i in range(e.counts[3])]
         s.quick = g.choice((0.05, 0.2, 0.5, 1)); s.yes = g.choice((1, 0.9, 0.6)); s.at = None; s.goal = (0, 0, 0); s.steps = 0; s.bools = set(); s.base = None; s.left = 0; ev = []; s.kind = g.choice((0, 0, 0, 1, 2, 2, 2, 3, 4)); s.hides = 2; s.prefab = g.choice((0, 0, 0.05, 0.3, 1)); s.last = 0; s.ahead = g.random() < 0.25; s.dungeon = s.field and s.kind == 3 or g.random() < 0.1; s.near = {}; s.starts = random.Random(seed ^ 0x5a5a).random() < 0.6
         if s.field:
@@ -21,7 +22,7 @@ class Walk:
                 for n in range(g.randint(1, 3)): ev.append('M %d %d %d' % (i, n, g.choice((0, 0, 0, 0x80, 0x100000, 0x400, 0x40000, 0x100))))
             if g.random() < 0.2: ev.append('S 6')
         for x in ev: e.event(x)
-        s.out.append('case\t%s\t%s' % (s.path, ';'.join(ev)))
+        s.out.append('case\t%s\t%s\t%d\t%s' % (s.path, ';'.join(ev), e.known, ','.join('%s=%s' % (k, '-' if v is None else M.hx(v)) for k, v in e.radii.items()))); s.bools.add(M.Shown)
     def place(s):
         g = s.g; k = s.kind if g.random() < 0.8 else 4
         if k == 4 or not s.field: s.goal = (g.uniform(-5200, 5200), g.uniform(-900, 3300), g.uniform(-4200, 4200)) if s.field else (g.uniform(-300, 300), g.uniform(-100, 200), g.uniform(-300, 300))
@@ -53,6 +54,7 @@ class Walk:
         for i, un in sorted(e.units.items()):
             if r.i(un) == 1 and r.q(e.m + 0xc7f8 + i * 0x58) == un and g.random() < s.quick: ev.append('F %d %d %d' % (i, g.choice((1, 2, 3, 4, 4, 4, -1)), g.randint(0, 1)))
         for i, f in sorted(e.fars.items()):
+            if f and s.h.random() < 0.05: ev.append('V %d %d' % (i, s.h.choice((0, 0, 0, 1, 2, 3))))
             if f and g.random() < 0.03: ev.append('f %d %d' % (i, g.choice((1, 2, 4, 4, 5, 6, 7, 8, 9, 11))))
         if s.prefab:
             if g.random() < s.prefab / 3:
@@ -72,6 +74,10 @@ class Walk:
             calm = g.random() < 0.5; q = r.q(e.m + 0xebe0)
             for i in [e.parts[p][0] for p in [r.q(e.m + 0xebc0 + 8 * i) for i in range(4)] if p] + [i + 4 for i in range(4) if s.near.get(i) and r.q(e.m + 0xebc0 + 8 * i) and i + 4 in e.ids and not any(x.startswith('D %d' % i) for x in ev)] + [e.parts[r.q(q + 8 * ((r.i(e.m + 0xebec) + k) % 32))][0] for k in range(c)]:
                 if g.random() < 0.2: ev.append('O %d %d %d %d %d %d %d' % (i, g.random() < 0.5, g.random() < 0.5, g.choice((0, 1, 1, 1) if calm else (0, 1, 2)), 0x200000 | g.choice((0, 0x800)) if calm else s.look(), 4 if calm else g.choice((-1, 1, 3, 4, 4, 5, 7, 8, 9, 11)), 0 if calm else g.choice((0, 0, 0, 1, 2))))
+        if s.field and s.h.random() < 0.06: q = lambda: s.h.choice((s.h.choice(s.names), s.h.choice([s.names[i] for i in e.fars] or s.names), 0x34940aa)); ev.append('H %d %d' % s.h.choice(((0, 0), (0, 0), (q(), q()), (q(), murmur3(b'')), (0, q()))))
+        if s.field and s.h.random() < 0.04: ev.append('h %d' % (s.h.random() < 0.4))
+        if s.field and s.h.random() < 0.05: s.bools ^= {M.Shown}
+        if s.field and s.h.random() < 0.02: ev.append('K')
         for i in sorted(e.merged):
             for n in range(len(e.merged[i])):
                 if g.random() < 0.15: ev.append('P %d %d %d %d %d %d %d' % (i, n, g.random() < 0.8, g.choice((0, 0, 0, 0, 0x80, 0x100000, 0x400, 0x40000, 0x100)), g.choice((-1, 1, 2, 4, 4, 4, 4, 5, 6, 7, 9)), g.random() < 0.7, g.choice((0, 0, 0, 0, 1, 2))))
@@ -94,7 +100,8 @@ class Walk:
         if g.random() < 0.01: s.base = tuple(x + g.gauss(0, 200) for x in s.goal) if s.base is None else None
         ev = s.events() if n else ['B %d %d %d' % struct.unpack('<3i', struct.pack('<3f', *s.at))] if s.starts else []
         for x in ev: e.event(x)
-        an = {k: int(g.random() < s.yes) for k in ('terrain', 'stable', 'actors', 'forest', 'sky', 'mist', 'sees', 'models', 'draws')}; an['far'] = 0 if g.random() < 0.9 else g.choice((1, 2, 3, 7)); an['hides'] = s.hides
+        an = {k: int(g.random() < s.yes) for k in ('terrain', 'stable', 'actors', 'forest', 'sky', 'mist', 'sees', 'models', 'draws')}; an['far'] = 0 if g.random() < 0.9 else g.choice((1, 2, 3, 7)); an['hides'] = s.hides; an['gsys'] = int(s.h.random() < s.gsys); an['searching'] = int(s.h.random() > max(s.yes, 0.7)); an['turning'] = int(s.h.random() > max(s.yes, 0.7))
+        if s.h.random() < 0.7: an['camera'] = s.h.choice((-500, 105, 125, 165, 180, 245, 265, 285, 400, 800, 3000))
         an['makes'] = int(g.random() > max(s.yes, 0.8)); an['deletes'] = int(g.random() > max(s.yes, 0.8)); an['waits'] = g.choice((1, 3)) if g.random() > max(s.yes, 0.8) else 0
         if g.random() > max(s.yes, 0.7): an['highest'] = g.choice((-3, -2, -1, 0, 4))
         at = None if g.random() < 0.005 else tuple(map(f32, s.at)); base = s.base and tuple(map(f32, s.base)); v = dict(at=at, base=base, paused=int(g.random() < 0.02), bools=set(s.bools), counter=g.choice((0, 0, 0, -1, 1)) if g.random() < 0.02 else 0, dt=g.choice((1.0, 1.0, 1.5, 30.0)), answers=an)
