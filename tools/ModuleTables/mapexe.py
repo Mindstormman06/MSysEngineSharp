@@ -172,7 +172,7 @@ class MapExe:
         r = s.r; W = s.W; f = e.split(' '); k = f[0]; n = [int(v) for v in f[1:]]
         if k == 'L':
             e = s.E(n[0]); W(e + 0x2d8, 'I', 0)
-            if r.i(e + 0x278) == NO_SET: W(e + 0x278, 'i', n[0] % 56)
+            if r.i(e + 0x278) == NO_SET and n[0] % 11 != 5: W(e + 0x278, 'i', n[0] % 56)
         elif k == 'U': s.destroy(n[0])
         elif k == 'T': r.call(ON_THREAD, s.task); W(s.module + 0x250, 'I', r.i(s.module + 0x250) | 8)
         elif k == 'S': W(s.place + 0x120, 'i', n[0])

@@ -77,7 +77,8 @@ sealed class MapCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
         int N(int i) => int.Parse(a[i + 1]);
         switch (a[0])
         {
-            case "L": { var e = _banc[N(0)]; e.State = MapState.Ready; if (e.Set == BancEntity.NoSet) e.Set = N(0) % 56; break; }
+            case "L": { var e = _banc[N(0)]; e.State = MapState.Ready; if (e.Set == BancEntity.NoSet && N(0) % 11 != 5) e.Set = N(0) % 56;        // every 11th map has no actors
+                break; }
             case "U": _banc[N(0)].Destroy(); break;
             case "T": _banc.RunThread(); break;
             case "S": _around.State = N(0); break;
