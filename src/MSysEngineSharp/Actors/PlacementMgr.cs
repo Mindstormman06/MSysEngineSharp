@@ -96,7 +96,7 @@ public sealed class PlacementMgr
     /// <summary>+0x118: how far around the squares of the positions is looked.</summary>
     public float Radius { get; init; } = 100;
     /// <summary>+0x120. 1: a search for a new place was asked for, 2 to 5: it is done, and the models of it are loaded. 6 or 0: all is there.</summary>
-    public int State { get; private set; }
+    public int State { get; internal set; }
     /// <summary>+0x124.</summary>
     public float RenderWait { get; private set; }
     /// <summary>+0x128. 1: the first search has yet to find everything, 2: it did.</summary>
@@ -157,6 +157,8 @@ public sealed class PlacementMgr
         if (refresh) for (int i = 0; i < _judge.PositionCount; i++) _cells[Slot(i)] = _judge.GetPosition(i) is { } at ? Traverser.CellAt(at) : -1;
         RenderWait = 0; Flags |= PlacementFlags.SearchWanted; return true;
     }
+    /// <summary>What the maps do before they ask for a new place: the last search counts as over.</summary>
+    internal void ResetState() { if (State == 6) State = 0; }
     /// <summary>isFinishedInitialTraverse (0x7102484824): asks for <see cref="IsFirstSearchDone"/>. False: it was asked for already.</summary>
     public bool BeginFirstSearch() { if (FirstSearch != 0) return false; FirstSearch = 1; return true; }
     /// <summary>isHighestPriorityTraverseComplete (0x7100ea5f78).</summary>

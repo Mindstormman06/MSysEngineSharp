@@ -458,6 +458,8 @@ public partial class ActorBase : BaseProc, AI.IAIActor
     public void SetRotation(in Transform to, bool moves) { if (Physics?.TrySetRotation(to, !moves) == true) return; _nextRotation = to; Set(ActorFlags.Moves, moves); }
     /// <summary>getHomePosition (0x710129f0e0) and getHomeRotation: physics may have its own.</summary>
     public Transform HomeNow => (Presence & 2) != 0 && Physics?.Home is { } own ? own : Home;
+    /// <summary>isHome (0x7101958c14): more than the square root of 2 m away from there. The name in the exe says the opposite.</summary>
+    public bool IsAwayFromHome { get { Vector3 h = HomeNow.Position, p = Transform.Position; float x = h.X - p.X, y = h.Y - p.Y, z = h.Z - p.Z; return x * x + y * y + z * z > 2; } }
     /// <summary>setHome (0x7101616748), with that of physics.</summary>
     public void SetHome(in Transform home) { Home = home; if ((Presence & 2) != 0) Physics?.SetHome(home); }
     /// <summary>setScale (0x7100e4d1f4).</summary>

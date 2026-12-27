@@ -70,6 +70,26 @@ public readonly record struct PlacementFlag(uint Value)
 public enum MapFlags : uint
 {
     IsActive = 1, IsSetUp = 1 << 1, HasDepths = 1 << 11, IsInDepths = 1 << 12,
+    /// <summary>All maps that belong to the place are there. The next one: those that stay.</summary>
+    AllLoaded = 1 << 2, StaticsLoaded = 1 << 3, DungeonLoaded = 1 << 4,
+    /// <summary>Once everything is there, what is around the player is looked for.</summary>
+    WantsSearch = 1 << 6,
+    /// <summary>Of the change from one field to the other. Actors are not made. The maps are being given back. New ones are on the way. It is not done yet.</summary>
+    IsUnloading = 1 << 7, IsFreeing = 1 << 8, IsLoadingFixed = 1 << 9, IsChanging = 1 << 10,
+    /// <summary>The game data asks for the depths, no matter where the player is.</summary>
+    WantsDepths = 1 << 13,
+    /// <summary>The bool ExtendSkyLoadMargin: islands load from 500 m further below.</summary>
+    ExtendsSky = 1 << 14,
+    /// <summary>The place that the player is in hides the sky.</summary>
+    HidesSkies = 1 << 18,
+    /// <summary>The player is still so high in a chasm that the sky is to be seen.</summary>
+    SeesDepths = 1 << 23,
+    /// <summary>There is mist in the chasm, and the way below it can be seen.</summary>
+    HasMist = 1 << 24, SeesInside = 1 << 25,
+    /// <summary>The sky island before the current one counts more.</summary>
+    PrefersPrevious = 1 << 26,
+    /// <summary>In the depths, and not in a chasm. And: in a chasm on the way up; the field does not change back before the player is out of it.</summary>
+    FreeInDepths = 1 << 27, HoldsLayer = 1 << 28,
     /// <summary>Actors with a small distance are only there in the sky and in dungeons, or: no matter where.</summary>
     OnlySky = 1 << 15, AllSkies = 1 << 16,
     /// <summary>Which of the two is made first: what is in the sky and in dungeons, or the rest.</summary>

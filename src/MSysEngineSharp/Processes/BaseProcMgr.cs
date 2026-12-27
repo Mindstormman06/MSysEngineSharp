@@ -75,6 +75,8 @@ public sealed partial class BaseProcMgr
     public IEnumerable<BaseProc> Active => _active;
     /// <summary>Processes that are being deleted, but not yet by the thread for that. The last one is the first here, and is taken down first.</summary>
     public IEnumerable<BaseProc> Deleting => _deleting;
+    /// <summary>All of them, by their names. The exe goes through its tree of names (+0x20).</summary>
+    public IEnumerable<BaseProc> All => _byName.OrderBy(p => p.Key, StringComparer.Ordinal).SelectMany(p => p.Value);
     /// <summary>In the order in which they were added.</summary>
     public IReadOnlyList<ProcessDependency> Dependencies => _dependencies;
     /// <summary>All with this name, the oldest first.</summary>

@@ -1,0 +1,111 @@
+using System.Numerics;
+using MSysROMSharp.Banc;
+using MSysROMSharp;
+using MSysROMSharp.FileSystem;
+using MSysROMSharp.Param;
+using MSysEngineSharp.Actors;
+using MSysEngineSharp.Game.Actors;
+using MSysEngineSharp.Modules;
+using MSysEngineSharp.Processes;
+
+namespace MSysEngineSharp.Game.Maps;
+
+/// <summary>
+/// What the loading of the maps asks of the rest of the game. What is not in this library has an answer that lets the loading go on, and is noted as a stand-in.
+/// </summary>
+public class MapWorld(ActorMgr actors)
+{
+    protected ActorMgr Actors { get; } = actors; internal ModuleSystem System => Actors.System; private ActorPresenceJudge? Judge => Actors.Placement as ActorPresenceJudge;
+    private T Missing<T>(string what, T answer) { System.StandIns.Report("maps: " + what); return answer; }
+
+    /// <summary>The first position of the presence judge: the player. Null: there is none.</summary>
+    public virtual Vector3? Position => Judge?.GetPosition(0);
+    /// <summary>The pause 0xc67e547e: which chasms can be seen does not count.</summary>
+    public virtual bool IsPaused => System.Pause.IsPaused(0xc67e547e);
+    /// <summary>A bool of the game data, or an "_Exp" one. False: there is none.</summary>
+    public virtual bool GetBool(uint nameHash) => Actors.GameData is { } d && (d.GetBool(nameHash, false) ?? d.GetBool(nameHash, true)) == true;
+    public virtual int GetInt(uint nameHash) => Judge?.Save?.GetInt(nameHash) ?? 0;
+    /// <summary>How many 30ths of a second the frame took.</summary>
+    public virtual float FrameTime => System.Time.DeltaFrame;
+    /// <summary>SystemCullingMgr: the place that the player is in hides the sky (+0x4c of its state, bit 4, or +0x19, bit 1). Null: there is no such manager.</summary>
+    public virtual bool? HidesSkies => null;
+
+    /// <summary>isFinishLoadingTerrain (0x7101956b40).</summary>
+    public virtual bool IsTerrainLoaded(Vector3 at, bool main) => Missing("terrain that loads", true);
+    /// <summary>IsTerrainSystemStable (0x7101956e08).</summary>
+    public virtual bool IsTerrainStable(Vector3 at) => Missing("terrain that loads", true);
+    /// <summary>In isFinishedLoadingActors (0x7101956cc4): the forest, the caves, and going up also the models of the PreActors.</summary>
+    /// <param name="main">For the main field. Otherwise for the depths.</param><param name="skipsSurroundings">On the way down through some chasms the exe does not wait for forest and caves.</param>
+    public virtual bool AreModelsReady(bool main, bool skipsSurroundings) => Missing("models, forest and caves that load", true);
+    /// <summary>unloadBanc (0x7101956a3c): the forest that <see cref="ReleaseForest"/> gave up is gone.</summary>
+    /// <param name="forest">As with <see cref="LoadForest"/>.</param>
+    public virtual bool IsForestGone(int forest) => Missing("the forest of the other field", true);
+    /// <summary>CaveModule::setLoadCenter: the ground around a sky island is there. After 90 frames the exe goes on without.</summary>
+    public virtual bool IsSkyReady(Vector3 center) => Missing("caves that load", true);
+
+    /// <summary>StaticCompoundBodyMgr (component 9): the collision of chasms, skies and caves, for which there is a file of its own.</summary>
+    /// <param name="kind">"DeepHole", "Sky", "Castle" or "Cave".</param><param name="name">Of the map.</param><param name="load">Or it is let go.</param>
+    public virtual void SetCollision(string kind, string name, bool load) => Missing("the collision of chasms, skies and caves", 0);
+    /// <summary>Resources that are loaded in advance when a chasm comes into sight.</summary>
+    public virtual void Preload() => Missing("resources that are loaded in advance", 0);
+    /// <summary>TryEmitHideUnloadXLink (0x7101956560): the mist that hides that the other field is being loaded. False: there is none, and nothing waits for it.</summary>
+    /// <param name="at">The middle of the chasm, at the height that the exe has a table for.</param>
+    public virtual bool ShowMist(Vector3 at) => Missing("the mist in a chasm", false);
+    /// <summary>isInsideOfChasmVisible (0x7101955d38): the camera still sees what is below the mist.</summary>
+    public virtual bool SeesBelowMist => Missing("the mist in a chasm", false);
+    /// <summary>ForestModule::loadScene (0x71007b6734).</summary>
+    /// <param name="forest">0: of the main field. 1: of the depths. 2: "Ancient".</param>
+    public virtual void LoadForest(int forest) => Missing("the forest of the other field", 0);
+    /// <summary>onStartBancEntityLoad: the forest of the old field goes.</summary>
+    public virtual void ReleaseForest() => Missing("the forest of the other field", 0);
+    /// <summary>Bits 4 and 5 of +0xa8 of the EventMgr: the field changes now, or does not any more.</summary>
+    public virtual void SetChanging(bool on) => Missing("events that wait while the field changes", 0);
+    /// <summary>Bit 3 of +0x68 of what looks after the collision of PreActors: set from the time when the main field is gone until the depths are there.</summary>
+    public virtual bool HasNoCollision { get; set; }
+
+    /// <summary>Asks for the actor that stands for a sky island from far away.</summary>
+    /// <param name="sky">Which one.</param><param name="unit">Where it will be.</param>
+    public virtual ActorCreateResult RequestFarActor(BancPlacemark sky, ProcessUnit unit) => Actors.RequestCreate(Path.GetFileName(sky.FarActorPath).Split('.')[0], new() { Unit = unit, Queue = ProcessQueueKind.Priority, Begins = true, At = new Transform(1, 0, 0, 0, 1, 0, 0, 0, 1, FarActorPlace(sky)) });
+    /// <summary>"PrefabPosition" of the placemark.</summary>
+    protected Vector3 FarActorPlace(BancPlacemark sky) => sky.Index < FarActorPlaces.Count ? FarActorPlaces[sky.Index] : default;
+    internal IReadOnlyList<Vector3> FarActorPlaces { get; private set; } = [];
+    // the skies are those of the kinds 1 and 4 in the lists of the main field, in this order
+    internal void ReadScene(BancScene scene)
+    {
+        // the lists are in a pack, which the game holds while it reads them
+        const string pack = "Pack/OutputPlacemarkParamList.pack"; var all = new List<Vector3>(); var lists = System.Resources.Exists(pack) ? System.Resources.OpenArchive(pack) : null;
+        foreach (var path in scene.Param.MergedWithDefaults["MainFieldList"] is { IsArray: true } l ? l.AsArray : [])
+        {
+            GeneralFormatDocument? d = null; try { if (path.Value is string { Length: > 0 } s) d = System.Resources.LoadGeneralFormat(s, lists); } catch (ResourceNotFoundException) { }
+            foreach (var e in d?.MergedWithDefaults["List"] is { IsArray: true } m ? m.AsArray : []) if (e["Type"]?.Value is "Sky" or "Castle") { var n = e["PrefabPosition"]; all.Add(new(Convert.ToSingle(n?["X"]?.Value), Convert.ToSingle(n?["Y"]?.Value), Convert.ToSingle(n?["Z"]?.Value))); }
+        }
+        FarActorPlaces = all;
+    }
+    internal virtual void FadeOut(ActorBase actor) => actor.RequestFadeOutDelete(0);
+    internal virtual void Delete(ActorBase actor) => actor.RequestDelete(0);
+    /// <summary>It has a model. While it has none, nothing has to be faded over.</summary>
+    public virtual bool HasModel(ActorBase actor) => Missing("models of actors", true);
+    /// <summary>IsValidPreActorPresence: it may be there now.</summary>
+    public virtual bool IsPresent(PreActor actor) => Judge is not { } j || !j.IsInvalid(actor, actor.Transform);
+
+    /// <summary>The rails of the roads (RouteRailMgr::loadRails).</summary>
+    public virtual void LoadRoads() => Missing("the rails of the roads", 0);
+
+    /// <summary>Whether an actor has something that keeps it, when the field changes. The components and managers that say so are not in this library.</summary>
+    public virtual LayerRule GetRule(ActorBase actor) => Missing("what horses, followers and held things do when the field changes", LayerRule.None);
+}
+
+/// <summary>Answers for getActorUnloadAction (0x7101958704).</summary>
+[Flags]
+public enum LayerRule
+{
+    None = 0,
+    /// <summary>+0x1b8 of the actor (0x7101958968): it stays as it is.</summary>
+    Stays = 1, /// <summary>It is on a construct, a Raumi golem (0x7101958988).</summary>
+    IsGolemWeapon = 2, /// <summary>Component 136: who shot it is still there.</summary>
+    IsShot = 4, /// <summary>Component 17 (0x710156b3cc).</summary>
+    IsHeld = 8, /// <summary>Component 65: somebody has it as equipment (0x7101958ac4).</summary>
+    IsEquipment = 0x10, /// <summary>OwnedHorseMgr: a horse of the player that is out, or the one that was ridden last.</summary>
+    IsHorse = 0x20, /// <summary>ChallengeFollowerMgr.</summary>
+    IsFollower = 0x40,
+}

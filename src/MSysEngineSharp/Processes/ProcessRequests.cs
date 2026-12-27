@@ -47,6 +47,8 @@ public sealed class ProcessCreateRequest(Func<ProcessArg, BaseProc?> factory, Pr
     public ProcessArg Arg { get; } = arg;
     /// <summary>+0x98: where the one who asks finds the process, or what went wrong.</summary>
     public ProcessUnit? Unit { get; init; }
+    /// <summary>+0x130: for an actor of a map, the number of its set.</summary>
+    public int? Set { get; init; }
     /// <summary>+0xf0: it was made but not made ready yet. False: it is thrown away again, since there was no place for links.</summary>
     public Action<BaseProc, bool>? Created { get; init; }
     /// <summary>+0x110.</summary>
@@ -113,6 +115,12 @@ public sealed class ProcessRequestQueue
         bool any = false; foreach (var r in _rings[0].Concat(_rings[1]).Concat(_heap)) if (r.Unit == unit && r.IsWaiting) { r.IsCancelled = true; any = true; }
         return any;
     }
+
+    /// <summary>What a map does when it goes (0x7101959800, isAIGroupAwaitingCreation): actors of maps that nobody waits for are not made any more.</summary>
+    /// <param name="set">Of which set. Null: of any.</param>
+    public void CancelMap(int? set = null) { foreach (var r in _rings[0].Concat(_rings[1]).Concat(_heap)) if (r.Unit == null && r.Set is { } s && (set ?? s) == s && r.IsWaiting) r.IsCancelled = true; }
+    /// <summary>0x7101959a48: the highest priority that waits. Null: nothing with a priority does.</summary>
+    public int? HighestPriority => _heap.Count == 0 ? null : _heap[0].Priority;
 
     /// <summary>The threads do what they were asked for (calc_, 0x710244a634).</summary>
     public void Run()

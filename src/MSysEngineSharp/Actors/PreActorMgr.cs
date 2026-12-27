@@ -11,7 +11,8 @@ public enum TurnToActorResult { Ok = 0, HasActor = 1, Disabled = 3, NotTurnToAct
 public enum PreActorSetFlags : uint { None = 0, InUse = 1, /// <summary>Its map is on the way out.</summary>
     Invalid = 2, DeleteRequested = 4, /// <summary>Until its map is told that it is gone.</summary>
     Deleting = 8, /// <summary>It is being emptied.</summary>
-    Emptying = 0x10, /// <summary>One of these, and nothing of it calculates (isGroupCalcSkip, 0x710244fbc0).</summary>
+    Emptying = 0x10, /// <summary>What is in it is not looked for.</summary>
+    NotSearched = 0x20, /// <summary>One of these, and nothing of it calculates (isGroupCalcSkip, 0x710244fbc0).</summary>
     Skips = Invalid | DeleteRequested | Deleting }
 
 /// <summary>Room for the PreActors of one map file (0x68 bytes at +0xb0 and +0xc0 of the PreActorMgr).</summary>
@@ -62,6 +63,8 @@ public sealed class PreActorMgr
 
     /// <summary>getAIGroupIndex (0x7100b907f0): a set that is free, for maps of a kind. It is in use from now on.</summary>
     public PreActorSet? Take(int kind) { var s = Array.Find(_sets, s => s.Kind == kind && ((uint)s.Flags & 0xd) == 0); if (s != null) s.Flags |= PreActorSetFlags.InUse; return s; }
+    /// <summary>0x7100b9235c: the same for a set that several maps share.</summary>
+    public void Take(PreActorSet s) { if (((uint)s.Flags & 0xd) == 0) s.Flags |= PreActorSetFlags.InUse; }
     /// <summary>0x7101956f4c.</summary>
     public void Invalidate(int index) { if (Find(index) is { } s) s.Flags |= PreActorSetFlags.Invalid; }
     /// <summary>checkPreActorGroupHasRefs (0x710245aa7c).</summary>

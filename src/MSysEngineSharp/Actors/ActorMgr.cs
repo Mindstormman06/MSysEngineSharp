@@ -184,7 +184,7 @@ public class ActorMgr
         bool map = !p.Has(PreActorFlags.IsDynamic) && p.Has(PreActorFlags.UsesPlacement);
         made = new(a => make(this, (ActorArg)a), arg)
         {
-            Unit = request.Unit, Priority = map ? Placement.GetPriority(p) : 0, GetPriority = map ? () => Placement.GetPriority(p) : null,
+            Unit = request.Unit, Set = p.Has(PreActorFlags.IsDynamic) ? null : p.Index, Priority = map ? Placement.GetPriority(p) : 0, GetPriority = map ? () => Placement.GetPriority(p) : null,
             Created = (q, ok) => OnCreated(p, q as ActorBase, ok, request), NotCreated = () => OnNotCreated(p),
         };
         return ActorCreateResult.Ok;

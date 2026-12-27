@@ -32,6 +32,8 @@ public enum GameActorFlags : uint
     /// <summary>One of the later jobs is off: the end of the frame comes at the end of postCalc, or of postSensor.</summary>
     EndsInPostCalc = 1 << 14, EndsInPostSensor = 1 << 15,
     LodPause = 1 << 16, LodPauseLong = 1 << 17,
+    /// <summary>It came along into the depths, and is deleted on the way back.</summary>
+    UnloadsGoingUp = 1 << 20,
     /// <summary>From the tag NoCalcAIIfImaginaryAutoBuilded.</summary>
     NoAI = 1 << 25,
     /// <summary>It sleeps when it is far away, so that its PreActor takes its place. The next one: that was looked at.</summary>
@@ -189,9 +191,11 @@ public class GameActor : ActorBase
             if (dynamic || ChangePreActor((p, old) => p.TakeOver(old, true, Actors))) { PreActor.Flags |= PreActorFlags.KeepsActor; ActorFlags |= ActorFlags.StaysAwake; if (!dynamic) { held.Presence?.OnTakenOver(); OnTakeOver(); } }
             (Game(AttachmentSlot) as Attachable)?.HoldActor(false);
         }
-        if (s >> 29 != 0 && PreActor?.Has(PreActorFlags.IsDynamic) == false && ChangePreActor((p, old) => p.TakeOver(old, true, Actors))) { OnTakeOver(); if ((s >> 29 & 1) != 0) GameFlags |= (GameActorFlags)(1u << 20); }
+        if (s >> 29 != 0 && PreActor?.Has(PreActorFlags.IsDynamic) == false && ChangePreActor((p, old) => p.TakeOver(old, true, Actors))) { OnTakeOver(); if ((s >> 29 & 1) != 0) GameFlags |= GameActorFlags.UnloadsGoingUp; else if ((s >> 30 & 1) != 0) UnloadsGoingDown = true; }
         return 0;
     }
+    /// <summary>+0x668, bit 23: it came along out of the depths, and is deleted when the player goes there again.</summary>
+    internal bool UnloadsGoingDown { get; private set; }
     private void OnTakeOver() { Game(26)?.Call("updateUserState", "game::component::ActorLogicNode::onTakeOver", default); Physics?.ResetToHome(); }
 
     // ---- pauses ----
