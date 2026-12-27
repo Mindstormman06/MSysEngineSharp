@@ -41,6 +41,13 @@ public enum GameActorFlags : uint
     NoCaveCulling = 1 << 28, NoRemoveRigidBodyOnAreaCulling = 1 << 29,
 }
 
+/// <summary>+0x5a8 of <see cref="GameActor"/>: what other parts of the game look for. The two with a number have no name in the exe; they are bits of what the actor can be to the player (AttentionSender).</summary>
+[Flags]
+public enum GameActorKinds
+{
+    Wears = 1, Food = 1 << 1, HasLife = 1 << 2, Liftable = 1 << 3, Attention8Or9 = 1 << 4, Attention52 = 1 << 5, Shootable = 1 << 6, Ridable = 1 << 7, Weapon = 1 << 8, Shield = 1 << 9, TakesOrders = 1 << 10, GivesOrders = 1 << 11, FortGolem = 1 << 12, BSA = 1 << 13,
+}
+
 /// <summary>What GameActor asks the placement of the game, beside what the engine asks.</summary>
 public interface IGameActorPlacement
 {
@@ -115,27 +122,75 @@ public class GameActor : ActorBase
     /// <summary>prepare (0x7101408288).</summary>
     protected override bool IsCreate(ActorArg arg)
     {
-        if (!base.IsCreate(arg)) return false;
+        if (!base.IsCreate(arg)) return false; Maker = arg.Maker;
         if (PreActor is { } p) { if ((_place?.GetPlacementFlag(p) & 0xff) == 7) PauseFarDelete(true); Put(GameActorFlags.KeepsActor, p.Has(PreActorFlags.KeepsActor)); Put(GameActorFlags.IsPouchActor, (p.Judge & PreActorJudge.IsPouchActor) != 0); }
         return true;
     }
 
-    /// <summary>finishInitialization (0x7100d6319c): what its tags and parameters say. Left out are the parts that lie in components, such as what it can be eaten or cooked as (+0x5a8).</summary>
+    /// <summary>
+    /// finishInitialization (0x7100d6319c): what its tags, parameters and links say. What it writes into its components is theirs: the level of detail (bit 0x1000 of slot 22), the animation (slot 8), the size of what it wears (slot 65), fear (slot 112),
+    /// and which actor the bodies of the physics belong to (0x7100d65310).
+    /// </summary>
     protected internal override void FinishInitialization(ProcessResult result, ProcessArg arg)
     {
-        base.FinishInitialization(result, arg); if (result != ProcessResult.Success || PreActor is not { } p) return;
-        bool imaginary = Name == "ImaginaryAutoBuildedActor"; Put(GameActorFlags.NeverPausesPhysics, HasTag("DisableOutOfCllisionPhysicalPose")); Put(GameActorFlags.IsOpeningEventActor, HasTag("OpeningEventActor")); Put(GameActorFlags.NoDeleteIfCulled, HasTag("NoDeleteIfCulledByBoundingBox"));
+        base.FinishInitialization(result, arg); if (result == ProcessResult.Success && PreActor is { } p) ReadInfo(p);
+    }
+    private void ReadInfo(PreActor p)
+    {
+        bool imaginary = Name == "ImaginaryAutoBuildedActor"; Put(GameActorFlags.NeverPausesPhysics, HasTag("DisableOutOfCllisionPhysicalPose") || Blackboard?.GetBool("IsDisableOutOfCollisionPhysicalPause") == true); Put(GameActorFlags.IsOpeningEventActor, HasTag("OpeningEventActor")); Put(GameActorFlags.NoDeleteIfCulled, HasTag("NoDeleteIfCulledByBoundingBox"));
         if (imaginary) Put(GameActorFlags.NoAI, HasTag("NoCalcAIIfImaginaryAutoBuilded"));
         Put(GameActorFlags.NoCaveCulling, (p.Info.Flags & ActorInfoFlags.IsAreaCullingDisable) != 0 || HasSlot(52) || HasSlot(27)); Put(GameActorFlags.NoRemoveRigidBodyOnAreaCulling, HasTag("NoRemoveRigidBodyOnAreaCulling"));
-        if (Is(GameActorFlags.IsPouchActor) || HasTag("NoDeleteOnSwitchingMainAndMinus")) p.Judge |= PreActorJudge.StaysOnSwitch; if (HasTag("DeleteOnSwitchingMainAndMinus")) p.Judge |= PreActorJudge.GoesOnSwitch;
+        if (!Is(GameActorFlags.NoCaveCulling) && HasTag("DisableCaveCulling")) IsCaveCullingDisabled = true;
+        CanDisableLODOnImpulse = HasTag("CanDisableLODOnImpulse"); bool own = Is(GameActorFlags.IsPouchActor); LiftsIfBuried = !own && HasTag("LiftingIfBuriedInDeep"); LiftsIfBuriedFlimsy = !own && HasTag("LiftingIfBuriedInDeepForFlimsy");
+        if (Maker is ActorMaker.PreloadEvent or ActorMaker.Event || HasTag("NoDeleteOnSwitchingMainAndMinus")) p.Judge |= PreActorJudge.StaysOnSwitch; if (HasTag("DeleteOnSwitchingMainAndMinus")) p.Judge |= PreActorJudge.GoesOnSwitch;
         _rate = SpStepRateTarget(); PlacementFlag = LinkedActor is GameActor other ? other.PlacementFlag : _place?.GetPlacementFlag(p) ?? 0;
+        Kinds = GetKinds(); FillKeepers(p);
+    }
+    /// <summary>+0x3e8.</summary>
+    public ActorMaker Maker { get; private set; }
+    /// <summary>+0x5ec bit 3, and +0x668 bits 20, 24 and 25: from the tags of the same names.</summary>
+    public bool IsCaveCullingDisabled { get; private set; } public bool CanDisableLODOnImpulse { get; private set; } public bool LiftsIfBuried { get; private set; } public bool LiftsIfBuriedFlimsy { get; private set; }
+
+    /// <summary>+0x5a8.</summary>
+    public GameActorKinds Kinds { get; private set; }
+    private GameActorKinds GetKinds()
+    {
+        GameActorKinds k = 0; ulong attention = Game(38)?.AttentionKinds ?? 0; bool wears = HasSlot(65);
+        if (wears) k |= GameActorKinds.Wears;
+        if (Parameter(0x50f3ee36) is { } cure && Int(cure, "HitPointRecover") > 0 && Yes(cure, "IsUsable", true) || HasTag("CookInsect")) k |= GameActorKinds.Food;
+        if (!wears && HasSlot(133) && HasSlot(95)) k |= GameActorKinds.HasLife;
+        if (HasSlot(96) && (attention >> 4 & 1) != 0) k |= GameActorKinds.Liftable;
+        if ((attention & 0x300) != 0) k |= GameActorKinds.Attention8Or9;
+        if ((attention >> 52 & 1) != 0) k |= GameActorKinds.Attention52;
+        if (HasSlot(136)) k |= GameActorKinds.Shootable;
+        if (HasSlot(129)) k |= GameActorKinds.Ridable;
+        if (HasSlot(161) ? Game(161)?.IsWeaponLeftOut != true : HasSlot(42)) k |= GameActorKinds.Weapon;
+        if (HasSlot(135)) k |= GameActorKinds.Shield;
+        var enemy = Parameter(0x078a587d); if (enemy != null && Yes(enemy, "AbleTakeOrders", false)) k |= GameActorKinds.TakesOrders; if (enemy != null && Yes(enemy, "AbleGiveOrders", false)) k |= GameActorKinds.GivesOrders;
+        if (Name.Contains("Golem_Fort_A", StringComparison.Ordinal)) k |= GameActorKinds.FortGolem;
+        if (HasSlot(43)) k |= GameActorKinds.BSA;
+        return k;
+        static bool Yes(MSysROMSharp.Param.GeneralFormatDocument p, string name, bool otherwise) => p.MergedWithDefaults[name]?.Value is bool b ? b : otherwise; static int Int(MSysROMSharp.Param.GeneralFormatDocument p, string name) => p.MergedWithDefaults[name]?.Value is int i ? i : 0;
+    }
+    private MSysROMSharp.Param.GeneralFormatDocument? Parameter(uint hash) => Data?.Components.SelectMany(c => c.GameParameters).FirstOrDefault(g => g.Hash == hash)?.Document;
+
+    private static readonly HashSet<string> GroundLayers = ["GroundObject", "GroundHighRes", "GroundHighResSmooth", "GroundHighResRough", "GroundStaticTree", "Tar", "LowTree"];
+    private void FillKeepers(PreActor p)
+    {
+        int n = 0;
+        foreach (var l in p.Links)
+        {
+            bool stands = l.Name == "StackInfo"; if (!stands && !(l.Name == "WaitCalc" && (p.Simultaneous == null || p.Simultaneous != l.To?.Simultaneous)) || n == Keepers.Length) continue;
+            Keepers[n] = l.To; if (stands) { KeepersLeftOut |= 1u << n; if (l.To?.Info.GameRow?["MainRigidBodyLayer"]?.Value is string layer && GroundLayers.Contains(layer)) KeepersLeftOut |= 0x100u << n; }
+            n++;
+        }
     }
     /// <summary>+0x534 (<see cref="MSysEngineSharp.Game.TimeRateTarget"/>).</summary>
     public int TimeRateTarget => _rate;
     // game__actor__SpStepRateTargetParam: the time that counts for the actor
     private int SpStepRateTarget()
     {
-        var param = Data?.Components.SelectMany(c => c.GameParameters).FirstOrDefault(g => g.Hash == 0x82938bed)?.Document; if (param == null) return 0;
+        var param = Parameter(0x82938bed); if (param == null) return 0;
         return param.MergedWithDefaults["SpStepRateTarget"]?.Value is string s && Enum.TryParse<MSysEngineSharp.Game.TimeRateTarget>(s, out var t) ? (int)t : 0;
     }
 
@@ -419,10 +474,10 @@ public class GameActor : ActorBase
     // somebody could see it go or come
     private bool StaysForView(IGameActorPlacement at) => IsHeldInPlace(at) || at.IsInView(this, 10) || at.IsWatched(Transform.Position, 2) || HasKeeper;
     private bool IsHeldInPlace(IGameActorPlacement at) => at.StayTime > 0 || at.StayPlace is { } s && (s - Transform.Position) is var d && !float.IsNaN(s.X) && Fz.Add(Fz.Add(Fz.Mul(d.X, d.X), Fz.Mul(d.Y, d.Y)), Fz.Mul(d.Z, d.Z)) < 16;
-    /// <summary>+0x628 (up to 8, with the bits at +0x668): PreActors of the map that this one is there for. While one of them is off, it stays awake.</summary>
+    /// <summary>+0x628 (up to 8, with the bits at +0x668): the first ones that it is linked to with "StackInfo" (it stands on them) or "WaitCalc" (it waits for them). While one of them is off, it stays awake.</summary>
     public PreActor?[] Keepers { get; } = new PreActor?[8];
     // 0x7100e48f98
-    /// <summary>+0x668, two bits for each: this one does not have to calculate.</summary>
+    /// <summary>+0x668, bits 0 and 8 for the first and so on: it stands on this one, and this one is ground. Such a one does not have to calculate.</summary>
     public uint KeepersLeftOut { get; set; }
     /// <summary>In isCalc of the ActorPresenceJudge: an actor waits until all calculate that it depends on.</summary>
     internal bool KeepersCalculate()

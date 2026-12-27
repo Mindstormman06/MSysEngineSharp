@@ -21,6 +21,10 @@ public abstract class GameComponent(ActorBase actor, MSysROMSharp.Actor.ActorCom
     protected internal virtual bool IsHurt => false;
     /// <summary>For the slot 48: bit 0x3a at +0x20.</summary>
     protected internal virtual bool ReleasesActor => false;
+    /// <summary>For the slot 38, AttentionSender: +0x70, what the actor can be to the player. GameActor asks for the bits 4, 8, 9 and 52.</summary>
+    protected internal virtual ulong AttentionKinds => 0;
+    /// <summary>For the slot 161, Weapon: 0x1a8 with 0x23. A weapon that says yes does not count as one.</summary>
+    protected internal virtual bool IsWeaponLeftOut => false;
     /// <summary>For the slots 30 and 89: the actor can come back after it was too far away.</summary>
     protected internal virtual bool StaysEnabledWhenFar => false;
     /// <summary>For the slots 25, 96 and 130: actors that are only far together with this one.</summary>

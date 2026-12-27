@@ -111,7 +111,7 @@ public sealed partial class BancLoadMgr
     // calcImpl (0x7100b1333c)
     private void Step()
     {
-        if (!Is(MapFlags.IsActive) || _scene is not { } s) { Set(MapFlags.AllLoaded); return; }
+        if (!Is(MapFlags.IsActive) || _scene is not { } s) { Set(MapFlags.AllLoaded); return; } StepPrefabs();
         if (s.MainPath.Length > 0) { StepSingle(s); Set(MapFlags.AllLoaded); return; }
         if (!s.UsesDynamic) { Set(MapFlags.AllLoaded); return; }
         if (World.Position is not { } at) { Set(MapFlags.AllLoaded); return; } var by = float.IsNaN(BasePosition.X) ? at : BasePosition; bool paused = World.IsPaused;

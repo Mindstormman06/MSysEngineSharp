@@ -22,12 +22,14 @@ sealed class MapCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
     MapCheck(string head, ModuleSystem s) : base("case\t40 20 60 60 8000 16 16", s)
     {
         var v = head.Split('\t'); _any ??= ((ActorModule)s.Modules[ActorModule.Slot].Module!).Actors.Infos.Find("Item_Enemy_00"); _actor.Actors = _actors = new(this, s, _m); _actors.PreActors.Initialize([.. Enumerable.Range(0, 56).Select(i => (10, 1, i))]);
+        _actors.PreActors.OnSet = (what, set) => { if (what == "turn") Say($"turn {set}"); else _asked.Add($"{what} {set}"); return what != "made?" || !_made.TryDequeue(out bool m) || m; };
         _actors.PreActors.Request = (p, r) => { Say($"make {_names[p]}"); return true; };
         _actors.Around = _around = new(_actors, this, new() { MinX = -5000, MinZ = -4000, MaxX = 5000, MaxZ = 4000, SmallestSquare = 100, PreActors = 100, Found = [1000, 1000, 1000, 1000], AIGroups = 100 }) ; _banc = new(_actors, new Files(this)); _world = new(this, _actors); _load = new(_actors, _banc, _world);
         if (!Scenes.TryGetValue(v[1], out var scene)) Scenes[v[1]] = scene = s.Resources.LoadBancScene(v[1])!; _load.Setup(scene);
         foreach (var e in v[2].Split(';', StringSplitOptions.RemoveEmptyEntries)) Event(e.Split(' ')); _load.FinishSetup(); _m.Requests.Trace = null;
     }
     void Say(string s) => _said.Add(s);
+    static readonly string[] Names = ["A.bcett.json", "Sub/B_Set.bcett.json", "NoDot", "Dots.in.it", new string('L', 134) + ".bcett.json", new string('M', 120) + ".bcett.json"]; readonly List<string> _asked = []; bool _prefabs; Queue<bool> _made = [];
     static float F(string s) => BitConverter.UInt32BitsToSingle(Convert.ToUInt32(s, 16));
     static string X(float f) => BitConverter.SingleToUInt32Bits(f).ToString("x8");
     static string X(Vector3 v) => $"{X(v.X)} {X(v.Y)} {X(v.Z)}";
@@ -74,6 +76,9 @@ sealed class MapCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
             case "S": _around.State = N(0); break;
             case "F": { var u = _units[N(0)]; u.Status = UnitStatus.Success; u.Process = _fars[N(0)] = N(1) < 0 ? null : Make($"f{N(0)}", N(1), N(2) != 0); break; }
             case "f": if (_fars[N(0)] is { } far) far.State = (ProcessState)N(1); break;
+            case "R": { var f = a[2..].Select(x => int.Parse(x) / 4f).ToArray(); _prefabs = true; _asked.Add($"number {_load.RequestCreatePrefab("Work/Banc/Scene/Prefab/" + Names[N(0)], Matrix34.Make(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11]))}"); break; }
+            case "Q": _made = new([N(1) != 0, N(2) != 0]); _asked.Add($"state {(int)_load.GetPrefabState(N(0))}"); break;
+            case "I": _load.IgnitePrefab(N(0)); break;
             case "M": { var p = _parts[(N(0), N(1))] = new(_any!) { Flags = (PreActorFlags)N(2) }; _names[p] = $"p{N(0)}.{N(1)}"; _load.Skies[N(0)].Merged.Add(p); break; }
             case "P":
                 { var p = _parts[(N(0), N(1))]; if (N(2) != 0) _absent.Remove(p); else _absent.Add(p); p.Flags = p.Flags & PreActorFlags.HeldBack | (PreActorFlags)N(3); p.Actor = N(4) < 0 ? null : Make($"a{N(0)}.{N(1)}", N(4), N(5) != 0); p.ActorMark = p.Actor == null ? 0 : N(6); break; }
@@ -86,13 +91,16 @@ sealed class MapCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
         _answers2 = a[6].Split(',').Select(x => x.Split('=')).ToDictionary(x => x[0], x => int.Parse(x[1])); foreach (var e in a[7].Split(';', StringSplitOptions.RemoveEmptyEntries)) Event(e.Split(' '));
         _said.Clear(); _begun.Clear(); _around.Flags &= (PlacementFlags)15; int state = _around.State; bool thread = _banc.IsThreadBusy; _load.Update(); if (_banc.IsThreadBusy && !thread) _said.Add("thread"); if (_around.State != state && _around.State == 1) _said.Add("search 1");
         foreach (var e in _begun) _said.Add($"load {e.Index} {e.Path}"); Sort(_said, _out);
-        var m = _load.Maps; uint fl = (uint)m.Flags & ~0x400020u; var b = _load.SkyBodies; string last = string.Concat(_load.Pending.Select(p => string.Concat(BitConverter.GetBytes(p).Select(x => x.ToString("x2"))))).TrimEnd('0');
+        _out.AddRange(_asked.Select(x => "asked " + x)); _asked.Clear(); var m = _load.Maps; uint fl = (uint)m.Flags & ~0x400020u; var b = _load.SkyBodies; string last = string.Concat(_load.Pending.Select(p => string.Concat(BitConverter.GetBytes(p).Select(x => x.ToString("x2"))))).TrimEnd('0');
         _out.Add($"is {fl:x8} {(int)_load.Layer} {_load.CurrentSky} {_load.SmallSkies.First} {_load.SmallSkies.Second} {_load.PreviousSky} {_load.CurrentDungeon} {_load.CurrentHole} {m.VisibleHoles:x16} {_load.HoleBodies:x16} {X(_load.CaveDepth)}");
         _out.Add($"of {b[0]:x16} {b[1]:x16} {string.Concat(_load.CaveBits.SelectMany(BitConverter.GetBytes).Select(x => x.ToString("x2")))} {last} {(_changing ? 3 : 0)} {(_world.HasNoCollision ? 1 : 0)} {(uint)_around.Flags & 0x4800:x}");
         var now = _banc.Entities.Where(e => e.IsBusy || e.IsBound).ToDictionary(e => e.Index, e => $"{(e.State == MapState.Unloading ? 50 + e.Reason : (int)e.State)}.{(e.Set == BancEntity.NoSet ? -1 : e.Set)}.{e.Kind}{(e.IsFixed ? "*" : "")}{(e.OnlyGroups ? "g" : "")}");
         _out.Add("maps " + string.Join(' ', now.Keys.Union(_last.Keys).Order().Where(i => now.GetValueOrDefault(i) != _last.GetValueOrDefault(i)).Select(i => $"{i}:{now.GetValueOrDefault(i, "-")}"))); _last.Clear(); foreach (var (k, x) in now) _last[k] = x;
-        _out.Add("skies " + string.Concat(_load.Skies.Select(k => (k.IsFar ? 1 : 0) | (k.State.IsLoaded ? 2 : 0) | (k.Failed ? 4 : 0)))); if (_parts.Count != 0) _out.Add("parts " + string.Join(' ', _parts.OrderBy(p => p.Key).Select(p => (uint)p.Value.Flags & 1)));
+        _out.Add("skies " + string.Concat(_load.Skies.Select(k => (k.IsFar ? 1 : 0) | (k.State.IsLoaded ? 2 : 0) | (k.Failed ? 4 : 0))));
+        if (_prefabs) { _out.Add($"prefabs {(_load.Prefabs.Any() ? string.Join(' ', _load.Prefabs.Select(p => $"{p.State}.{p.Id}.{p.Slot}")) : "-")} wait {_load.WantedPrefabs}"); _out.Add("places " + string.Join(' ', Enumerable.Range(_load.Scene!.PrefabEntity, 6).Select(i => _banc[i] is { IsBound: true, Transform: { } t } ? Mark(t) : "-"))); }
+        if (_parts.Count != 0) _out.Add("parts " + string.Join(' ', _parts.OrderBy(p => p.Key).Select(p => (uint)p.Value.Flags & 1)));
     }
+    static string Mark(Matrix34 m) => Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(System.Runtime.InteropServices.MemoryMarshal.AsBytes<Matrix34>([m])))[..8];
     // what is asked for within one frame, sorted: the order between different things says nothing
     static void Sort(List<string> from, List<string> to) => to.AddRange(from.Order(StringComparer.Ordinal));
 

@@ -140,7 +140,27 @@ public sealed class PreActorMgr
     }
 
     /// <summary>turnPreActorSetToActor (0x7101955f80). -1: all that are not from a map.</summary>
-    public void TurnSetToActor(int index) { foreach (var p in index == -1 ? _actors.DynamicPreActors.ToArray() : [.. Find(index)?.Actors ?? []]) if (p.Has(PreActorFlags.IsMade)) TurnToActor(p); }
+    public void TurnSetToActor(int index)
+    {
+        if (OnSet != null) { OnSet("turn", index); return; } foreach (var p in index == -1 ? _actors.DynamicPreActors.ToArray() : [.. Find(index)?.Actors ?? []]) if (p.Has(PreActorFlags.IsMade)) TurnToActor(p);
+    }
+
+    /// <summary>0x7101958f0c with 0x7101959028: each PreActor of a set has an actor that is made and waits for the others.</summary>
+    public bool AreMade(int index) => OnSet?.Invoke("made?", index) ?? (Find(index)?.Actors ?? []).Where(p => p.Has(PreActorFlags.IsMade)).All(IsMade);
+    internal static bool IsMade(PreActor p) => p.Actor is { } a && p.Has(PreActorFlags.WaitsForOthers) && ((p.ActorMark & 1) != 0 || a.State != ProcessState.Initialized);      // an actor that is not that far yet, or deleted, cannot be asked, and then it counts
+    /// <summary>For the checker: turn, made? and ignite of a whole set are only noted.</summary>
+    internal Func<string, int, bool>? OnSet;
+    /// <summary>0x7101959230: PreActor::ignite for all of a set.</summary>
+    public void Ignite(int index)
+    {
+        if (OnSet != null) { OnSet("ignite", index); return; } foreach (var p in (Find(index)?.Actors ?? []).ToArray()) if (p.Has(PreActorFlags.IsMade)) Ignite(p);
+    }
+    /// <summary>PreActor::ignite (0x71019593e8): an actor that waits for the others goes on. False: it does not wait.</summary>
+    public bool Ignite(PreActor p)
+    {
+        if (!p.Has(PreActorFlags.WaitsForOthers)) return false; var old = p.Flags; p.Flags = old & ~PreActorFlags.WaitsForOthers | ((old & PreActorFlags.ActorReady) == 0 ? PreActorFlags.WakesActor : 0);
+        if ((old & (PreActorFlags.ActorReady | PreActorFlags.ActorFailed)) == PreActorFlags.ActorReady && p.Actor is { } a && (p.ActorMark & 1) == 0) Wake(a); return true;
+    }
 
     /// <summary>endTraversedActorIgniteSimultaneouslySection (0x7101208054): those that were made asleep so that all begin together wake up.</summary>
     public void EndTogether(bool alsoDynamic)

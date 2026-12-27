@@ -51,6 +51,9 @@ public sealed class ActorStart
 }
 
 /// <summary>What an actor is made with, beside the things of a process.</summary>
+/// <summary>Who asked for an actor (in the exe the type info of its class): an event that is prepared, one that runs, or the loader of the maps.</summary>
+public enum ActorMaker { Other, PreloadEvent, Event, MapLoader }
+
 public class ActorArg : ProcessArg
 {
     public PreActor? PreActor { get; init; }
@@ -60,6 +63,8 @@ public class ActorArg : ProcessArg
     public BaseProc? LinkTo => Other;
     /// <summary>+0x18 of the copy config: the new actor takes this over from another one.</summary>
     public ActorCopyConfig? Copy { get; init; }
+    /// <summary>+0x78: what kind of thing asks for the actor.</summary>
+    public ActorMaker Maker { get; init; }
     /// <summary>The files of the actor.</summary>
     public Actor? Data { get; init; }
     /// <summary>The actor has no pack, or no ActorParam in it.</summary>
@@ -193,7 +198,16 @@ public partial class ActorBase : BaseProc, AI.IAIActor
         foreach (var c in Data.Components.OrderBy(c => c.Slot)) AddComponent(c.Slot, Actors.MakeComponent(this, c), [.. Enumerable.Range(0, Data.Slots.Count).Where(i => Data.Slots[i] == c && i != c.Slot)]);
         _order.Clear(); foreach (var c in Data.InitializeOrder) _order.Add(_slots[c.Slot]);
         foreach (var (c, step) in Data.InitializeSteps) if (!_slots[c.Slot].Initialize(step)) return false;
-        return InitializeAdditionalComponents(heap);
+        if (!InitializeAdditionalComponents(heap)) return false; UpdateBox(); return true;
+    }
+    /// <summary>+0x350 and +0x35c: how far its model goes, from the table of the actors, or from the model if the table says nothing. An actor without a model has none: the smallest is larger than the largest.</summary>
+    public (Vector3 Min, Vector3 Max) Box { get; protected set; } = (new(float.MaxValue), new(-float.MaxValue));
+    private void UpdateBox()
+    {
+        if (Model is not { HasModel: true } m) return;
+        if (PreActor!.Info.Row is { } r) { Box = (V("ModelAabbMin"), V("ModelAabbMax")); if (Box != default) return; Vector3 V(string n) => r[n] is { } v ? new(F(v, "X"), F(v, "Y"), F(v, "Z")) : default; }
+        Box = m.GetBox();
+        static float F(MSysROMSharp.Byml.ByamlNode v, string n) => v[n]?.Value switch { float f => f, int i => i, _ => 0 };
     }
     /// <summary>initializeAdditionalComponents_ (0x168).</summary>
     protected virtual bool InitializeAdditionalComponents(EngineHeap heap) => true;

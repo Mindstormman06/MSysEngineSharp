@@ -14,7 +14,7 @@ class Walk:
     def __init__(s, e, seed):
         s.e = e; s.g = random.Random(seed); g = s.g; s.field = g.random() < 0.93; s.path = FIELD if s.field else g.choice(OTHERS); e.begin(s.path); s.out = []; r = e.r
         s.marks = [[struct.unpack('<15f', r.u.mem_read(l + 0x60 * i + 0x10, 60)) for i in range(n)] for n, l in zip(e.counts, e.lists)]; s.flags = [r.i(e.lists[3] + 0x60 * i + 0x50) & 0xffffffff for i in range(e.counts[3])]
-        s.quick = g.choice((0.05, 0.2, 0.5, 1)); s.yes = g.choice((1, 0.9, 0.6)); s.at = None; s.goal = (0, 0, 0); s.steps = 0; s.bools = set(); s.base = None; s.left = 0; ev = []; s.kind = g.choice((0, 0, 0, 1, 2, 2, 2, 3, 4)); s.hides = 2
+        s.quick = g.choice((0.05, 0.2, 0.5, 1)); s.yes = g.choice((1, 0.9, 0.6)); s.at = None; s.goal = (0, 0, 0); s.steps = 0; s.bools = set(); s.base = None; s.left = 0; ev = []; s.kind = g.choice((0, 0, 0, 1, 2, 2, 2, 3, 4)); s.hides = 2; s.prefab = g.choice((0, 0, 0.05, 0.3, 1)); s.last = 0
         if s.field:
             for i in g.sample(range(e.counts[0]), g.choice((0, 3, 10))):
                 for n in range(g.randint(1, 3)): ev.append('M %d %d %d' % (i, n, g.choice((0, 0, 0, 0x80, 0x100000, 0x400, 0x40000, 0x100))))
@@ -47,6 +47,11 @@ class Walk:
             if r.i(un) == 1 and r.q(e.m + 0xc7f8 + i * 0x58) == un and g.random() < s.quick: ev.append('F %d %d %d' % (i, g.choice((1, 2, 3, 4, 4, 4, -1)), g.randint(0, 1)))
         for i, f in sorted(e.fars.items()):
             if f and g.random() < 0.03: ev.append('f %d %d' % (i, g.choice((1, 2, 4, 4, 5, 6, 7, 8, 9, 11))))
+        if s.prefab:
+            if g.random() < s.prefab / 3:
+                for _ in range(g.choice((1, 1, 2, 5))): ev.append('R %d %s' % (g.randrange(len(M.PREFABS)), ' '.join(str(g.randint(-4000, 4000)) for _ in range(12)))); s.last += 1
+            for _ in range(g.choice((0, 0, 1, 3))): ev.append('Q %d %d %d' % (g.choice((s.last, g.randint(-2, s.last + 1))), g.random() < 0.8, g.random() < 0.8))
+            if g.random() < 0.2: ev.append('I %d' % g.randint(max(-1, s.last - 6), s.last + 1))
         for i in sorted(e.merged):
             for n in range(len(e.merged[i])):
                 if g.random() < 0.15: ev.append('P %d %d %d %d %d %d %d' % (i, n, g.random() < 0.8, g.choice((0, 0, 0, 0, 0x80, 0x100000, 0x400, 0x40000, 0x100)), g.choice((-1, 1, 2, 4, 4, 4, 4, 5, 6, 7, 9)), g.random() < 0.7, g.choice((0, 0, 0, 0, 1, 2))))

@@ -89,7 +89,7 @@ sealed class JudgeCheck : IPlacementWeather, IPlacementCulling, IPlacementSave, 
         }
         Console.WriteLine($"{all} actors with their distances, {bad} different"); return bad;
     }
-    static string Folder([CallerFilePath] string file = "") => Path.GetDirectoryName(file)!;
+    internal static string Folder([CallerFilePath] string file = "") => Path.GetDirectoryName(file)!;
     public static int Run(string[] args)
     {
         int table = Directory.Exists(args[1]) ? Ranges(args[1]) : 0;

@@ -53,12 +53,18 @@ public class BlackboardComponent(ActorBase actor, ActorComponent? data) : Compon
     protected internal virtual bool TryGetTransform(ref Transform to, out bool teleports) { teleports = false; return false; }
     /// <summary>0xf0.</summary>
     protected internal virtual void PostCalc(float frames, ActorBase actor, in Transform transform) { }
+    /// <summary>0x7100d64db8: a value that is true or false. False if it has none of this name.</summary>
+    protected internal virtual bool GetBool(string name) => false;
     /// <summary>bb::Blackboard::resetDefaults, and the values that the actor wakes up with.</summary>
     protected internal virtual void ResetValues(bool defaults, object? values) { }
 }
 
 public class ModelComponent(ActorBase actor, ActorComponent? data) : Component(actor, data)
 {
+    /// <summary>0xe8 gives a model.</summary>
+    protected internal virtual bool HasModel => false;
+    /// <summary>0x7100a06a84: how far the model itself goes.</summary>
+    protected internal virtual (global::System.Numerics.Vector3 Min, global::System.Numerics.Vector3 Max) GetBox() => default;
     /// <summary>gsys::Model::applyAnimation_.</summary>
     protected internal virtual void ApplyAnimation() { }
     /// <summary>The model gets its place, without calculating it.</summary>

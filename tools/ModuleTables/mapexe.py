@@ -1,7 +1,7 @@
 # Runs the map loading of the TotK 1.2.1 exe in whole frames: game::scene::component::BancLoadMgr, made with its own constructor and setup from a GameBancParam of the romfs, on a made-up engine::banc::BancModule.
 # The exe's own are BancLoadMgr::update with all that belongs to it, and asking for, giving back and destroying of the maps in the module.
 # Made up are when a file is there and when a map is gone, what the player does, the game data, and all that lies outside: terrain, forest, caves, models, effects, and the actors that stand for the sky islands.
-import sys, os, struct, json
+import sys, os, struct, json, hashlib
 LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'MSysROMSharp', 'tools', 'ParamSchema')
 sys.path.insert(0, LIB)
 import ppref
@@ -13,6 +13,7 @@ G = {n: A(0x4600000 + x) for n, x in dict(module=0x2fce0, data=0x2e3d8, place=0x
      cull2=0x2f668, compose=0x2e188, reset=0x2f3a0, system=0x2fd48, pool=0x2f290, size=0x2f298, rails=0x31648).items()}
 NOTHING = [A(x) for x in (0xb1b3e4, 0xb1c280, 0xb1ec34, 0xb1fa00, 0x1955dec, 0x1956668, 0xbbcbc4 - 0, 0xbbcc34, 0xd7427c, 0x1054b28, 0x19568b8, 0xb232c4, 0x1956f4c, 0x7b6734, 0x1957d70, 0x1959800, 0x1959814, 0x1956c80, 0x1956e4c, 0x8cb22c, 0x8cb504, 0xb92780,
            0x1156f34, 0x936ebc, 0xb22298, 0xc514fc, 0xc52800, 0xc528f0, 0x823060, 0x19597e8, 0x1955c40, 0x1959754, 0x1156b98, 0x1957ec4, 0x13e61a0, 0x1959878, 0x1955f80, 0x76f8f0, 0x91ee94, 0x91fcf0, 0xab91a8)]
+PREFABS = ['A.bcett.json', 'Sub/B_Set.bcett.json', 'NoDot', 'Dots.in.it', 'L' * 134 + '.bcett.json', 'M' * 120 + '.bcett.json']
 ENTITIES, SIZE, PLACE, NO_SET, NAN = 1011, 0xf200, 0x2e0, -0x80000000, float('nan')
 BOOLS = ExtendSky, Forced, Counter = 0, 0xa10acec0, 0x363a3b6e
 S0 = UC_ARM64_REG_S0
@@ -51,10 +52,18 @@ class MapExe:
             if st in (0, 6): W(s.place + 0x120, 'i', 1); ret(1)
             else: ret(0)
         on(0xb237cc, search)
-        def load(): e = x(0); i = (e - s.entities) // PLACE; W(e, 'B', r.b(e) | 2); say('load %d %s' % (i, name(1))); ret(1)
+        def load():
+            e = x(0); i = (e - s.entities) // PLACE
+            if r.b(e) & 2: ret(0); return           # as the exe's own function: something is there already
+            W(e, 'B', r.b(e) | 2); say('load %d %s' % (i, name(1))); ret(1)
         on(0xb229d0, load); on(0xb1e508, lambda: (s.destroy((x(0) - s.entities) // PLACE), ret()))
         def center(): u.mem_write(x(1), bytes([1, s.answer('sky')])); say('ground ' + hx(*[struct.unpack('<f', struct.pack('<I', u.reg_read(UC_ARM64_REG_S0 + k) & 0xffffffff))[0] for k in range(3)])); ret()
         on(0xd42b40, center)
+        # small maps that are asked for by number. What their actors do is made up here, and compared in beginreference.py
+        on(0x1955f80, lambda: (say('turn %d' % (x(1) & 0xffffffff)), ret()))
+        on(0x1959230, lambda: (s.asked.append('ignite %d' % (x(1) & 0xffffffff)), ret()))
+        def made(): s.asked.append('made? %d' % (x(2) & 0xffffffff)); u.mem_write(r.q(x(1)), bytes([s.made.pop(0) if s.made else 1])); ret()
+        on(0x1958f0c, made)
         # the actors
         def far():
             sp = u.reg_read(UC_ARM64_REG_SP); i = (x(3) - s.m - 0xc7f8) // 0x58; k = s.answer('far'); at = struct.unpack('<3f', u.mem_read(x(2), 12)); say('far %d %s %s' % (i, name(1), hx(*at))); W(r.q(sp + 8), 'I', k)
@@ -95,7 +104,7 @@ class MapExe:
         for n in ('procs', 'events', 'world', 'vfr', 'caves', 'forest', 'compose', 'system', 'cull2', 'reset'): setattr(s, n, s.cell(n, 0x600))
         s.place = s.cell('place', 0x400); s.w(r.q(G['rails']), 0); p = s.cell('pre', 0x400); a = r.put(b'\0' * 0x700); s.body = r.put(b'\0' * 0x100); s.w(p + 8, a); s.w(a + 0x5f8, s.body); W(s.procs + 0x424, 'I', 0)
         t = s.cell('tera', 0x100); s.w(t + 0x88, r.put(b'\0' * 0x9600)); s.w(s.caves, r.put(b'\0' * 0x100)); s.w(s.reset + 0x48, r.put(b'\0' * 64)); g = r.put(b'\0' * 0x40); s.w(g, s.pv); a = r.put(b'\0' * 0x40); s.w(a, g); s.w(r.q(G['actors']), a)
-        s.w(r.q(G['culling']), 0); s.effects = r.put(b'\0' * 0x40); s.w(r.q(G['pool']) if False else G['pool'], r.put(struct.pack('<Q', s.effects))); s.w(G['size'], r.put(struct.pack('<Q', 0x40)))
+        s.w(r.q(G['culling']), 0); s.effects = r.put(b'\0' * 0x40); s.w(G['pool'], r.put(struct.pack('<Q', s.effects))); s.w(G['size'], r.put(struct.pack('<Q', 0x40)))
         g = s.data = s.cell('data', 0xd00); s.flags = r.put(b'\0' * 0x18 * 4); s.w(g + 0x18, s.flags); W(g + 0x10, 'I', 4); hs = [s.extend, Forced]; tab = [0] * 16
         for k, h in enumerate(hs):
             j = h % 16
@@ -130,7 +139,10 @@ class MapExe:
         elif k == 'f': W(s.fars[n[0]] + 0x24, 'i', n[1]) if s.fars[n[0]] else None
         elif k == 'M': s.merged.setdefault(n[0], []).append(s.merge(n[0], n[1], n[2]))
         elif k == 'P': p = s.merged[n[0]][n[1]]; s.valid[p] = n[2]; W(p + 0x98, 'I', r.i(p + 0x98) & 1 | n[3]); a = s.actor('a%d.%d' % (n[0], n[1]), n[4], n[5]) if n[4] >= 0 else 0; s.w(p + 0x20, a | (n[6] if a else 0))
-        elif k == 'B': W(s.m + 0xed20, '3f', *[struct.unpack('<f', bytes.fromhex(x)[::-1])[0] for x in f[1:]]) if False else None
+        elif k == 'R':      # a prefab: which name, and its place
+            t = r.put(('Work/Banc/Scene/Prefab/' + PREFABS[n[0]]).encode() + b'\0'); p = r.put(struct.pack('<Q', t)); a = r.put(struct.pack('<12f', *[v / 4 for v in n[1:]])); s.asked.append('number %d' % (r.call(A(0x1958c8c), s.m, p, a) & 0xff)); s.prefabs = True
+        elif k == 'Q': s.made = n[1:]; s.asked.append('state %d' % (r.call(A(0x1958d7c), s.m, n[0]) & 0xffffffff)); s.made = []
+        elif k == 'I': r.call(A(0x19590dc), s.m, n[0])
     def frame(s, v):
         r = s.r; W = s.W; s.v = v; s.log.clear(); W(s.m + 0xed20, '3f', *(v['base'] or (NAN, 0, 0))); W(s.pause, 'I', v['paused']); W(s.flags + 0x16, 'B', s.extend in v['bools']); W(s.flags + 0x18 + 0x16, 'B', Forced in v['bools']); W(s.ints + 0x1c, 'i', v['counter']); W(s.vfr + 8, 'f', v['dt'])
         W(s.place + 0x11c, 'I', 0); h = v['answers'].get('hides', 2)
@@ -138,7 +150,7 @@ class MapExe:
         else: s.w(r.q(G['culling']), s.hide); W(s.hide + 0x18, 'I', 0x202 if h else 0)
         r.call(UPDATE, s.m, s.pause); return '\n'.join(sorted(s.log) + s.state())      # within a frame the order between different things says nothing
     def state(s):
-        r = s.r; m = s.m; mem = s.u.mem_read; o = []; fl = r.i(m + 0xed30) & 0xffffffff; I = lambda a: r.i(m + a)
+        r = s.r; m = s.m; mem = s.u.mem_read; o = ['asked ' + x for x in s.asked]; s.asked = []; fl = r.i(m + 0xed30) & 0xffffffff; I = lambda a: r.i(m + a)
         o.append('is %08x %d %d %d %d %d %d %d %016x %016x %08x' % (fl & ~0x400020, r.b(m + 0xed2c), I(0xc2a0), I(0xc2a4), I(0xc2a8), I(0xc2ac), I(0xc2c0), struct.unpack('<b', mem(m + 0xf03d, 1))[0], r.q(m + 0xc2f0), r.q(m + 0xc2e8), I(0xc498) & 0xffffffff))
         o.append('of %016x %016x %s %s %x %x %x' % (r.q(m + 0xc2b0), r.q(m + 0xc2b8), bytes(mem(m + 0xc2c4, 32)).hex(), bytes(mem(m + 0xc4a0, 128)).hex().rstrip('0'), r.i(s.events + 0xa8) >> 4 & 3, r.i(s.body + 0x68) >> 3 & 1, r.i(s.place + 0x11c) & 0x4800))
         a = bytes(mem(s.entities, PLACE * ENTITIES)); now = {}
@@ -147,6 +159,10 @@ class MapExe:
             if st or b: set_, kind = struct.unpack_from('<ii', a, i * PLACE + 0x278); now[i] = '%d.%d.%d%s' % (st if st != 5 else 50 + (a[i * PLACE + 0x2d8] >> 6), set_ if set_ != NO_SET else -1, kind, '*' if a[i * PLACE + 0x280] else '') + ('g' if a[i * PLACE + 0x281] else '')
         o.append('maps ' + ' '.join('%d:%s' % (i, now.get(i, '-')) for i in sorted(now.keys() | s.last.keys()) if now.get(i) != s.last.get(i))); s.last = now
         b = bytes(mem(m + 0xc7e0, 0x58 * 0x45)); sk = ''.join('%d' % (b[0x58 * i + 0x50] | b[0x58 * i + 0x51] << 1 | b[0x58 * i + 0x52] << 2) for i in range(s.counts[0])); o.append('skies ' + sk); 
+        if s.prefabs:
+            k = min(I(0xf024), 3); a = bytes(mem(m + 0xf018, 9)); base = I(0xed10) * I(0xed14) * 4 + (I(0x3d88) + I(0x3da8) + I(0x3d98)) * 2 + 12
+            o.append('prefabs %s wait %d' % (' '.join('%d.%d.%d' % (a[3 * i], struct.unpack('<b', a[3 * i + 1:3 * i + 2])[0], a[3 * i + 2]) for i in range(k)) or '-', I(0xed58)))
+            o.append('places ' + ' '.join(hashlib.md5(bytes(mem(s.E(base + i) + 0x248, 48))).hexdigest()[:8] if r.b(s.E(base + i)) & 2 else '-' for i in range(6)))
         if s.merged: o.append('parts ' + ' '.join('%d' % (r.i(p + 0x98) & 1) for i in sorted(s.merged) for p in s.merged[i]))
         return o
-    def begin(s, path): s.fars = {}; s.merged = {}; s.make(path); s.hide = s.r.put(b'\0' * 0x100); return s
+    def begin(s, path): s.fars = {}; s.merged = {}; s.asked = []; s.made = []; s.prefabs = False; s.make(path); s.hide = s.r.put(b'\0' * 0x100); return s
