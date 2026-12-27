@@ -195,7 +195,22 @@ static class GameDataCheck
                 int i = IsArray(t) ? r.Next(Look(m, t, h, -1).Count + 2) - 1 : 0; var v = Waiting(m, t, (uint)h, i); o.Add($"waiting {t} {h:x} {i} {Show(v)}{Room(m, t, (uint)h, v)}");
             }
             else if (what == 14 && r.Next(3) == 0) { int v = r.Next(10); m.RequestReset(v); o.Add($"reset {v}"); }
-            else { m.Calc(); o.Add("calc " + Changes(m)); }
+            else
+            {
+                m.Calc(); o.Add("calc " + Changes(m)); static string B(bool v) => v ? "1" : "0";
+                foreach (var (t, h64) in pool)
+                {
+                    uint h = (uint)h64;
+                    if (One(t) == T.Int) o.Add($"changed {t} {h:x} {B(m.IsChanged<int>(T.Int, h))} {B(m.IsChanged<int>(T.Int, h, 0))} {B(m.IsChanged<int>(T.Int, h, 1))} {B(m.IsChanged<int>(T.Int, h, -1))}");
+                    else if (One(t) == T.Enum) o.Add($"changed {t} {h:x} {B(m.IsChanged<uint>(T.Enum, h))} {B(m.IsChanged<uint>(T.Enum, h, 0))} {B(m.IsChanged<uint>(T.Enum, h, 1))} {B(m.IsChanged<uint>(T.Enum, h, -1))}");
+                }
+                foreach (var s in structs)
+                    for (int i = 0; i < Math.Min(s.Size, 3); i++)
+                    {
+                        if (!m.TryGetStruct(s.Hash, i, out var hd)) continue;
+                        foreach (var (member, flag) in hd.Struct!.Members.OrderBy(x => x.Key)) if (Has(T.Int, flag) || Has(T.IntArray, flag)) o.Add($"changed {s.Hash:x} {i} {member:x} {B(m.IsChanged<int>(T.Int, hd, member))}");
+                    }
+            }
         }
         m.Calc(); o.Add("calc " + Changes(m)); return o;
     }

@@ -37,6 +37,7 @@ IN_STRUCT = dict(Bool=(0x7100ba7238, 0x71007ab63c), Int=(0x7100882864, 0x710080e
 ADD_IN_STRUCT = dict(Int=0x71015d6930, Float=0x7101990210)
 BOOLS_IN_STRUCT = 0x7100f27028, 0x71015b07fc
 ITER, KEYED = 0x7100dd5a20, 0x710075aa4c                                                 # byaml::ByamlIter: constructor, tryGetIterByKey
+CHANGED = dict(Int=(0x71019e2648, 0x71019e275c), Enum=(0x71019e2314, 0x71019e2428)); CHANGED_IN_STRUCT = 0x7100ebaf2c
 GET_EXP, GET_EXP_DIRECT = 0x71008773c8, 0x71007d72c8
 KINDS = ['Bool', 'BoolArray', 'Int', 'IntArray', 'Float', 'FloatArray', 'Enum', 'EnumArray', 'Vector3', 'Vector3Array', 'String64', 'String64Array', 'UInt', 'UIntArray', 'UInt64',
          'Vector2', 'Vector2Array', 'String16', 'String32', 'Binary', 'BinaryArray', 'UInt64Array', 'WString16', 'WString16Array', 'Bool64bitKey']
@@ -194,7 +195,17 @@ class GameData(P.Exe):
                 if t == 'Bool64bitKey': continue
                 i = r.next(s.count(t, a) + 2) - 1 if 'Array' in t else 0; b = m + base(t); out.append('waiting %s %x %d %s' % (t, h, i, s.got(t, s.vcall(b, WAITING, s.o, h, i & 0xffffffff))))
             elif what == 14 and r.next(3) == 0: v = r.next(10); s.u.mem_write(m + 0xcb8, struct.pack('<I', s.u32(m + 0xcb8) | 1 << v)); out.append('reset %d' % v)
-            else: s.call(CALC, m); out.append('calc ' + s.changes())
+            else:
+                s.call(CALC, m); out.append('calc ' + s.changes())
+                for t, h, a in pool:
+                    f = CHANGED.get(t.replace('Array', ''))
+                    if f: out.append('changed %s %x %s' % (t, h, ' '.join(str(x & 1) for x in (s.call(f[0], m, h), *(s.call(f[1], m, h, i) for i in (0, 1, 0xffffffff))))))
+                for h, a in structs:
+                    for i in range(min(s.i(a + 0x18), 3)):
+                        if not s.call(GET_STRUCT_INDEX, m, s.h, h, i) & 1: continue
+                        st = s.q(s.h); cap = s.i(st + 0x14); raw = struct.unpack('<%dI' % (2 * cap), s.u.mem_read(s.q(st + 8), 8 * cap))
+                        for name, flag in sorted((raw[2 * k], raw[2 * k + 1]) for k in range(cap) if raw[2 * k]):
+                            if flag in s.where['Int'] or flag in s.where['IntArray']: out.append('changed %x %d %x %d' % (h, i, name, s.call(CHANGED_IN_STRUCT, m, s.h, name) & 1))
         s.call(CALC, m); out.append('calc ' + s.changes()); s.w(s.heap + 0x40, top)
         return out
 

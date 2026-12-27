@@ -37,6 +37,22 @@ public class FormalScene(SceneModule module, SceneJobs jobs) : Scene(module)
         base.Destroy();
     }
 
+    /// <summary>
+    /// executeEventBancChangePause (0x710198e928): an event tells that it changes the map (engine::event calls it back, 0x6db8cde8). If the save says so (0xf96989b6), the pause for that counts from here on.
+    /// </summary>
+    /// <param name="changes">What the event tells.</param>
+    public void OnEventMapChange(bool changes)
+    {
+        if (!changes || ((Module.System.Modules[GameData.GameDataModule.Slot].Module as GameData.GameDataModule)?.Manager)?.TryGetDirect(GameData.GameDataType.Bool, 0xf96989b6, out bool on) != true || !on) return;
+        Module.System.PauseMgr.Request(0x95dfb2f7); Module.System.PauseMgr.ProcessRequests();
+    }
+    /// <summary>finalize (0x710198ee30): once the sequence is finished, the judge does not know the maps of this scene any more.</summary>
+    protected internal override void FinalizeScene()
+    {
+        if (Sequence?.Controller?.IsAllFinished() != false && (Module.System.Game as ZeldaGameSystem)?.PresenceJudge is { } judge) { judge.Maps = null; judge.Culling = null; }
+        base.FinalizeScene();
+    }
+
     /// <summary>0x7102809fd4: says which component calculates where. Three do it here and now.</summary>
     protected internal override void Calc(ModuleCalcArg arg)
     {

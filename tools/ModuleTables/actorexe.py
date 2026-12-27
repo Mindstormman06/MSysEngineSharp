@@ -8,7 +8,9 @@ import sdkmath
 ACTOR_CTOR, ACTOR_TABLE, NEXT_NUMBER, NUMBER_GUARD = 0x7100be7380, 0x71045fe1d8, 0x7104722778, 0x7104722780
 G_TRANSCEIVER, G_PRE_MGR, G_ACTOR_MGR, G_TRAVERSER = 0x710462e1b0, 0x710462e3c8, 0x710462e3f8, 0x710462fce0
 RATE_GET, REQUEST_FADE = 0x7101621854, {'fadeDelete': 0x7100ccc910, 'fadeSleep': 0x7100bae90c, 'fadePause': 0x7100842d3c, 'cancelFade': 0x710163f2b0}
-SET_POSITION, SET_ROTATION, SET_SCALE, SET_HOME, PUSH_MASK, ERASE_MASK, DRAW_SKIP, UNDRAW_SKIP = 0x7100e8daf0, 0x7100e655d8, 0x7100e4d1f4, 0x7101616748, 0x71008aa77c, 0x71007fc9e0, 0x710085d6f0, None
+SET_POSITION, SET_ROTATION, SET_SCALE, SET_HOME, PUSH_MASK, ERASE_MASK, DRAW_SKIP, UNDRAW_SKIP = 0x7100e8daf0, 0x7100e655d8, 0x7100e4d1f4, 0x7101616748, 0x71008aa77c, 0x71007fc9e0, 0x710085d6f0, 0x710083b024
+FORCE_MATRIX, SET_TRANSFORM, SET_DIRECT, SET_HOME_POSITION, UNIGNORE_FAR, EVENT_ABILITY, LEAVES, LOD_SKIPS = 0x71006ba86c, 0x71014d5880, 0x7100860020, 0x7102452de4, 0x71010bcc2c, 0x71024534cc, 0x7102453040, 0x710083ef60
+CHARACTER = 0x7100ded774, 0x71013353d8, 0x7100f6898c, 0x71014d5924, 0x7100f6897c        # what setTransform calls for a body that walks by itself: the direction, and four that stop it
 PAUSE_FAR, UNPAUSE_FAR, MAKE_PAIR = 0x710140848c, 0x7100aee7cc, 0x7100ae2790
 AT, CT = 0x7900000000, 0x7a00000000          # traps: methods of actors, and of components (0x400 for each slot)
 HOOKS = {0x158: 'accessor', 0x160: 'initializeActor', 0x170: 'reset', 0x178: 'reinitialize', 0x1a8: 'sleepCalc', 0x1b8: 'rate', 0x1c8: 'preCalcAI', 0x1d0: 'postCalcAI', 0x1d8: 'postSensorCalcAI', 0x1e0: 'postMatrixCalcAI', 0x1e8: 'afterAnimation',
@@ -34,6 +36,8 @@ class ActorExe(ProcExe):
         for b, n in ((AT, 0x10000), (CT, 0x10000)): u.mem_map(b, n); u.mem_write(b, RETURN * (n // 4))
         u.hook_add(UC_HOOK_CODE, s._atrap, begin=AT, end=AT + 0xffff); u.hook_add(UC_HOOK_CODE, s._ctrap, begin=CT, end=CT + 0xffff)
         for a in (*STUBS, *DIRECT): u.mem_write(a, RETURN)
+        for a in CHARACTER: u.mem_write(a, RETURN)
+        s.hook(CHARACTER[0], lambda: s.log('stop', s.no(s.moving), s.words(s.x(1), 3)))
         for a, (c, n) in DIRECT.items(): s.hook(a, lambda c=c, n=n: s._direct(c, n))
         s.hook(0x7100d2c75c, lambda: s.ret(1)); s.hook(0x71012ba22c, lambda: s.log('resetAutoAnimation', s.no(s.x(0)))); s.hook(0x7100802df4, lambda: s.log('visibility', s.pre_no.get(s.x(1), '?')))
         sdkmath.use(s)
@@ -55,6 +59,7 @@ class ActorExe(ProcExe):
         s.factory_engine = s.zero(0x40); u.mem_write(s.factory_engine, struct.pack('<I', 23)); s.factory_game = s.zero(0x40); u.mem_write(s.factory_game, struct.pack('<I', 9)); s.w(s.factory_game + 0x20, s.factory_engine)
         u.mem_write(s.info + 0x14, struct.pack('<I', 2)); pf = s.q(G_VFR)
         for k in range(16): u.mem_write(pf + 0x88 + 8 * k, struct.pack('<ff', 1, float('nan')))
+    def _m34(s, f): return s.put(struct.pack('<12f', *f[3:6], f[0], *f[6:9], f[1], *f[9:12], f[2]))        # place and rotation as the exe has them in one
     def _heap(s, off):
         if off in (0x10, 0x78, 0x80, 0x88, 0x90): s.ret(0); return       # how big it is, and what is left: only asked for the log
         super()._heap(off)
@@ -159,7 +164,7 @@ class ActorExe(ProcExe):
     def _direct(s, c, n):
         m = s.x(0); i = s.comp[m][1] if m in s.comp else '?'; more = []
         if n == 'commitPlacement': more = [s.x(1) & 1]
-        elif n in ('setPosition', 'setRotation'): s.ret(0); more = [s.x(2) & 1]
+        elif n in ('setPosition', 'setRotation'): v = int(s.answer() >= 6); s.ret(v); more = [s.x(2) & 1, v]
         elif c == 8 and n == 'calc': more = s.f(S0)
         elif n == 'postCalc' and c == 16: more = s.f(S0)
         elif n in ('postCalc2',): return
@@ -168,7 +173,7 @@ class ActorExe(ProcExe):
         elif n == 'preUpdateMatrix': more = [*s.matrix(s.x(1)), *s.matrix(s.x(2))]
         elif n in ('calcGraphics', 'updateMatrixSensor', 'updateCharacterController', 'updateGraphicsMatrix', 'postSensor'): more = [*s.f(S0, S1), *([s.x(4) & 1, s.x(6) & 1] if n == 'updateGraphicsMatrix' else [])]
         elif n == 'updateRigidBodyMatrix': more = [*s.matrix(s.x(1)), *s.matrix(s.x(2))]
-        elif n == 'forceSetMatrix': more = [*s.matrix(s.x(1)), s.x(2) & 1]
+        elif n == 'forceSetMatrix': v = int(s.answer() >= 6); s.ret(v); more = [*s.matrix(s.x(1)), s.x(2) & 1, v]
         elif n in ('pausePhysics', 'unpausePhysics'): more = ['%x' % s.i(s.x(1))]
         if n == 'unpause' and c == 16: s.u.mem_write(m + 0x10, struct.pack('<H', s.i(m + 0x10) & 0xfffd)); return
         s.log('c%d' % c, n, i, *more)
@@ -182,6 +187,19 @@ class ActorExe(ProcExe):
         elif k in STEPS and not live: return
         elif k == 'pos' or k == 'rot' or k == 'scale': p = s.put(struct.pack('<%df' % len(fl(v[1])), *fl(v[1]))); s.call({'pos': SET_POSITION, 'rot': SET_ROTATION, 'scale': SET_SCALE}[k], o, p, n(2) if k != 'scale' else 0)
         elif k == 'home': q = fl(v[1]); s.call(SET_HOME, o, s.put(struct.pack('<3f', *q[:3])), s.put(struct.pack('<9f', *q[3:])))
+        elif k == 'force': s.call(FORCE_MATRIX, o, s._m34(fl(v[1])), n(2))
+        elif k == 'teleport':
+            m = s.q(s.q(o + 0x228) + 80) if s.q(o + 0x228) else 0; q = s.q(m + 0x20) if m else 0; s.moving = o
+            if q: s.w(q + 0x10, s.zero(16))
+            s.call(SET_TRANSFORM, o, s._m34(fl(v[1])))
+            if q: s.w(q + 0x10, 0)
+        elif k == 'direct': u.reg_write(S0, struct.unpack('<I', bytes.fromhex(v[1]))[0]); s.call(SET_DIRECT, o, s._m34(fl(v[2])))
+        elif k == 'homepos': s.call(SET_HOME_POSITION, o, s.put(bytes.fromhex(v[1])))
+        elif k == 'unignore': s.call(UNIGNORE_FAR, o)
+        elif k == 'skip': s.call(DRAW_SKIP if n(1) else UNDRAW_SKIP, o)
+        elif k == 'use': d = s.q(o + 0x1a8); d and s.call(INC_MASK if n(1) else DEC_MASK, d + 0x50, 8)
+        elif k == 'asks':
+            f = s.zero(16); r = s.call(EVENT_ABILITY, o, n(1)) & 0xffffffff; x = s.call(LEAVES, o, n(1), f) & 1; s.log('r', r, x, s.b(f), s.call(LOD_SKIPS, o) & 1)
         elif k == 'mask': s.call(PUSH_MASK, o, int(v[1], 16), int(v[2], 16))
         elif k == 'unmask': s.call(ERASE_MASK, o, int(v[1], 16))
         elif k == 'pre': p = s.q(o + 0x370); f = s.i(p + 0x98) & 0xffffffff; u.mem_write(p + 0x98, struct.pack('<I', f ^ int(v[1], 16)))
@@ -235,4 +253,4 @@ class ActorExe(ProcExe):
     shown_a = {}
 P_REQUESTS = {'mask': PUSH_MASK, 'unmask': ERASE_MASK}
 import procexe; procexe.REQUESTS.update(P_REQUESTS)
-STEPS = {'pos', 'rot', 'scale', 'home', 'mask', 'unmask', 'pre', 'bits', 'state', 'fades', 'xlink', 'event', 'fadeDelete', 'fadeSleep', 'fadePause', 'cancelFade', 'farpause', 'pair', 'wake'}
+STEPS = {'pos', 'rot', 'scale', 'home', 'mask', 'unmask', 'pre', 'bits', 'state', 'fades', 'xlink', 'event', 'fadeDelete', 'fadeSleep', 'fadePause', 'cancelFade', 'farpause', 'pair', 'wake', 'force', 'teleport', 'direct', 'homepos', 'unignore', 'skip', 'use', 'asks'}

@@ -29,7 +29,11 @@ def case(e, out, r, length):
         if t % 8 == 0: do('answers', ''.join(r.choice(calm) for _ in range(r.choice([3, 7, 13, 29]))), ','.join(request(r, True) if r.random() < talk else '-' for _ in range(r.choice([3, 5, 11]))))
         for a, b in bonds:
             if r.random() < .8: do('pair', a, b)
-        n = len(e.procs); k = r.random(); i = r.randrange(n) if n else 0
+        n = len(e.procs)
+        if t % 3 == 0:
+            for j in range(n):
+                if e.live(j) and r.random() < .4: do('asks', j, r.randrange(2))
+        k = r.random(); i = r.randrange(n) if n else 0
         live = [j for j in range(n) if e.live(j)]
         if loose and k < .5 and all(e.live(j) for j in loose):      # begin together
             if len(loose) > 1 and r.random() < .8: do('simul', len(loose), ','.join(map(str, loose)))
@@ -69,6 +73,9 @@ def case(e, out, r, length):
             if r.random() < .7: [do('pre', j, '10') for j in live if r.random() < .6 and not e.i(e.q(e.procs[j] + 0x370) + 0x98) & 0x10]
             do('judge', r.choice([-1, -1, -1, r.randrange(18), -2147483648]), r.randrange(3))
         elif k < .994: do('interval', r.choice([1, 2, 2, 3, 4]))
+        elif k < .995:
+            do(*r.choice([('force', i, floats(*spot(r, places[i]), *turn(r)), r.randrange(2)), ('teleport', i, floats(*spot(r, places[i]), *turn(r))), ('direct', i, floats(r.choice([1, 2, .5, 3])), floats(*spot(r, places[i]), *turn(r))), ('homepos', i, floats(*spot(r))),
+                          ('unignore', i), ('skip', i, r.randrange(2)), ('use', i, r.randrange(2)), ('use', i, 1)]))
         elif k < .996: do('moved', floats(*spot(r), *turn(r)))
         else: do(r.choice(['hold', 'hold', 'letGo']), r.choice(['0c05d321', '0c05d321', '4a02340c', '2d67e2da']))
 

@@ -284,9 +284,10 @@ sealed class ActorCheck : ProcessCheck
         protected internal override void PreUpdateMatrix(in Transform now, in Transform next) => _say.DoIfCalled("preUpdateMatrix", $"{Matrix(now)} {Matrix(next)}");
         protected internal override void UpdateRigidBodyMatrix(in Transform from, in Transform to) => _say.DoIfCalled("updateRigidBodyMatrix", $"{Matrix(from)} {Matrix(to)}");
         protected internal override void UpdateGraphicsMatrix(float s, float f, bool cloth, bool calc) => _say.DoIfCalled("updateGraphicsMatrix", $"{B(s)} {B(f)} {Bit(cloth)} {Bit(calc)}");
-        protected internal override void ForceSetTransform(in Transform to, bool teleports) => _say.Do("forceSetMatrix", $"{Matrix(to)} {Bit(teleports)}");
-        protected internal override bool TrySetPosition(Vector3 to, bool teleports) { _say.Do("setPosition", $"{Bit(teleports)}"); return false; }
-        protected internal override bool TrySetRotation(in Transform to, bool teleports) { _say.Do("setRotation", $"{Bit(teleports)}"); return false; }
+        protected internal override bool ForceSetTransform(in Transform to, bool teleports) { bool v = _say.Answer() >= 6; _say.Do("forceSetMatrix", $"{Matrix(to)} {Bit(teleports)} {Bit(v)}"); return v; }
+        protected internal override void StopCharacter(Vector3 forward) { if (At != null) c._out.Add($"stop {c.No(Actor)} {B(forward.X)} {B(forward.Y)} {B(forward.Z)}"); }
+        protected internal override bool TrySetPosition(Vector3 to, bool teleports) { bool v = _say.Answer() >= 6; _say.Do("setPosition", $"{Bit(teleports)} {Bit(v)}"); return v; }
+        protected internal override bool TrySetRotation(in Transform to, bool teleports) { bool v = _say.Answer() >= 6; _say.Do("setRotation", $"{Bit(teleports)} {Bit(v)}"); return v; }
         protected internal override void Pause(bool on) => _say.Do(on ? "pausePhysics" : "unpausePhysics", "-69ef28f8");
     }
     sealed class XLink(ActorCheck c, ActorBase a) : XLinkComponent(a, null)
@@ -392,7 +393,7 @@ sealed class ActorCheck : ProcessCheck
         _out.Add($"gives {No(_m.Create(r))}"); r.Dispose();
     }
 
-    static readonly HashSet<string> OfActor = ["pos", "rot", "scale", "home", "mask", "unmask", "pre", "bits", "state", "fades", "xlink", "event", "fadeDelete", "fadeSleep", "fadePause", "cancelFade", "farpause", "pair", "wake"];
+    static readonly HashSet<string> OfActor = ["pos", "rot", "scale", "home", "mask", "unmask", "pre", "bits", "state", "fades", "xlink", "event", "fadeDelete", "fadeSleep", "fadePause", "cancelFade", "farpause", "pair", "wake", "force", "teleport", "direct", "homepos", "unignore", "skip", "use", "asks"];
     protected override bool Request(string[] a)
     {
         if (a[0] is not ("mask" or "unmask")) return base.Request(a);
@@ -416,6 +417,14 @@ sealed class ActorCheck : ProcessCheck
             case "rot": a!.SetRotation(T(F(v[1]), 0, default), v[2] == "1"); break;
             case "scale": a!.SetScale(V(F(v[1]))); break;
             case "home": var h = F(v[1]); a!.SetHome(T(h, 3, V(h))); break;
+            case "force": var fo = F(v[1]); a!.SetTransform(T(fo, 3, V(fo)), v[2] == "1"); break;
+            case "teleport": fo = F(v[1]); a!.Teleport(T(fo, 3, V(fo))); break;
+            case "direct": fo = F(v[2]); a!.SetTransformDirect(F(v[1])[0], T(fo, 3, V(fo))); break;
+            case "homepos": a!.SetHomePosition(V(F(v[1]))); break;
+            case "unignore": a!.ReleaseIgnoreFarDelete(); break;
+            case "skip": if (v[1] == "1") a!.RequestDrawSkip(); else a!.CancelDrawSkip(); break;
+            case "use": if (v[1] == "1") a!.LinkData?.Increment(8); else a!.LinkData?.Decrement(8); break;
+            case "asks": var able = a!.GetEventAbility(v[1] == "1"); bool leaves = a.IsLeaving(v[1] == "1", out bool alone); _out.Add($"r {(int)able} {Bit(leaves)} {Bit(alone)} {Bit(a.IsLODPaused)}"); break;
             case "mask": a!.PushPauseMask(H(1), H(2)); break;
             case "unmask": a!.ErasePauseMask(H(1)); break;
             case "pre": a!.PreActor!.Flags ^= (PreActorFlags)H(1); break;

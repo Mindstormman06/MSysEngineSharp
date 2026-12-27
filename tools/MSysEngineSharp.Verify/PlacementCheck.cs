@@ -49,8 +49,8 @@ sealed class PlacementCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
     sealed class Mgr : ActorMgr
     {
         readonly PlacementCheck _c; public Mgr(PlacementCheck c, ModuleSystem s, BaseProcMgr m) : base(s, m, () => (m.Frame, m.Frame)) { _c = c; GameData = new Data(c); }
-        protected internal override void SetCollision(PreActor p, bool on) => _c.Say($"collision {_c.No(p)} {Bit(on)}");
-        protected internal override void SetNavMesh(PreActor p, bool on) => _c.Say($"nav {_c.No(p)} {Bit(on)}");
+        protected internal override void SetCollision(PreActor p, bool on) => _c.Say($"collision {p.Hash} {Bit(on)}");
+        protected internal override void SetNavMesh(PreActor p, bool on) => _c.Say($"nav {p.Hash} {Bit(on)}");
         protected internal override void UpdateVisibility(PreActor p) => _c.Say($"visibility {_c.No(p)}");
     }
 
@@ -174,6 +174,7 @@ sealed class PlacementCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
             case "flag": P(0).Flags = (PreActorFlags)((uint)P(0).Flags & ~X(v[1]) | X(v[2])); break;
             case "turn": result = (int)All.TurnToActor(P(0)); break;
             case "remake": result = (int)All.Remake(P(0), N(1)); break;
+            case "mesh": P(0).SetNavMesh(N(1) == 1, _actors); break;
             case "enable": result = (int)All.TryEnable(P(0), N(1)); break;
             case "allow": All.SetAllowed(P(0)); break;
             case "together": All.EndTogether(N(0) != 0); break;

@@ -36,6 +36,17 @@ public enum ActorFlags : uint
     KeptAsleep = 1 << 27,
 }
 
+/// <summary>What getEventParticipateAbility tells.</summary>
+public enum EventAbility
+{
+    /// <summary>It can stay, but only its own distance decides about that.</summary>
+    Unsure = 0,
+    /// <summary>Somebody keeps it already.</summary>
+    Held = 1,
+    /// <summary>It is about to be deleted because it is far away.</summary>
+    Leaves = 2, Able = 3,
+}
+
 /// <summary>What an actor wakes up with (the argument of requestCancelSleep).</summary>
 public sealed class ActorStart
 {
@@ -421,6 +432,32 @@ public partial class ActorBase : BaseProc, AI.IAIActor
     /// <summary>setPauseFarDelete (0x710140848c) and setUnpauseFarDelete (0x7100aee7cc): up to 3 can stop looking whether it is far.</summary>
     public void PauseFarDelete(bool on) { uint n = _state & 0xc00; if (on ? n != 0xc00 : n != 0) _state += on ? 0x400 : unchecked((uint)-0x400); }
 
+    /// <summary>setNoIgnoreFarDelete (0x71010bcc2c): one less of those for whom it may not be far.</summary>
+    public void ReleaseIgnoreFarDelete() { if ((_state & 0x3c0) != 0) _state -= 0x40; }
+
+    /// <summary>getEventParticipateAbility (0x71024534cc): whether an event can use it.</summary>
+    /// <param name="next">For the next frame.</param>
+    public EventAbility GetEventAbility(bool next)
+    {
+        uint held = (uint)(LinkData?.AvoidDelete ?? 0) & 0xff000000; if ((_state & 0x3c0) != 0 || held is not (0 or 0xff000000)) return EventAbility.Held;
+        if (Has(ActorFlags.StaysAwake) || Unit != null) return EventAbility.Able;
+        return IsLeaving(next, out bool alone) ? EventAbility.Leaves : alone ? EventAbility.Unsure : EventAbility.Able;
+    }
+    /// <summary>isUnableToParticipateInEvent (0x7102453040): it is about to go because it is far away. The rules are those of <see cref="GetDeleteReason"/>, without changing anything.</summary>
+    /// <param name="next">For the next frame.</param>
+    /// <param name="alone">Only its own place counts, so this can still change.</param>
+    public bool IsLeaving(bool next, out bool alone)
+    {
+        alone = false; if (Has(ActorFlags.FarDeletes)) return true;
+        uint one = next ? 1u : 0, now = Actors.CalcFrame, last = Actors.PreviousCalcFrame + one; bool all = false;
+        if (Calculated == 0 && PreActor!.Simultaneous is { } with) { if (!with.IsAllFar(now + one)) return false; all = true; }
+        if (PreActor!.FarGroup is { } group) return group.IsDeleteRequested(last);
+        if (Has(ActorFlags.InConstraintGroup)) { bool goes = FarDelete.IsDeleteRequested(last); if (all || !goes) return goes; }
+        else if (all) return true;
+        if (Has(ActorFlags.Paired)) return Has(ActorFlags.PairedBefore) && FarDelete.IsDeleteRequested(last);
+        alone = true; return (_state & 0xc00) == 0 && FarDelete.IsFar(now);
+    }
+
     /// <summary>checkRequestDelete (0x7100ab5ce0): asks for its own end if it is time. True: it did.</summary>
     protected internal bool CheckRequestDelete()
     {
@@ -471,12 +508,20 @@ public partial class ActorBase : BaseProc, AI.IAIActor
     /// <param name="moves">It goes there, with the velocity that this takes. Otherwise it is just there.</param>
     public void SetPosition(Vector3 to, bool moves) { if (Physics?.TrySetPosition(to, !moves) == true) return; _nextPosition = to; Set(ActorFlags.Moves, moves); }
     public void SetRotation(in Transform to, bool moves) { if (Physics?.TrySetRotation(to, !moves) == true) return; _nextRotation = to; Set(ActorFlags.Moves, moves); }
+    /// <summary>forceSetMatrix (0x71006ba86c), both of them.</summary>
+    public void SetTransform(in Transform to, bool moves) { if (Physics?.ForceSetTransform(to, !moves) == true) return; _nextPosition = to.Position; _nextRotation = to; Set(ActorFlags.Moves, moves); }
+    /// <summary>setTransform (0x71014d5880): it is just there, and what walks by itself stands still.</summary>
+    public void Teleport(in Transform to) { SetTransform(to, false); Physics?.StopCharacter(new(to.R02, to.R12, to.R22)); }
+    /// <summary>setPositionAndRotationDirect (0x7100860020): at once, with the velocity that this takes. Physics does not hear of it.</summary>
+    public void SetTransformDirect(float frames, in Transform to) => MoveTo(frames, to);
     /// <summary>getHomePosition (0x710129f0e0) and getHomeRotation: physics may have its own.</summary>
     public Transform HomeNow => (Presence & 2) != 0 && Physics?.Home is { } own ? own : Home;
     /// <summary>isHome (0x7101958c14): more than the square root of 2 m away from there. The name in the exe says the opposite.</summary>
     public bool IsAwayFromHome { get { Vector3 h = HomeNow.Position, p = Transform.Position; float x = h.X - p.X, y = h.Y - p.Y, z = h.Z - p.Z; return x * x + y * y + z * z > 2; } }
     /// <summary>setHome (0x7101616748), with that of physics.</summary>
     public void SetHome(in Transform home) { Home = home; if ((Presence & 2) != 0) Physics?.SetHome(home); }
+    /// <summary>setHomePosition (0x7102452de4).</summary>
+    public void SetHomePosition(Vector3 to) => SetHome(Home.At(to));
     /// <summary>setScale (0x7100e4d1f4).</summary>
     public void SetScale(Vector3 scale) { if (Scale == scale) return; var from = Scale; Scale = scale; Each(c => c.OnScale(from, scale)); }
 
@@ -496,6 +541,8 @@ public partial class ActorBase : BaseProc, AI.IAIActor
         if (!Actors.Processes.MayTouch(this) || State == ProcessState.Sleep && (Calculated & 0x10) == 0 || _pauseMasks.Count >= _maskRoom && !_pauseMasks.ContainsKey(nameHash)) return false;
         _pauseMasks[nameHash] = mask; ActorFlags |= ActorFlags.PauseMaskChanged; return true;
     }
+    /// <summary>isLODComponentCalcSkipPause (0x710083ef60): somebody other than the LOD component holds the AI or the animation back.</summary>
+    public bool IsLODPaused => _pauseMasks.Any(m => m.Key != LodMask && (m.Value & 0x300) != 0);
     public bool PushPauseMask(string name, uint mask) => PushPauseMask(Murmur3.Hash(name), mask);
     /// <summary>erasePauseMask (0x71007fc9e0).</summary>
     public bool ErasePauseMask(uint nameHash) { if (!Actors.Processes.MayTouch(this) || !_pauseMasks.Remove(nameHash)) return false; ActorFlags |= ActorFlags.PauseMaskChanged; return true; }

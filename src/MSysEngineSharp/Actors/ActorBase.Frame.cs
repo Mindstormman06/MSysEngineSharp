@@ -167,6 +167,7 @@ public partial class ActorBase
     protected virtual void RequestDraw() { }
     /// <summary>requestDrawSkip (0x710085d6f0), up to 15 times.</summary>
     public void RequestDrawSkip() { if ((_state & 0xf000) != 0xf000) _state += 0x1000; }
+    /// <summary>unrequestDrawSkip (0x710083b024).</summary>
     public void CancelDrawSkip() { if ((_state & 0xf000) != 0) _state -= 0x1000; }
 
     // the AI, in four parts of the frame (0x1c8 to 0x1e0), and what comes between the animation and physics (0x1e8)

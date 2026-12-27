@@ -35,6 +35,9 @@ public sealed class ActorPresenceJudge(ActorMgr actors) : ITraverseJudge, IActor
     /// <summary>+0xd1 to +0xd3, from the start of the last search. +0xcc: its number.</summary>
     public CullingRules Rules { get => _rules; internal set => _rules = value; } public int Search { get => _search; internal set => _search = value; }
 
+    /// <summary>isWeaponDropFlagSet (0x71015cc000): the save knows that the weapon of this actor was dropped. It is the entry next to that of the actor.</summary>
+    public bool IsWeaponDropped(PreActor? p) => p != null && Save?.IsGone(p.Hash ^ 1) == true;
+
     /// <summary>setTraversePos (0x71027f25b0), invalidateTraversePos (0x71027f262c).</summary>
     public void SetPosition(int stage, Vector3? at) { if ((uint)stage < Stages) _positions[stage] = at is { } p && float.IsNaN(p.X) ? null : at; }
     /// <summary>setAdditionalTraversePos (0x71027f2754) and those that take it away: 0 to 3.</summary>

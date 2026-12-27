@@ -189,6 +189,7 @@ class PlacementExe(ActorExe):
         elif n == 'flag': p = P(0); s.pf(p, s.pf(p) & ~int(v[1], 16) | int(v[2], 16))
         elif n == 'turn': res = s.call(TURN, P(0)) & 0xffffffff
         elif n == 'remake': m = s.zero(16); u.mem_write(m, struct.pack('<I', I(1))); q = s.zero(0x40); s.w(q + 0x18, 1); res = s.call(REMAKE, P(0), q, m) & 0xffffffff
+        elif n == 'mesh': s.call(0x7101ef8468 if I(1) else 0x7101ef8398, P(0)); res = None
         elif n == 'enable': m = s.zero(16); u.mem_write(m, struct.pack('<I', I(1))); res = s.call(TRY_ENABLE, P(0), m) & 0xffffffff
         elif n == 'allow': s.call(SET_ALLOWED, P(0), 0)
         elif n == 'together': s.call(END_TOGETHER, pm, I(0))

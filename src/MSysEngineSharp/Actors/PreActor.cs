@@ -208,6 +208,12 @@ public class PreActor(ActorInfo info)
     private void Copy(PreActor from) { Scale = from.Scale; Transform = from.Transform; Hash = from.Hash; Flags = from.Flags | PreActorFlags.IsDynamic; Index = -1; Home = null; Actor = from.Actor; ActorMark = from.ActorMark; from.Actor = null; from.ActorMark = 0; }
     // disableForTakeOver (0x710078a0bc)
     private void DisableForTakeOver(ActorMgr manager) { var old = Flags; Flags |= PreActorFlags.IsTakenOver; if ((old & PreActorFlags.OffReasons) == 0) { manager.SetCollision(this, false); manager.SetNavMesh(this, false); Presence?.SetCalculating(false); } }
+    /// <summary>disableNavMesh (0x7101ef8398) and enableNavMesh (0x7101ef8468). The nav mesh only hears of it if this changes anything: not while something else puts the PreActor out of use.</summary>
+    public void SetNavMesh(bool on, ActorMgr manager)
+    {
+        const PreActorFlags Off = PreActorFlags.OffReasons | PreActorFlags.NoNavMesh; bool before = Has(Off);
+        Flags = on ? Flags & ~PreActorFlags.NoNavMesh : Flags | PreActorFlags.NoNavMesh; if (Has(Off) != before) manager.SetNavMesh(this, before);
+    }
     internal bool Has(PreActorFlags f) => (Flags & f) != 0;
     /// <summary>After an actor was made or is asked to go: its state bits begin anew, and its own model may be seen again.</summary>
     internal void ShowModel(ActorMgr? manager) { Flags = Flags & (PreActorFlags)0xffe375ff | PreActorFlags.ShowsModel; if (Has(PreActorFlags.HasRenderer)) manager?.UpdateVisibility(this); }

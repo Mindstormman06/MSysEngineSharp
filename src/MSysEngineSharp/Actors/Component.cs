@@ -129,7 +129,10 @@ public class PhysicsComponent(ActorBase actor, ActorComponent? data) : Component
     protected internal virtual void UpdateMatrixSensor(float seconds, float frames) { }
     /// <summary>phive::ControllerSet::getMtxAndVelocity: physics moves the actor. Null if there is nothing in physics that could.</summary>
     protected internal virtual (Transform To, Vector3 Velocity, Vector3 AngularVelocity, bool Teleports)? GetTransform() => null;
-    protected internal virtual void ForceSetTransform(in Transform to, bool teleports) { }
+    /// <summary>forceSetMatrix (0x71008ae878): true if physics takes care of it.</summary>
+    protected internal virtual bool ForceSetTransform(in Transform to, bool teleports) => false;
+    /// <summary>In setTransform (0x71014d5880), of a body that walks by itself: it looks this way, and stands still.</summary>
+    protected internal virtual void StopCharacter(Vector3 forward) { }
     /// <summary>forceSetPosition and its likes: true if physics takes care of it.</summary>
     protected internal virtual bool TrySetPosition(Vector3 to, bool teleports) => false;
     protected internal virtual bool TrySetRotation(in Transform to, bool teleports) => false;

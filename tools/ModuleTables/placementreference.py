@@ -70,7 +70,8 @@ def case(e, out, r, length):
         elif k < .95: do('turn', p)
         elif k < .965: do('remake', p, r.choice([0, 1, 2]))
         elif k < .98: do('enable', p, r.choice([0, 1, 2]))
-        elif k < .985: do('allow', p)
+        elif k < .984: do('allow', p)
+        elif k < .987: do('mesh', p, r.randrange(2))
         elif k < .99: do('register', p)
         elif e.groups_ai: i = r.randrange(len(e.groups_ai)); do(*r.choice([('ask', i), ('logic', i, r.choice(['00', '01', '10', '11']))]))
         for i in members:

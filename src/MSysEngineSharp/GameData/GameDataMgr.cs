@@ -177,6 +177,11 @@ public sealed class GameDataMgr
     public bool Add<T>(GameDataType type, uint hash, T value) => Store<T>(type).Add(hash, 0, value) || Store<T>(type + 1).Add(hash, 0, value);
     public bool Add<T>(GameDataType type, uint hash, int index, T value) => Store<T>(type + 1).Add(hash, index, value) || Store<T>(type).Add(hash, 0, value);
 
+    /// <summary>Whether it changed in the last <see cref="Calc"/> (isChangeNonStructGameDataInt 0x71019e2648 and its likes).</summary>
+    public bool IsChanged<T>(GameDataType type, uint hash) => Store<T>(type).IsChanged(hash) ?? Store<T>(type + 1).IsChanged(hash, 0) ?? false;
+    /// <summary>isChangeNonStructGameDataIntArray (0x71019e275c) and its likes.</summary>
+    public bool IsChanged<T>(GameDataType type, uint hash, int index) => Store<T>(type + 1).IsChanged(hash, index) ?? Store<T>(type).IsChanged(hash) ?? false;
+
     public bool GetBool(uint hash) => TryGet(GameDataType.Bool, hash, out bool v) && v;
     public int GetInt(uint hash) => TryGet(GameDataType.Int, hash, out int v) ? v : 0;
     /// <summary>getBool64bitKey (0x71013f3300): "this one placed object".</summary>
@@ -213,6 +218,8 @@ public sealed class GameDataMgr
     public bool TryGetDirect<T>(GameDataType type, StructHandle from, uint member, out T value) { value = default!; return Member<T>(type, from, member, out var s, out uint flag, out int at) && s.TryGetDirect(flag, at, out value); }
     public bool Set<T>(GameDataType type, StructHandle from, uint member, T value) => Member<T>(type, from, member, out var s, out uint flag, out int at) && s.Set(flag, at, value);
     public bool Add<T>(GameDataType type, StructHandle from, uint member, T value) => Member<T>(type, from, member, out var s, out uint flag, out int at) && s.Add(flag, at, value);
+    /// <summary>isChangedGameDataIntArray (0x7100ebaf2c).</summary>
+    public bool IsChanged<T>(GameDataType type, StructHandle from, uint member) => Member<T>(type, from, member, out var s, out uint flag, out int at) && s.IsChanged(flag, at) == true;
     /// <summary>A member that is an array by itself (such as getStructBoolArray 0x7100f27028 and setStructBoolArray 0x71015b07fc): in an array of structs, those of all structs are in one array.</summary>
     public bool TryGet<T>(GameDataType type, StructHandle from, uint member, int index, out T value) { value = default!; return ArrayPlace<T>(type, from, member, index, out var s, out uint flag, out int at) && s.TryGet(flag, at, out value); }
     public bool Set<T>(GameDataType type, StructHandle from, uint member, int index, T value) => ArrayPlace<T>(type, from, member, index, out var s, out uint flag, out int at) && s.Set(flag, at, value);
