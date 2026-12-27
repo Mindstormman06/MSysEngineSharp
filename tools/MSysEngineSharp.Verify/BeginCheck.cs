@@ -56,6 +56,15 @@ sealed class BeginCheck : IGameActorPlacement
         return "= " + string.Join(' ', new[] { m.X, m.Y, m.Z, n.X, n.Y, n.Z }.Select(f => BitConverter.SingleToUInt32Bits(f).ToString("x8")));
     }
 
+    sealed class Schedule(ActorBase a, (Vector3?, float, float)? place) : GameComponent(a, null) { protected internal override (Vector3? Position, float Sin, float Cos)? GetStartPlace() => place; }
+    static string Place(string head)
+    {
+        var x = head.Split(' '); float N(string s) => BitConverter.UInt32BitsToSingle(uint.Parse(s, NumberStyles.HexNumber)); var v = x[4..9].Select(N).ToArray(); var o = x[10..].Select(N).ToArray(); int kind = int.Parse(x[2]);
+        var a = Actor("A", out var slots); if (x[1] == "1") slots[128] = new Part(a, 0, false); slots[31] = new Schedule(a, kind == 0 ? null : (kind == 2 ? null : new Vector3(v[0], v[1], v[2]), v[3], v[4]));
+        JudgeCheck.Put(a, "Box", (new Vector3(o[12], o[13], o[14]), new Vector3(o[15], o[16], o[17]))); JudgeCheck.Put(a, "Transform", new MSysEngineSharp.Actors.Transform(o[3], o[4], o[5], o[6], o[7], o[8], o[9], o[10], o[11], new(o[0], o[1], o[2]))); Call(a, "Begin");
+        var t = a.Transform; var (m, n) = a.Box; return "= " + string.Join(' ', new[] { t.Position.X, t.Position.Y, t.Position.Z, t.R00, t.R01, t.R02, t.R10, t.R11, t.R12, t.R20, t.R21, t.R22, m.X, m.Y, m.Z, n.X, n.Y, n.Z }.Select(f => BitConverter.SingleToUInt32Bits(f).ToString("x8")));
+    }
+
     static string Wake(string head)
     {
         var x = head.Split(' '); var actors = JudgeCheck.New<Mgr>(); var pre = JudgeCheck.New<PreActorMgr>(); JudgeCheck.Put(actors, "PreActors", pre); int woken = 0; pre.OnWake = _ => woken++; var a = Actor("A", out var _); a.State = (MSysEngineSharp.Processes.ProcessState)int.Parse(x[1]);
@@ -65,13 +74,13 @@ sealed class BeginCheck : IGameActorPlacement
 
     public static int Run(string[] args)
     {
-        using var r = new StreamReader(new GZipStream(File.OpenRead(args.Length > 2 ? args[2] : Path.Combine(JudgeCheck.Folder(), "Begin-1.2.1.txt.gz")), CompressionMode.Decompress)); int cases = 0, boxes = 0, wakes = 0, bad = 0;
+        using var r = new StreamReader(new GZipStream(File.OpenRead(args.Length > 2 ? args[2] : Path.Combine(JudgeCheck.Folder(), "Begin-1.2.1.txt.gz")), CompressionMode.Decompress)); int cases = 0, boxes = 0, wakes = 0, places = 0, bad = 0;
         while (r.ReadLine() is { } head)
         {
-            bool box = head.StartsWith("box "), wake = head.StartsWith("wake "); string links = box || wake ? "" : r.ReadLine()!, want = r.ReadLine()!, got; if (box) boxes++; else if (wake) wakes++; else cases++;
-            try { got = box ? Box(head) : wake ? Wake(head) : Begin(head, links); } catch (Exception e) { got = (e.InnerException ?? e).ToString().Split('\n') is var t ? string.Join(' ', t.Take(3)) : ""; }
+            bool box = head.StartsWith("box "), wake = head.StartsWith("wake "), place = head.StartsWith("place "); string links = box || wake || place ? "" : r.ReadLine()!, want = r.ReadLine()!, got; if (box) boxes++; else if (wake) wakes++; else if (place) places++; else cases++;
+            try { got = box ? Box(head) : wake ? Wake(head) : place ? Place(head) : Begin(head, links); } catch (Exception e) { got = (e.InnerException ?? e).ToString().Split('\n') is var t ? string.Join(' ', t.Take(3)) : ""; }
             if (got != want && bad++ < 5) Console.WriteLine($"{head}\n{links}\n  exe     {want}\n  library {got}");
         }
-        Console.WriteLine($"{cases} actors, {boxes} boxes, {wakes} actors of prefabs, {bad} different"); return bad == 0 && cases > 0 ? 0 : 1;
+        Console.WriteLine($"{cases} actors, {boxes} boxes, {wakes} actors of prefabs, {places} places to begin, {bad} different"); return bad == 0 && cases > 0 ? 0 : 1;
     }
 }

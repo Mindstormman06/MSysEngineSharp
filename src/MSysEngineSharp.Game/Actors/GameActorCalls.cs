@@ -29,6 +29,8 @@ public abstract class GameComponent(ActorBase actor, MSysROMSharp.Actor.ActorCom
     protected internal virtual bool StaysEnabledWhenFar => false;
     /// <summary>For the slots 25, 96 and 130: actors that are only far together with this one.</summary>
     protected internal virtual IEnumerable<ActorBase> FarDeletePartners => [];
+    /// <summary>For the slot 31, AIScheduleRef (0x7100c71e0c): where its schedule has the actor begin, as a place with the sine and cosine of the turn about Y. The place is null if it found none, and then the actor begins at 0. Null: where its PreActor says.</summary>
+    protected internal virtual (System.Numerics.Vector3? Position, float Sin, float Cos)? GetStartPlace() => null;
 }
 
 /// <summary>A component by which the actor can be attached to another one: EquipmentBase, Attachment and Shootable (slots 69, 36, 136).</summary>

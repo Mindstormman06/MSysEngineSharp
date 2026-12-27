@@ -92,7 +92,7 @@ def read(romfs, path):
 def begin(prefix, docs, romfs):
     global E, OTHERS, PLACES
     schema = os.path.join(M.LIB, '..', '..', 'src', 'MSysROMSharp', 'Param', 'ParamSchema-1.2.1.txt'); M.ppref.init(prefix, schema, docs); d = M.ppref.DOCS; OTHERS = sorted(k for k in d if k.endswith('.game__banc__GameBancParam.bgyml') and k != FIELD); E = M.MapExe(M.ppref.E, d, murmur3(b'ExtendSkyLoadMargin'), [read(romfs, a) for a in M.AREAS]); PLACES = [e for b in E.areas for e in places(b)]
-def places(b):       # Trans and Scale of all entries: any three floats that stand together under these names
+def values(b):       # a byml with floats
     u = lambda o: struct.unpack_from('<I', b, o)[0]; keys = u(4); name = lambda i: b[keys + u(keys + 4 + 4 * i):].split(b'\0')[0].decode(); out = []
     def value(t, v):
         if t == 0xc1: n = u(v) >> 8; return {name(u(v + 4 + 8 * i) & 0xffffff): value(b[v + 7 + 8 * i], u(v + 8 + 8 * i)) for i in range(n)}
@@ -100,7 +100,9 @@ def places(b):       # Trans and Scale of all entries: any three floats that sta
         if t == 0xc8: return [value(b[v + 4], u(v + 8 + 4 * i)) for i in range(u(v) >> 8)]
         if t & 0xe0 == 0x20: n = u(v) >> 8; k = (t & 15) * 4 + 4; return [value(b[v + 4 + (k + 4) * n + i], u(v + 4 + (k + 4) * i + k)) for i in range(n)]
         return struct.unpack('<f', struct.pack('<I', v))[0] if t == 0xd2 else v
-    root = u(12); v = value(b[root], root) if root else []; return [(e['Trans'], e.get('Scale', [1, 1, 1])) for e in (v.values() if isinstance(v, dict) else v)]
+    root = u(12); return value(b[root], root) if root else []
+def places(b):       # Trans and Scale of all entries: any three floats that stand together under these names
+    v = values(b); return [(e['Trans'], e.get('Scale', [1, 1, 1])) for e in (v.values() if isinstance(v, dict) else v)]
 def work(seed):
     try:
         w = Walk(E, seed)

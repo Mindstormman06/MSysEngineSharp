@@ -1,6 +1,7 @@
 using System.Numerics;
 using MSysEngineSharp.AI;
 using MSysEngineSharp.Game.Actors;
+using MSysEngineSharp.Game.Maps;
 using MSysEngineSharp.GameData;
 using MSysEngineSharp.Modules;
 using MSysEngineSharp.Scenes;
@@ -26,6 +27,8 @@ public sealed class MainSequence(SequenceInputs inputs)
     public BancScene? Map { get; internal set; }
     /// <summary>Its GameBancParam, "Work/Banc/GameBancParam/MainField.game__banc__GameBancParam.gyml".</summary>
     public string MapPath { get; internal set; } = "";
+    /// <summary>Where the player can begin on maps of their own.</summary>
+    public StartPlaces StartPlaces => _startPlaces ??= new(System.Resources); private StartPlaces? _startPlaces;
     /// <summary>Around which place the map loads (the first of the traversers' bases).</summary>
     public Vector3 TraverseBasePos { get => Judge is { } j ? j.GetPosition(0) ?? new(float.NaN) : _base; internal set { _base = value; Judge?.SetPosition(0, value); } } private Vector3 _base;
     internal ActorPresenceJudge? Judge => (System?.Game as ZeldaGameSystem)?.PresenceJudge;

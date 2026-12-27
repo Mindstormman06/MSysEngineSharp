@@ -1,5 +1,5 @@
 # Runs the nodes of the main sequence of the TotK 1.2.1 exe itself under Unicorn, one at a time, and writes what they do, for tools/MSysEngineSharp.Verify --steps.
-# usage: sequencereference.py <image prefix> <GameDataList.Product.110.byml that Verify --file wrote> <node table> <output .txt.gz> [cases] [seed]
+# usage: sequencereference.py <image prefix> <GameDataList.Product.110.byml that Verify --file wrote> <node table> <romfs> <output .txt.gz> [cases] [seed]
 #        node table: src/MSysEngineSharp.Game/Data/SequenceNodes-1.2.1.txt
 #
 # What is real: the code of the nodes with that of their bases, the flag store and its list, the hash, opening and closing a menu and the questions about its state.
@@ -32,6 +32,7 @@ TIPS = 0x710462e188
 NAMES = ['Title_00', 'LoadingFade_00', 'EventFade_00', 'SystemLoadList_00', 'Nothing_00', 'CameraPointer_00', 'AppMenuFrame_00', 'ShortCutMainItem_00', 'Pouch_00', 'PlacementShopInfo_00']              # from the sixth on for the selector and WORLD
 PATHS = ['', 'a', 'Work/Banc/GameBancParam/MainField.game__banc__GameBancParam.gyml', 'x/y.z', 'noslash.b.c', '/', 'a/b/', 'p' * 300, 'q/' + 'r' * 80 + '.s', '.x', 'a/.b']
 FORMATS = ['%d', '%03d', 'Text_%02d', 'none', 'a%db', '%5d|', 'n' * 250 + '%d']
+FIELDS = ['MainField', 'MinusField', 'SmallDungeon', 'LargeDungeon', 'TestScene', 'NormalStage', 'MainFiel']
 SHORT = ['', 'Main', 'Field', '_', 'k' * 100, 'l' * 200, 'm' * 300]
 BUFFERS = dict(SeqQueryGenericConcatString=(0x20, 256), SeqQueryStringFormatInt=(0x20, 256), SeqQueryExtractFileName=(0x20, 64))        # sead::FixedSafeString in the node: where, how long
 SCREEN_TABLE, ANIMATOR_TABLE, FADE_UPDATE, FADE_LEAVE = 0x71045d3e58, 0x71045d3bd0, 0x7100e5a480, 0x710128cd38      # method tables of eui::Screen and eui::Animator, UILoadingFadeScreen::updateImpl_ and its request to close
@@ -123,8 +124,20 @@ class Steps(GameData):
         # what is still to be made or deleted. Which models still load, and that no actor is left, does not come from the exe here
         s.proc = s.alloc(0x500); s.w(s.q(PROC_MGR), s.proc); s.busy = s.alloc(0x100); s.w(s.proc + 0x430, s.busy); s.renderer = s.alloc(0x700); s.w(s.q(s.q(PRE_MGR)) + 8, s.renderer); s.entities = s.alloc(3 * 0x2e0); u.mem_write(s.banc + 0x140, struct.pack('<I', 3)); s.w(s.banc + 0x148, s.entities)
         for a, f in {DELETE_ALL: lambda: s.log.append('delete all %d' % s.x(1)), NO_ACTORS: lambda: 1, MODELS_WAIT: lambda: 0}.items(): s.replace(a, f)
-        for a, f in {DESTROY_MAP: lambda: s.log.append('no map'), DESTROY_GROUPS: lambda: 1, DESTROY_PARAM: lambda: s.w(s.banc + 0x28, 0), GET_BANC: lambda: 0, GET_PROP: lambda: 0, END_TOGETHER: lambda: 0, REQUEST_EVENT: lambda: s.log.append('asked ' + s.cstr(s.q(s.x(1) + 0x1a90))),
+        for a, f in {DESTROY_MAP: lambda: s.log.append('no map'), DESTROY_GROUPS: lambda: 1, DESTROY_PARAM: lambda: s.w(s.banc + 0x28, 0), GET_BANC: lambda: 1, GET_PROP: lambda: s.main, END_TOGETHER: lambda: 0, REQUEST_EVENT: lambda: s.log.append('asked ' + s.cstr(s.q(s.x(1) + 0x1a90))),
                      GET_SCENE: lambda: s.scene, GET_AUTO_SAVE: lambda: s.auto}.items(): s.replace(a, f)
+    def start_places(s, romfs):
+        """BancBasedResourceMgr with the start places of the game's own files (0x7100e0b2d4), and the maps that are in them."""
+        from mapreference import read, values
+        a = s.alloc(0x1000); s.w(s.q(0x7104631658), a); s.starts = []; s.main = 0
+        for k, f in enumerate(FIELDS[:4]):
+            b = read(romfs, 'Banc/%s/StartPos/%s.startpos.byml' % (f, f)); root = struct.unpack_from('<I', b, 12)[0]; s.w(a + 200 + 16 * k, s.put(b)); s.u.mem_write(a + 208 + 16 * k, struct.pack('<IB', root, b[root])); s.starts += sorted({(f, m) for v in values(b).values() for m in v})
+    def main_path(s, r, out):
+        """The file of the map: one that has a start place, the same in another folder or written in another way, or none."""
+        f, m = s.starts[r.next(len(s.starts))]; k = r.next(12); path = 'Work/Banc/%s/%s.bcett.byml' % (f, m)
+        if k == 6: path = 'Work/Banc/%s/%s.bcett.byml' % (FIELDS[r.next(len(FIELDS))], m)
+        if k > 6: path = [f + '/' + m + '.b', '/%s/%s' % (f, m), 'x/%s\\%s.b' % (f, m), 'x/%s/%sx.b' % (f, m), 'x\\%s/%s.b' % (f, m)][k - 7]
+        s.main = 0 if r.next(9) == 0 else s.put(struct.pack('<Q', s.put(path.encode() + b'\0'))); out.append('main ' + (path if s.main else '')); return path
     def visit(s):
         """A GameBancParam is asked for a value by name."""
         v = s.x(1); n = s.cstr(s.q(s.q(v + 8)))
@@ -286,6 +299,8 @@ class Steps(GameData):
                 f = lambda: struct.unpack('<I', struct.pack('<f', FLOATS[r.next(8)] if r.next(2) else (r.next(4001) - 2000) / 8))[0]
                 for n, t in ([('TraverseBasePos', 'Vector3'), ('TraverseBaseRot', 'Float')] if 'StartPos' in node else [('There', {'Bool': 'Bool', 'S32': 'Int', 'String': 'String', 'Vector3f': 'Vector3'}[node[len('SeqQueryGet'):-len('FromGameBancParam')]])]):
                     if r.next(5): v = r.next(2) if t == 'Bool' else r.next(1000) - 500 if t == 'Int' else SHORT[r.next(len(SHORT))] if t == 'String' else f() if t == 'Float' else (f(), f(), f()); c = s.params[n] = s.alloc(0x10); s.write(c, t, v); out.append('param %s %s %s' % (n, t, s.show(t, v)))
+            s.main = 0
+            if 'StartPos' in node: s.main_path(r, out)
             s.world(r, node, out)
         repeats = r.next(2); out.append('repeats %d' % repeats)
         e = s.alloc(0x400); s.w(e, s.methods[node]); u.mem_write(e + 0x1e, b'\xff'); u.mem_write(e + 0x18, struct.pack('<I', 0x200000 if repeats != (base == 'query') else 0)); s.w(e + 8, s.alloc(0x100))
@@ -400,13 +415,13 @@ SeqQueryIsExistScreen SeqQueryLogicalConjunction SeqQueryLogicalDisjunction SeqQ
 SeqOneShotRequestCloseLoadingFade'''.split() + WORLD
 
 def main():
-    prefix, file, table, output = sys.argv[1:5]; count = int(sys.argv[5]) if len(sys.argv) > 5 else 12000; first = int(sys.argv[6]) if len(sys.argv) > 6 else 1
+    prefix, file, table, romfs, output = sys.argv[1:6]; count = int(sys.argv[6]) if len(sys.argv) > 6 else 12000; first = int(sys.argv[7]) if len(sys.argv) > 7 else 1
     P.load_image(prefix); t0 = time.time()
     T = {}
     for l in open(table, encoding='utf8'):
         if l[0] != '#': p = l.rstrip('\n').split('\t'); T[p[0]] = p[3], [] if p[5] == '-' else [tuple(x.split(':')) for x in p[5].split(' ')]
     V = method_tables(T)
-    e = Steps(open(file, 'rb').read(), T, V); find = preimages(); e.hashes = [hash32(n) for n in NAMES]; e.check_table()
+    e = Steps(open(file, 'rb').read(), T, V); e.start_places(romfs); find = preimages(); e.hashes = [hash32(n) for n in NAMES]; e.check_table()
     r = Script(0x5e9); named = lambda h: find(h); e.pool = {}; e.members = {}
     for t in ('Bool', 'Int', 'Float', 'Enum', 'Vector3', 'String64'):
         l = []

@@ -7,6 +7,7 @@ from ppexe import *
 
 RETURN, T = code(0xd65f03c0), 0x7b00000000
 FINISH, BASE_FINISH, OWNER, BB_BOOL, FLAG, DUMMY, REFERENCE, SYNC, FEAR, NO_HIT, APPLY, BOX, BOX_END, MODEL_BOX = (0x7100000000 + x for x in (0xd6319c, 0xd64e80, 0xd65310, 0xd64db8, 0x9bb2c0, 0x7b5b70, 0x753530, 0xd65d00, 0xd659cc, 0xab1e4c, 0x832640, 0xe59e44, 0xe59e1c, 0xa06a84))
+PLACE, PLACE_END, ANCHOR = 0x7100e5852c, 0x7100e58544, 0x7100c71e0c
 MADE, IGNITE, WAKE, G_PROCS, G_FREQUENCY = 0x7101959028, 0x71019593e8, 0x7100aedc50, 0x710462ded8, 0x710462def8
 G_TAGS, G_TABLES, G_PRE_MGR, G_SCENES = 0x710462ec28, 0x710462e3d0, 0x710462e3c8, 0x710462e180
 MAKERS = [(0x710462fe68, 0x710462fe70), (0x710462fe90, 0x710462fe98), (0x710462efc0, 0x710462efc8)]
@@ -90,6 +91,21 @@ def wake(s, r, out):
     if r.random() < .5: flags |= 0x2000000
     s.w(p + 0x20, (a | mark) if has else 0); u.mem_write(p + 0x98, struct.pack('<I', flags)); u.mem_write(a + 0x24, struct.pack('<I', state)); u.mem_write(yes, b'\1'); s.w(yes + 8, yes); s.call(MADE, yes + 8, p); made = u.mem_read(yes, 1)[0]; done = s.call(IGNITE, p) & 1
     out.append('wake %d %d %d %x' % (state, mark, has, flags)); out.append('= %d %d %x %d' % (made, done, s.i(p + 0x98), s.woken))
+def place(s, r, out):
+    """GameActor::initializeActor_ after that of ActorBase, up to where it makes parts for its components. What slot 31 answers is made up."""
+    u = s.u; u.mem_write(s.pool0, bytes(s.pool - s.pool0)); s.pool = s.pool0; o, comps = s.zero(0x700), s.zero(8 * 167); s.w(o + 0x228, comps); own = struct.unpack('<18I', struct.pack('<18f', *[round(r.uniform(-50, 50), 2) for _ in range(18)]))
+    u.mem_write(o + 0x2b4, struct.pack('<12I', *own[:12])); u.mem_write(o + 0x350, struct.pack('<6I', *own[12:])); flat, kind = r.randrange(2), r.randrange(5); v = [round(r.uniform(-900, 900), 3) for _ in range(3)]; sin, cos = (r.choice([r.uniform(-1, 1), 0.0, -0.0, 1.0]) for _ in range(2))
+    if flat: s.w(comps + 8 * 128, s.zero(0x40))
+    if kind: c = s.zero(0x200); s.w(comps + 8 * 31, c); s.w(c + 0x88, c if kind > 1 else 0)
+    def answer():        # 2: no place, 3: an anchor, 4: a place of its own
+        a = s.x(1); assert s.x(2) == c and s.x(3) == s.x(4) == 1
+        if kind == 3: q = s.zero(0x100); s.w(a, q); u.mem_write(q + 0x40, struct.pack('<3f', *v))
+        if kind == 4: u.mem_write(a + 8, struct.pack('<3f', *v))
+        u.mem_write(a + 0x14, struct.pack('<f', sin)); u.mem_write(a + 0x1c, struct.pack('<f', cos)); s.ret(s.yes)
+    s.yes = r.random() < .85; s.anchor = answer; s.bases = 0; u.reg_write(X[21], o); u.emu_start(PLACE, PLACE_END)
+    f = lambda *x: ' '.join('%08x' % y for y in struct.unpack('<%dI' % len(x), struct.pack('<%df' % len(x), *x)))
+    out.append('place %d %d %d %s | %s' % (flat, kind if kind > 1 and s.yes else 0, 0, f(*v, sin, cos), ' '.join('%08x' % x for x in own)))
+    out.append('= ' + ' '.join('%08x' % x for x in struct.unpack('<18I', bytes(u.mem_read(o + 0x2b4, 48)) + bytes(u.mem_read(o + 0x350, 24)))))
 def P_STACK(s): return s.u.reg_read(UC_ARM64_REG_SP)
 
 if __name__ == '__main__':
@@ -100,5 +116,7 @@ if __name__ == '__main__':
         except UcError as x: bad += 1; print(k, x, 'at %x' % e.u.reg_read(UC_ARM64_REG_PC), out[at][:300]); del out[at:]
     for k in range(n // 10): box(e, r, out, k)
     for k in range(n // 4): wake(e, r, out)
+    e.u.mem_write(ANCHOR, RETURN); e.u.hook_add(UC_HOOK_CODE, lambda *_: e.anchor(), begin=ANCHOR, end=ANCHOR)
+    for k in range(n // 4): place(e, r, out)
     with gzip.GzipFile(sys.argv[2], 'wb', 9, mtime=0) as z: z.write(('\n'.join(out) + '\n').encode())
     print(n - bad, 'cases,', bad, 'stopped')

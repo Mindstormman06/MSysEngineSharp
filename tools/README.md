@@ -45,7 +45,7 @@ dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --aifiles <romfs
 python tools/ModuleTables/runnerreference.py <image prefix> <folder> tools/MSysEngineSharp.Verify/Runner-1.2.1.txt.gz 0 92
 python tools/ModuleTables/sceneexe.py <image prefix> table src/MSysEngineSharp/Data src/MSysEngineSharp.Game/Data
 python tools/ModuleTables/sceneexe.py <image prefix> cases tools/MSysEngineSharp.Verify/Scenes-1.2.1.txt.gz 1500 101
-python tools/ModuleTables/sequencereference.py <image prefix> <GameDataList byml> src/MSysEngineSharp.Game/Data/SequenceNodes-1.2.1.txt tools/MSysEngineSharp.Verify/SequenceSteps-1.2.1.txt.gz 12000
+python tools/ModuleTables/sequencereference.py <image prefix> <GameDataList byml> src/MSysEngineSharp.Game/Data/SequenceNodes-1.2.1.txt <romfs> tools/MSysEngineSharp.Verify/SequenceSteps-1.2.1.txt.gz 14000 11
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --startup <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --frames <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --processes <romfs>

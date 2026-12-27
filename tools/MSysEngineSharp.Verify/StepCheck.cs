@@ -68,6 +68,7 @@ internal static class StepCheck
                     case "menus": sequence.Screens.UnloadAll(); foreach (string m in l[6..].Split(", ", StringSplitOptions.RemoveEmptyEntries)) Menu(m, true); break;
                     case "menu": foreach (string m in l[5..].Split(", ", StringSplitOptions.RemoveEmptyEntries)) Menu(m, false); break;
                     case "i" or "p": { var c = cells[w[1]]; Read(c, l[(3 + w[1].Length)..]); break; }
+                    case "main": foreach (var m in _maps!) JudgeCheck.Put(m, "MainPath", w.Length > 1 ? w[1] : ""); break;
                     case "param": Param(w[1], w[2], l[(8 + w[1].Length + w[2].Length)..]); break;
                     case "event": sequence.Events.SetForCheck(w[1] == "0" ? null : l[(w[0].Length + w[1].Length + w[2].Length + w[3].Length + 4)..], (Hex(w[2]) & 0x4000) != 0, (EventState)int.Parse(w[1])); sequence.Events.IsRequestDisabled = (Hex(w[2]) & 1) != 0; sequence.Events.IsMainEventDisabled = (Hex(w[2]) & 8) != 0; _kind = int.Parse(w[3]); break;
                     case "around": _around.Flags = (PlacementFlags)Hex(w[2]); _around.State = int.Parse(w[3]); sequence.Map = w[1] == "-1" ? null : _maps[int.Parse(w[1])]; sequence.TraverseBasePos = new(Bits(w[4]), Bits(w[5]), Bits(w[6])); break;

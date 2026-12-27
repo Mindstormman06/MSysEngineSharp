@@ -155,8 +155,7 @@ public sealed class SequenceNodes(MainSequence sequence, SequenceComponent compo
         Ask("SeqQueryGetVector3fFromGameBancParam", n => { if (Param(n) is { IsDictionary: true } v) n.Set("Value", Vector(v)); });
         Ask("SeqQueryGetStartPosFromGameBancParam", n =>
         {
-            // first comes a list of start places for developers, by the file name of the map. A normal game has none in it
-            if (n.Pointer("GameBancParam") is not BancScene m) return; Vector3 pos = default, rot = default;
+            if (n.Pointer("GameBancParam") is not BancScene m) return; if (sequence.StartPlaces.TryGet(m.MainPath, out Vector3 pos, out Vector3 rot)) { n.Set("Pos", pos); n.Set("Rot", rot); return; }
             if (Read(m, "TraverseBasePos") is { IsDictionary: true } p) pos = Vector(p); if (Read(m, "TraverseBaseRot")?.Value is float r) rot = new(0, r * DegToRad, 0);
             n.Set("Pos", pos); n.Set("Rot", rot);
         });
@@ -198,6 +197,7 @@ public sealed class SequenceNodes(MainSequence sequence, SequenceComponent compo
         Do("SeqOneShotPlacementMgrTryTurnToActorEventIfActorExists", n => { if (Around is { } p) p.Flags = n.Bool("IsTryTurnToActorEvenIfActorExists") ? p.Flags | (PlacementFlags)0x40000 : p.Flags & ~(PlacementFlags)0x40000; });
         Do("SeqOneShotEndTraversedActorIgniteSimultaneouslySection", _ => { if (Around is { } p && (p.Flags & PlacementFlags.Together) != 0) { p.Flags &= ~PlacementFlags.Together; Actors!.PreActors.EndTogether(true); } });
         // all is there in 16 frames after one another
+        // the exe also waits for models that still load (PreActorRenderer) and for the graphics (0x710462e188, +0x138). Both belong to the library that draws
         _steps["SeqExecuteWaitCreateActor"] = new(n => { n.State = 0; return null; }, n =>
         {
             if (Around is not { } p || Banc?.Maps is not { } maps) return true; var q = Actors!.Processes.Requests;

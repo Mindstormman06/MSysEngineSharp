@@ -127,6 +127,14 @@ public class GameActor : ActorBase
         return true;
     }
 
+    /// <summary>initializeActor_ (0x7100e584fc). What it makes for the components (+0x4b8 to +0x4c8) is theirs.</summary>
+    protected override bool InitializeActor(EngineHeap heap) { if (!base.InitializeActor(heap)) return false; Begin(); return true; }
+    private void Begin()
+    {
+        if (HasSlot(128)) Box = (new(-0.5f), new(0.5f)); if (Game(31)?.GetStartPlace() is not var (at, sin, cos)) return;      // 128: RepresentedByHeightMap
+        Transform = new(cos, 0, sin, 0, 1, 0, -sin, 0, cos, at ?? default);
+    }
+
     /// <summary>
     /// finishInitialization (0x7100d6319c): what its tags, parameters and links say. What it writes into its components is theirs: the level of detail (bit 0x1000 of slot 22), the animation (slot 8), the size of what it wears (slot 65), fear (slot 112),
     /// and which actor the bodies of the physics belong to (0x7100d65310).
