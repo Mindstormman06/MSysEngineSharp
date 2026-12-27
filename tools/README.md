@@ -19,6 +19,7 @@ Needs Python with `unicorn` and `zstandard`, a decompressed image of the 1.2.1 e
 | `ModuleTables/runnerreference.py` | Writes the cases for the AI runner, about 6 minutes. It needs the AI files in a folder: `--aifiles` |
 | `ModuleTables/sceneexe.py` | Runs the exe's scene module, `FormalScene` and its three job modules with made-up components, and writes the cases, about 2 minutes. With `table`: writes the lists of scene components |
 | `ModuleTables/gamedatareference.py` | Runs the exe's `GameDataMgr` on the game's list and writes its cases. It needs the unpacked list: `--file` |
+| `ModuleTables/savedatareference.py` | The same for its save files: writes and loads them with the exe on made-up lists and on the game's own |
 | `ModuleTables/sequencereference.py` | Runs the exe's classes for the steps of the main sequence, its menus and its selector, and writes their cases, about 1 minute. It finds the classes in the image by itself, and first checks the table `SequenceNodes-1.2.1.txt`: what each class asks its file for. The other columns of that table (kind, when it ends, what it calls) were read in the disassembly by hand |
 | `ModuleTables/placementexe.py`, `placementreference.py` | Run the exe's `PreActorMgr`, `PlacementMgr` and `PlacementTraverser` on made-up maps, and write their cases |
 | `ModuleTables/judgeexe.py`, `judgereference.py`, `rangesreference.py` | Run TotK's rules for a place, and its distances for every actor, and write their cases |

@@ -33,6 +33,10 @@ public sealed class GameDataFlag<T>
     public string[] ChoiceNames { get; init; } = [];
     /// <summary>+0xc: it was set since the last reset.</summary>
     public bool IsChanged { get; internal set; }
+    /// <summary>The second copy of the values, from which a save is written: byte for byte as in the exe, since a short text leaves the end of a longer one behind it. null: the flag is not saved.</summary>
+    internal byte[]? Saved { get; set; }
+    /// <summary>The second copy is behind the values, because a save was being written when they changed.</summary>
+    internal bool IsLate { get; set; }
 }
 
 /// <summary>All flags of one type (gmd::SavableGameDataStore). A new value waits in a queue until <see cref="GameDataMgr.Calc"/>.</summary>
@@ -47,10 +51,24 @@ public abstract class GameDataStore(GameDataType type)
     /// <summary>All places of all flags.</summary>
     public abstract int ValueCount { get; }
     public abstract int PendingCount { get; }
+    /// <summary>+0x48: how many changes the list can hold. What does not fit is not noted. 0: the game keeps no list for this type.</summary>
+    public int ChangeRoom { get; internal set; } = int.MaxValue;
     protected readonly List<GameDataChange> Log = [];
+    protected void Note(ulong hash, int index) { if (Log.Count < ChangeRoom) Log.Add(new(hash, index)); }
     /// <summary>What the last calc changed, in order.</summary>
     public IReadOnlyList<GameDataChange> Changes => Log;
-    internal abstract void Calc(int reset);
+    /// <summary>isChanged of a flag that is no array (such as 0x710241fadc) or of one place of an array (0x7100cdba8c). null: there is no such flag.</summary>
+    public abstract bool? IsChanged(ulong hash, int index = -1);
+    /// <param name="reset">The kinds of reset.</param>
+    /// <param name="keep">New values go into the second copy as well. false while a save is being written.</param>
+    internal abstract void Calc(int reset, bool keep);
+    internal abstract void Write(SaveFileWriter file, int index);
+    /// <summary>updateSaveData: brings the second copy up to date after a save.</summary>
+    internal abstract void Update();
+    /// <summary>One entry of a file, for a flag of this store. false: there is no such flag.</summary>
+    internal abstract bool Read(SaveFileReader file, uint hash, int word);
+    /// <summary>One entry from the part of the file of the other store of the pair: the flag was an array when the file was written, and is none now, or the other way round.</summary>
+    internal abstract void ReadOther(SaveFileReader file, uint hash, int word);
 }
 
 /// <summary>What the types do differently: when two values are the same, what adding is, and whether an add would leave the range (then nothing happens).</summary>
@@ -65,6 +83,13 @@ public sealed class GameDataRules<T>
     public Func<T, T> Keep { get; init; } = v => v;
     /// <summary>What calc makes of a value of the queue when it goes into the flag.</summary>
     public Func<T, T> Take { get; init; } = v => v;
+    /// <summary>How many bytes one value has in the second copy, by the <see cref="GameDataFlag{T}.Room"/>.</summary>
+    public required Func<int, int> Size { get; init; }
+    public required Action<T, byte[], int> ToBytes { get; init; }
+    /// <summary>A value of a save file: where it is and the room of the flag give the value and how many bytes it takes.</summary>
+    public required Func<SaveFileReader, int, int, (T Value, int Length)> FromFile { get; init; }
+    /// <summary>The value is in the entry itself, and not further back in the file.</summary>
+    public bool IsInEntry { get; init; }
 }
 
 public sealed class GameDataStore<T>(GameDataType type, bool isArray, GameDataRules<T> rules) : GameDataStore(type)
@@ -88,7 +113,11 @@ public sealed class GameDataStore<T>(GameDataType type, bool isArray, GameDataRu
     public override int PendingCount => _requests.Count;
 
     /// <summary>In a hash map the first flag with a hash stays, as in the exe.</summary>
-    internal void Register(GameDataFlag<T> flag) { _flags.Add(flag); if (flag.Hash != 0) _byHash.TryAdd(flag.Hash, flag); }
+    internal void Register(GameDataFlag<T> flag)
+    {
+        if (flag.SaveFileIndex >= 0) { flag.Saved = new byte[flag.Values.Length * rules.Size(flag.Room)]; KeepAll(flag); }
+        _flags.Add(flag); if (flag.Hash != 0) _byHash.TryAdd(flag.Hash, flag);
+    }
     public GameDataFlag<T>? Find(ulong hash) => hash == 0 ? null : _byHash.GetValueOrDefault(hash);
 
     /// <summary>getFlag: the value of the last calc. An index outside of the array: there is none.</summary>
@@ -125,16 +154,17 @@ public sealed class GameDataStore<T>(GameDataType type, bool isArray, GameDataRu
     }
 
     /// <summary>The part of GameDataMgr::calc (0x7100ee9704) for one store: first the resets, then the queue.</summary>
-    internal override void Calc(int reset)
+    internal override void Calc(int reset, bool keep)
     {
         Log.Clear();
         if (reset != 0 && (ResetMask & reset) != 0)
         {
             foreach (var f in _order ??= InOrder())
             {
-                if ((f.ResetType & reset) == 0 || !f.IsChanged) continue;
+                if ((f.ResetType & reset) == 0 || !(f.Values is bool[] v && Type == GameDataType.Bool64bitKey ? v[0] : f.IsChanged)) continue;
                 Array.Fill(f.Values, f.Default);
-                f.IsChanged = false; if (Type != GameDataType.Bool64bitKey) Log.Add(new(f.Hash, -1));
+                f.IsChanged = false; if (f.Saved is not null) if (keep) KeepAll(f); else f.IsLate = true;
+                if (Type != GameDataType.Bool64bitKey) Note(f.Hash, -1);
             }
             ResetMask ^= reset;                                                 // so in the exe: a kind of reset that no flag waited for is now waited for
         }
@@ -144,9 +174,82 @@ public sealed class GameDataStore<T>(GameDataType type, bool isArray, GameDataRu
             if (!r.IsAdd) { if (rules.Same(old, r.Value)) continue; }
             else if (rules.Overflows(old, r.Value)) continue;
             if (r.Value is byte[] b && b.Length > f.Room) throw new InvalidOperationException($"{b.Length} bytes for the binary {f.Hash:x8}, which has room for {f.Room}. The game writes over what is behind it.");
-            if (f.Choices.Length == 0 || r.Value is uint v && f.Choices.Contains(v)) { f.Values[at] = r.IsAdd ? rules.Add!(old, r.Value) : rules.Take(r.Value); f.IsChanged = true; }
-            ResetMask |= f.ResetType; Log.Add(new(r.Hash, IsArray ? r.Index : -1));                 // an enum's unknown value changes nothing, but is noted
+            if (f.Choices.Length == 0 || r.Value is uint v && f.Choices.Contains(v)) Put(f, at, r.IsAdd ? rules.Add!(old, r.Value) : rules.Take(r.Value), keep);
+            ResetMask |= f.ResetType; Note(r.Hash, IsArray ? r.Index : -1);                 // an enum's unknown value changes nothing, but is noted
         }
         _requests.Clear();
+    }
+
+    public override bool? IsChanged(ulong hash, int index = -1) => Find(hash) is null ? null : Log.Exists(c => c.Hash == hash && (!IsArray || c.Index == index || c.Index == -1));
+
+    // ---- the second copy, and save files
+    private void Put(GameDataFlag<T> f, int at, T value, bool keep)
+    {
+        f.Values[at] = value; f.IsChanged = true; if (f.Saved is null) return;
+        if (keep) Keep(f, at);
+        f.IsLate = !keep;                                                       // so in the exe: of an array only this place is copied, and others that are late stay behind
+    }
+    private void Keep(GameDataFlag<T> f, int at) => rules.ToBytes(f.Values[at], f.Saved!, at * rules.Size(f.Room));
+    private void KeepAll(GameDataFlag<T> f) { for (int k = 0; k < f.Values.Length; k++) Keep(f, k); f.IsLate = false; }
+    internal override void Update() { foreach (var f in _order ??= InOrder()) if (f.IsLate) KeepAll(f); }
+
+    /// <summary>The part of serializeSaveData (0x710241469c) for one store: 0, the type, and an entry for each flag of this file: its hash, and its value or where that is.</summary>
+    internal override void Write(SaveFileWriter w, int index)
+    {
+        w.Entry(0); w.Entry((uint)Type);
+        foreach (var f in _order ??= InOrder())
+        {
+            if (f.SaveFileIndex != index || f.Saved is not { } s) continue;
+            w.Entry((uint)f.Hash); int size = rules.Size(f.Room);
+            if (!IsArray && rules.IsInEntry) { uint word = 0; for (int k = size - 1; k >= 0; k--) word = word << 8 | s[k]; w.Entry(word); continue; }
+            w.Entry((uint)w.Data); if (IsArray) w.Back((uint)f.Values.Length);
+            if (typeof(T) == typeof(bool)) for (int k = 0; k < s.Length; k += 32) { uint word = 0; for (int i = k; i < s.Length && i < k + 32; i++) word |= (uint)s[i] << (i - k); w.Back(word); }
+            else if (typeof(T) == typeof(byte[])) for (int k = 0; k < f.Values.Length; k++) w.Back(s.AsSpan(k * size, 4 + BitConverter.ToInt32(s, k * size)));
+            else w.Back(s);
+        }
+    }
+    private void Take(GameDataFlag<T> f, int at, T value) { if (f.Choices.Length == 0 || value is uint v && f.Choices.Contains(v)) Put(f, at, value, true); }
+    private void Done(GameDataFlag<T> f, int index) { Note(f.Hash, index); ResetMask |= f.ResetType; }
+    private T Bit(SaveFileReader r, int start, int k) => (T)(object)((r.U32(start + k / 32 * 4) >> (k % 32) & 1) != 0);
+    /// <summary>The first <paramref name="room"/> values of an array of the file.</summary>
+    private void ReadArray(SaveFileReader r, GameDataFlag<T> f, int word, int room)
+    {
+        int n = Math.Min((int)r.U32(word), room), at = word + 4;
+        for (int k = 0; k < n; k++) { if (typeof(T) == typeof(bool)) Take(f, k, Bit(r, word + 4, k)); else { var (v, length) = rules.FromFile(r, at, f.Room); Take(f, k, v); at += length; } }
+    }
+    /// <summary>Where the value of an entry starts: <paramref name="at"/> is the place of its second number.</summary>
+    private int Start(SaveFileReader r, int at) => rules.IsInEntry ? at : (int)r.U32(at);
+    internal override bool Read(SaveFileReader r, uint hash, int at)
+    {
+        if (Find(hash) is not { } f) return false;
+        if (IsArray) ReadArray(r, f, (int)r.U32(at), f.Values.Length); else Take(f, 0, rules.FromFile(r, Start(r, at), f.Room).Value);
+        Done(f, -1); return true;
+    }
+    internal override void ReadOther(SaveFileReader r, uint hash, int at)
+    {
+        if (Find(hash) is not { } f) return;
+        if (IsArray) { Take(f, 0, rules.FromFile(r, Start(r, at), f.Room).Value); Done(f, 0); } else { ReadArray(r, f, (int)r.U32(at), 1); Done(f, -1); }
+    }
+    /// <summary>The 64-bit keys (0x710241b160): only the ones that are set are in the file, one after the other, with a 0 at the end.</summary>
+    internal void WriteKeys(SaveFileWriter w, int index, uint file)
+    {
+        w.Entry(0); w.Entry((uint)SaveFile.Keys); w.Entry(file); if (!_flags.Exists(f => f.SaveFileIndex == index)) { w.Entry(0); return; }
+        w.Entry((uint)w.Data); foreach (var f in _order ??= InOrder()) if (f.SaveFileIndex == index && f.Saved![0] != 0) w.Back(BitConverter.GetBytes(f.Hash));
+        w.Back(new byte[8]);
+    }
+    /// <summary>0x7100ef4bfc. A key that is not in the file is not set, and one that is in it is, even if it belongs to another file.</summary>
+    internal void ReadKeys(SaveFileReader r, int at, uint[] files)
+    {
+        uint file = r.U32(at); int index = -1, next = (int)r.U32(at + 4);
+        if (file != SaveFile.AllFiles) { index = Array.IndexOf(files, file); if (index < 0 || !_flags.Exists(f => f.SaveFileIndex == index)) return; }
+        ulong key = next == 0 ? 0 : Next();
+        foreach (var f in (GameDataFlag<bool>[])(object)(_order ??= InOrder()))
+        {
+            while (key != 0 && key < f.Hash) key = Next();
+            bool set = key == f.Hash; if (!set && (f.SaveFileIndex == -1 || index != -1 && index != f.SaveFileIndex)) continue;
+            f.Values[0] = set; f.IsLate = false; if (f.Saved is not null) f.Saved[0] = set ? (byte)1 : (byte)0;
+            if (set) { f.IsChanged = true; ResetMask |= f.ResetType; }
+        }
+        ulong Next() { ulong v = r.U64(next); next += 8; return v; }
     }
 }

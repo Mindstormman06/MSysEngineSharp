@@ -93,6 +93,17 @@ data.TryGetStruct(Murmur3.Hash("PlayerStatus"), out var player);
 data.TryGet(GameDataType.Int, player, Murmur3.Hash("MaxLife"), out int life);   // the same flag, by its struct
 ```
 
+A save file is written from a second copy of the values, which stands still while the writing goes on. Both ways are requests that frames work off, as in the game:
+
+```csharp
+var file = data.SaveFiles[0];                                                  // "slot_%02d/progress.sav"
+var bytes = new byte[file.Size];
+data.RequestSave(bytes, 0);                                                    // false: a save is being written already
+while (file.IsSaving) system.RunFrame();                                       // now "bytes" is what the game would put on the disk
+data.RequestLoad(File.ReadAllBytes("progress.sav"), 0);
+system.RunFrame();                                                             // file.IsLoadGood: it was a save file, and all of it was read
+```
+
 The main sequence of the game is `FormalSequence.root.ainb`. With `MainSequence` its steps do what they do in the game. What comes from outside (buttons, saves, how long an event lasts) is an input:
 
 ```csharp
@@ -136,7 +147,7 @@ Another game than TotK derives from `GameSystem`. If its `GetModuleMgr` gives nu
 - `AIController`: the runner for AI, Logic and Sequence files. Commands, nodes that enter, update and leave, queries, attachments, transitions, modules with their inputs, outputs and children, blackboards that are linked to each other, all kinds of nodes without a name, and expressions with all 73 functions that the exe registers.
 - `SceneModule`: the first scene from the game's settings, and the change of scenes over several frames, with all that is asked, left, finalized, destroyed, loaded and started on the way.
 - `Scene` and `FormalScene`: the 55 components, their files, when each one is made, starts, calculates, draws and goes, and on which of three modules it calculates. `SequenceComponent` runs the AI file of the scene, also in the background while the game loads.
-- `GameDataMgr`: all flags of `GameData/GameDataList` with their start values, structs and expressions of bools; new values that wait for the end of the frame, the list of what changed, and the resets by kind.
+- `GameDataMgr`: all flags of `GameData/GameDataList` with their start values, structs and expressions of bools; new values that wait for the end of the frame, the list of what changed, and the resets by kind. Save files of all kinds of the game, written and read byte for byte as the game does, also files from another list, whose flags have become arrays or are gone.
 - `MainSequence`: the steps of the main sequence. 442 kinds of nodes are in its 139 files. The library knows for each what it asks for, what kind it is and when it ends. Those that ask or set flags, menus, events, timers, sums, buttons, or the map to load do so. The others are stand-ins with a name: they end when the exe's would if its part of the game had nothing to do.
 - `Screens`: loading, opening, closing and unloading the menus with the length of their real animations, and the fade of the loading screens.
 - The three parts of the sequence that are classes in the exe and not files. Building with Autobuild's selector is done, the tips and the life of a boss are stand-ins. 67 modules are compiled into the exe like this; their files in the romfs are empty or missing. One of them, `_LocalModule_db753ea66923`, has a file with content. The exe does not look at it.
@@ -181,7 +192,7 @@ Where the exe does something that is not built yet, the library notes it in `Mod
 | "scene: reports of too little memory..." | The end of `FormalScene::calc` |
 | "scene: BlackboardAccessor" | How a scene reaches shared blackboards |
 | ParamViewerScene, RsdbViewerScene, "scene: SceneSelector" | Scenes and a menu for the developers. The game's files do not use them |
-| "game data: save files" | Reading and writing saves. The flags always have their start values at the start |
+| "game data: the disk that save files are on" | `gmd::SaveDataMgr`: a thread that reads, writes, copies and deletes files with the functions of the console, and says when it is done. The bytes of the files are made and read here; where they are kept is up to the program |
 | "sequence: Seq..." | A step of the main sequence whose part of the game is not built: sound, sky, caves, physics, pouch, camera, play reports and so on. In brackets: what the exe calls there. From boot to the main field there are about 180 of them, in all 205 on both ways. `--sequence` lists them |
 | "sequence: ..., which is compiled into the exe" | A compiled part of the sequence that is not built (tips in the corner, the life of a boss) |
 | "menus: the layout of ..." | A menu whose layout is in none of the layout archives that the library opens. It opens and closes at once: AppMenuFrame_00, EventSkipFade_00, PickUp_00, ReverseRecorderGauge_00, SystemBG_00, Timer_00 |
@@ -226,6 +237,8 @@ Against the exe's own code in an emulator, all without a difference:
 | Long random series of what the game does with flags, on the game's own list: every getter, setter, struct, expression, reset and frame, for every kind of flag that the list has, and the values that wait for the next frame | 1,500 |
 | The same on 150 small made-up lists: every step of the expressions, broken expressions, arrays in the structs of an array, two flags with one hash, and the start values of all arrays | 1,950 |
 | How many new values each kind of flag takes until the game stops | 2 |
+| Save files on 450 small made-up lists with all 33 kinds of flags. New values, resets and frames before, while and after a file is written; loading it into the same list and into others, whole and with numbers in it that were changed; how many changes are noted. Every byte of 1,533 files, and what 1,849 loads change. In longer runs 636 cases more | 150 |
+| The same on the game's own list with its seven files, 100 steps each: every byte of 140 files, and what 100 loads change. In a longer run 60 | 30 |
 | The places around a position: a made-up map with random links and groups, positions that jump and walk, actors that fail, all states of the search. Every call and state after each frame | 1,500 |
 | TotK's rules for a place, each asked by itself, with random rows, flags, weather, time and heights. In longer runs 100,000 more | 6,000 |
 | The distances of all actors from the game's tables | 15,369 |
@@ -264,7 +277,7 @@ Mistakes were put into the library on purpose, to see whether the checks find th
 - TotK's rules for a place, 117 of 727. 41 of these turn "less" into "less or equal" or the like, which counts only when a limit is reached exactly. 63 change a number by one, mostly a distance or height, or a 0 that stands for "none". 8 change one digit of the hash of a single actor. 5 are about answers of parts that are not built.
 - Game data, 10 of 45: steps of expressions that the game's list does not use (`EnumArray` and the two that compare its order), expressions that are broken, arrays in the structs of an array, and lists of values that are shorter than their flag says
 
-In the game data cases there are no flags of the kinds Vector2, 16- and 32-letter texts, wide texts, Binary, Int64 and lists of 64-bit numbers, and the queue of new values never gets full. Both were read in the exe only.
+The game's list has no flags of the kinds Int64, wide texts of 32 and 64 letters, and lists of Int64, of wide texts of 32 and 64 letters and of texts of 16 and 32. For these only the start values, resets, saving and loading were compared, and not the setters and getters. If a save file is damaged so that a place in it lies outside of the file, the game reads whatever is there in its memory; here that is an error. What stands behind the end of a short text in a new save is, in the exe, whatever its memory had there before; here it is 0.
 
 No file of the game has a `Fork` or `Join` node or an expression that asks the blackboard by name; the made-up files and the single calls are there for them.
 

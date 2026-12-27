@@ -35,26 +35,32 @@ public sealed class GameDataMgr
     private readonly GameDataStore?[] _stores = new GameDataStore?[33];
     private readonly Dictionary<uint, GameDataStruct> _structs = []; private readonly Dictionary<uint, GameDataBoolExp> _exps = [];
 
-    private static GameDataRules<T> Plain<T>() where T : IEquatable<T> => new() { Same = (a, b) => a.Equals(b) };
-    private static readonly GameDataRules<int> IntRules = new() { Same = (a, b) => a == b, Add = (a, b) => unchecked(a + b), Overflows = (a, b) => (long)a + b is > int.MaxValue or < int.MinValue };
-    private static readonly GameDataRules<uint> UIntRules = new() { Same = (a, b) => a == b, Add = (a, b) => unchecked(a + b), Overflows = (a, b) => (ulong)a + b > uint.MaxValue };
-    private static readonly GameDataRules<long> Int64Rules = new() { Same = (a, b) => a == b, Add = (a, b) => unchecked(a + b), Overflows = (a, b) => (Int128)a + b > long.MaxValue || (Int128)a + b < long.MinValue };
-    private static readonly GameDataRules<ulong> UInt64Rules = new() { Same = (a, b) => a == b, Add = (a, b) => unchecked(a + b), Overflows = (a, b) => (UInt128)a + b > ulong.MaxValue };
-    private static readonly GameDataRules<float> FloatRules = new() { Same = (a, b) => Fz.F(a) == Fz.F(b), Add = Plus };
+    /// <summary>The bytes of a number, or of two or three: as they are in memory.</summary>
+    private static int Bytes<T>(int room) => System.Runtime.CompilerServices.Unsafe.SizeOf<T>();
+    private static void ToBytes<T>(T v, byte[] to, int at) where T : struct => System.Runtime.InteropServices.MemoryMarshal.Write(to.AsSpan(at), in v);
+    private static (T, int) FromFile<T>(SaveFileReader r, int at, int room) where T : struct { int n = Bytes<T>(0); return (System.Runtime.InteropServices.MemoryMarshal.Read<T>(r.At(at, n)), n); }
+    private static readonly GameDataRules<bool> BoolRules = new() { Same = (a, b) => a == b, Size = _ => 1, ToBytes = (v, to, at) => to[at] = v ? (byte)1 : (byte)0, FromFile = (r, at, _) => (r.At(at, 1)[0] != 0, 4), IsInEntry = true };
+    private static readonly GameDataRules<int> IntRules = new() { Size = Bytes<int>, ToBytes = ToBytes, FromFile = FromFile<int>, IsInEntry = true, Same = (a, b) => a == b, Add = (a, b) => unchecked(a + b), Overflows = (a, b) => (long)a + b is > int.MaxValue or < int.MinValue };
+    private static readonly GameDataRules<uint> UIntRules = new() { Size = Bytes<uint>, ToBytes = ToBytes, FromFile = FromFile<uint>, IsInEntry = true, Same = (a, b) => a == b, Add = (a, b) => unchecked(a + b), Overflows = (a, b) => (ulong)a + b > uint.MaxValue };
+    private static readonly GameDataRules<long> Int64Rules = new() { Size = Bytes<long>, ToBytes = ToBytes, FromFile = FromFile<long>, Same = (a, b) => a == b, Add = (a, b) => unchecked(a + b), Overflows = (a, b) => (Int128)a + b > long.MaxValue || (Int128)a + b < long.MinValue };
+    private static readonly GameDataRules<ulong> UInt64Rules = new() { Size = Bytes<ulong>, ToBytes = ToBytes, FromFile = FromFile<ulong>, Same = (a, b) => a == b, Add = (a, b) => unchecked(a + b), Overflows = (a, b) => (UInt128)a + b > ulong.MaxValue };
+    private static readonly GameDataRules<float> FloatRules = new() { Size = Bytes<float>, ToBytes = ToBytes, FromFile = FromFile<float>, IsInEntry = true, Same = (a, b) => Fz.F(a) == Fz.F(b), Add = Plus };
     private static float Plus(float a, float b) => Fz.F(Fz.F(a) + Fz.F(b));
     /// <summary>sead's isWithin: a difference of up to 2^-23 is none.</summary>
     private static bool Near(float a, float b) => a - b is >= -1.1920929e-07f and <= 1.1920929e-07f;
-    private static readonly GameDataRules<Vector2> Vector2Rules = new() { Same = (a, b) => Near(a.X, b.X) && Near(a.Y, b.Y), Add = (a, b) => new(Plus(a.X, b.X), Plus(a.Y, b.Y)) };
-    private static readonly GameDataRules<Vector3> Vector3Rules = new() { Same = (a, b) => Near(a.X, b.X) && Near(a.Y, b.Y) && Near(a.Z, b.Z), Add = (a, b) => new(Plus(a.X, b.X), Plus(a.Y, b.Y), Plus(a.Z, b.Z)) };
+    private static readonly GameDataRules<Vector2> Vector2Rules = new() { Size = Bytes<Vector2>, ToBytes = ToBytes, FromFile = FromFile<Vector2>, Same = (a, b) => Near(a.X, b.X) && Near(a.Y, b.Y), Add = (a, b) => new(Plus(a.X, b.X), Plus(a.Y, b.Y)) };
+    private static readonly GameDataRules<Vector3> Vector3Rules = new() { Size = Bytes<Vector3>, ToBytes = ToBytes, FromFile = FromFile<Vector3>, Same = (a, b) => Near(a.X, b.X) && Near(a.Y, b.Y) && Near(a.Z, b.Z), Add = (a, b) => new(Plus(a.X, b.X), Plus(a.Y, b.Y), Plus(a.Z, b.Z)) };
     /// <summary>A binary has a fixed room (<see cref="GameDataFlag{T}.Room"/>) and a length. The queue has the caller's own bytes, not a copy: they are copied, and compared, in calc.</summary>
-    private static readonly GameDataRules<byte[]> BinaryRules = new() { Same = (a, b) => a.AsSpan().SequenceEqual(b), Take = v => [.. v] };
-    /// <summary>Texts are UTF-8 in 16, 32 or 64 bytes, and "W" ones UTF-16 in as many units, each with a 0 at the end.</summary>
-    private static GameDataRules<string> Text(int size, bool wide) => new() { Same = (a, b) => a == b, Keep = v => Cut(v, size - 1, wide) };
-    private static string Cut(string v, int max, bool wide)
+    private static readonly GameDataRules<byte[]> BinaryRules = new() { Same = (a, b) => a.AsSpan().SequenceEqual(b), Take = v => [.. v], Size = room => 4 + room, ToBytes = (v, to, at) => { ToBytes(v.Length, to, at); v.CopyTo(to, at + 4); }, FromFile = ReadBinary };
+    /// <summary>The length, and as many bytes. Below 0 it stands for all the room there is, but the next one of an array is looked for as if it were a length.</summary>
+    private static (byte[], int) ReadBinary(SaveFileReader r, int at, int room)
     {
-        if (wide) return v.Length <= max ? v : v[..max];
-        var b = System.Text.Encoding.UTF8.GetBytes(v); return b.Length <= max ? v : System.Text.Encoding.UTF8.GetString(b, 0, max);
+        int n = (int)r.U32(at), have = n < 0 ? room : n; if (have > room) throw new InvalidDataException($"The save file has {n} bytes for a binary that has room for {room}. The game writes over what is behind it.");
+        return (r.At(at + 4, have).ToArray(), 4 + n);
     }
+    /// <summary>Texts are UTF-8 in 16, 32 or 64 bytes, and "W" ones UTF-16 in as many units, each with a 0 at the end.</summary>
+    private static GameDataRules<string> Text(int size, bool wide) => new() { Same = (a, b) => a == b, Keep = v => GameDataText.Cut(v, size - 1, wide), Size = _ => wide ? 2 * size : size,
+        ToBytes = (v, to, at) => { var b = GameDataText.Encode(v, wide); b.CopyTo(to, at); to[at + b.Length] = 0; if (wide) to[at + b.Length + 1] = 0; }, FromFile = (r, at, _) => (r.Text(at, size, wide), wide ? 2 * size : size) };
 
     public IReadOnlyList<GameDataStore?> Stores => _stores;
     public IReadOnlyDictionary<uint, GameDataStruct> Structs => _structs;
@@ -65,10 +71,11 @@ public sealed class GameDataMgr
     /// <summary>initializeGameData (0x7100c3a62c).</summary>
     /// <param name="document">The list, GameData/GameDataList.Product.110.byml in the game.</param>
     /// <param name="capacity">How many new values can wait for a type, by its number; the 64-bit keys are number 32. -1 for as many as it has values, all places of its arrays counted; for the keys that is 1024.</param>
-    public GameDataMgr(ByamlDocument document, Func<int, int>? capacity = null)
+    /// <param name="changeRoom">How many changes the list of a type can hold, in the same way. null: all of them, for every type.</param>
+    public GameDataMgr(ByamlDocument document, Func<int, int>? capacity = null, Func<int, int>? changeRoom = null)
     {
-        var data = document.Root["Data"];
-        Load(data, GameDataType.Bool, Plain<bool>(), i => i.TryGetBool(out var v) ? v : null);
+        LoadMetaData(document.Root["MetaData"]); var data = document.Root["Data"];
+        Load(data, GameDataType.Bool, BoolRules, i => i.TryGetBool(out var v) ? v : null);
         Load(data, GameDataType.Int, IntRules, i => i.TryGetS32(out var v) ? v : null);
         Load(data, GameDataType.Float, FloatRules, i => i.TryGetFloat(out var v) ? v : null);
         Load(data, GameDataType.Enum, UIntRules, i => i.TryGetU32(out var v) ? v : null);
@@ -79,11 +86,12 @@ public sealed class GameDataMgr
             LoadTexts(data, GameDataType.String16 + 2 * k, Text(size, false)); LoadTexts(data, GameDataType.WString16 + 2 * k, Text(size, true));
         }
         Load(data, GameDataType.UInt, UIntRules, i => i.TryGetU64(out var v) ? (uint)v : null);                 // 64-bit numbers in the arrays
-        Load(data, GameDataType.Int64, Int64Rules, i => i.TryGetU64(out var v) ? (long)v : null);
+        Load(data, GameDataType.Int64, Int64Rules, i => i.TryGetS64(out var v) ? v : null);
         Load(data, GameDataType.UInt64, UInt64Rules, i => i.TryGetU64(out var v) ? v : null);
         LoadBinaries(data, GameDataType.Binary); LoadBinaries(data, GameDataType.BinaryArray);
         LoadKeys(data); LoadStructs(data); LoadExps(data);
         if (capacity is not null) for (int k = 0; k < 33; k++) if (_stores[k] is { } s) { int c = capacity(k); s.Capacity = c >= 0 ? c : k == 32 ? 1024 : s.ValueCount; }
+        if (changeRoom is not null) for (int k = 0; k < 33; k++) if (_stores[k] is { } s) { int c = changeRoom(k); s.ChangeRoom = c >= 0 ? c : s.ValueCount; }
 
         static float At(ByamlIter i, int k) => i.TryGetFloatByIndex(k, out var v) ? v : 0;
     }
@@ -123,7 +131,7 @@ public sealed class GameDataMgr
     }
     private void LoadKeys(ByamlIter data)
     {
-        var s = new GameDataStore<bool>(GameDataType.Bool64bitKey, false, Plain<bool>()); _stores[32] = s;
+        var s = new GameDataStore<bool>(GameDataType.Bool64bitKey, false, BoolRules); _stores[32] = s;
         if (!data.TryGetIterByKey("Bool64bitKey", out var list)) return;
         foreach (var it in list.Elements())
         {
@@ -280,6 +288,94 @@ public sealed class GameDataMgr
     // ---- resets, and the frame
     /// <summary>What the node SeqExecuteResetGameData does: in the next <see cref="Calc"/> the flags of this kind get their start values back.</summary>
     public void RequestReset(int kind) => RequestedReset |= 1 << kind;
-    /// <summary>calc (0x7100ee9704).</summary>
-    public void Calc() { foreach (var s in _stores) s?.Calc(RequestedReset); RequestedReset = 0; }
+    /// <summary>calc (0x7100ee9704): the resets, the new values, and then the save files, first the writing and then the loading of each.</summary>
+    public void Calc()
+    {
+        bool keep = SavesRunning == 0; foreach (var s in _stores) s?.Calc(RequestedReset, keep); RequestedReset = 0;
+        for (int k = 0; k < _files.Length; k++)
+        {
+            var f = _files[k];
+            if (f.IsSaving)
+            {
+                if (!f.IsSent) { f.IsSent = true; SavesRunning++; _thread.Enqueue(k); }
+                else if (f.IsWritten) { if (--SavesRunning == 0) { IsUpdating = true; _thread.Enqueue(-1); } f.IsWritten = f.IsSaving = f.IsSent = false; }
+            }
+            if (f.IsLoading) { f.IsLoadGood = Read(f.Source!); f.IsLoading = false; }
+        }
+    }
+
+    // ---- save files
+    private SaveFile[] _files = []; private uint[] _fileHashes = []; private readonly Queue<int> _thread = new();
+    /// <summary>The save files of "MetaData".</summary>
+    public IReadOnlyList<SaveFile> SaveFiles => _files;
+    /// <summary>"SaveTypeHash": the names of the files in front of their 64-bit keys.</summary>
+    public IReadOnlyList<uint> SaveFileHashes => _fileHashes;
+    /// <summary>+0xcb0, "FormatVersion": goes into every save file.</summary>
+    public uint FormatVersion { get; private set; }
+    /// <summary>+0xcb4: the version of the file that was loaded last. The game does not compare it here.</summary>
+    public uint LoadedVersion { get; private set; }
+    /// <summary>+0xd0c: how many files are being written. As long as there is one, new values stay out of the second copy.</summary>
+    public int SavesRunning { get; private set; }
+    /// <summary>+0xd10: the thread brings the second copy up to date.</summary>
+    public bool IsUpdating { get; private set; }
+
+    /// <summary>initializeMetaData (0x7102415f80). A number without a file or hash of its own goes to the first one: so in the exe.</summary>
+    private void LoadMetaData(ByamlIter meta)
+    {
+        if (meta.TryGetU32ByKey("FormatVersion", out uint version)) FormatVersion = version;
+        if (meta.TryGetIterByKey("SaveDirectory", out var names) && names.Size > 0) { _files = [.. names.Elements().Select(e => new SaveFile { Name = e.TryGetString(out var n) ? GameDataText.Cut(n, 63, false) : "" })]; _fileHashes = new uint[_files.Length]; }
+        if (_files.Length == 0) return;
+        Numbers("SaveDataSize", (k, v) => _files[k].Size = (int)v); Numbers("SaveTypeHash", (k, v) => _fileHashes[k] = v); Numbers("SaveDataOffsetPos", (k, v) => _files[k].DataStart = (int)v);
+
+        void Numbers(string key, Action<int, uint> set) { if (!meta.TryGetIterByKey(key, out var l)) return; int k = 0; foreach (var e in l.Elements()) { if (e.TryGetU32(out uint v)) set(k < _files.Length ? k : 0, v); k++; } }
+    }
+    private SaveFile File(int index) => _files[(uint)index < (uint)_files.Length ? index : 0];
+    /// <summary>requestSerializeSaveFile (0x7100c2e9b8): writes the saved values of a file into <paramref name="buffer"/>. It takes two frames and the thread (<see cref="RunThread"/>); <see cref="SaveFile.IsSaving"/> tells when it is done.
+    /// Several files can be asked for in one frame. false: this one, or any other from an earlier frame, is still being written.</summary>
+    /// <param name="buffer">What the game does not write stays as it is: it gives a new buffer of <see cref="SaveFile.Size"/> bytes.</param>
+    public bool RequestSave(byte[] buffer, int index)
+    {
+        var f = File(index); if (f.IsSaving || SavesRunning > 0 || IsUpdating) return false;
+        f.Target = buffer; f.IsSaving = true; return true;
+    }
+    /// <summary>setSaveData (0x7101730eec): the next <see cref="Calc"/> takes the values of this file, after the new values that wait. false: another one waits already.</summary>
+    public bool RequestLoad(byte[] file, int index) { var f = File(index); if (f.IsLoading) return false; f.Source = file; f.IsLoading = true; return true; }
+
+    /// <summary>What the thread "gmd::GameDataMgr" (0x7102414620) has to do. On the console it runs beside the frames; here it does its work between two of them.</summary>
+    public void RunThread() { while (RunThreadOnce()) { } }
+    /// <summary>One message of the thread. false: there was none.</summary>
+    public bool RunThreadOnce()
+    {
+        if (!_thread.TryDequeue(out int what)) return false;
+        if (what < 0) { foreach (var s in _stores) s?.Update(); IsUpdating = false; return true; }
+        Write(what); _files[what].IsWritten = true; return true;
+    }
+
+    /// <summary>serializeSaveData (0x710241469c).</summary>
+    private void Write(int index)
+    {
+        var f = _files[index]; var w = new SaveFileWriter(f.Target!, f.DataStart); ToBytes(SaveFile.Magic, f.Target!, 0); ToBytes(FormatVersion, f.Target!, 4); ToBytes(f.DataStart, f.Target!, 8);
+        for (int k = 0; k < 32; k++) _stores[k]!.Write(w, index);
+        ((GameDataStore<bool>)_stores[32]!).WriteKeys(w, index, _fileHashes[index]); f.WrittenSize = w.Data;
+    }
+    /// <summary>The loading in calc. Flags that are not in the file keep their values; what the list does not have is left out. A flag that was an array when the file was written and is none now, or the other way round, gets the first value.
+    /// false: it does not start as a save file does, or a part of it does not.</summary>
+    private bool Read(byte[] file)
+    {
+        var r = new SaveFileReader(file); bool good = r.U32(0) == SaveFile.Magic; LoadedVersion = r.U32(4); uint end = r.U32(8); int at = 0x20; if (end <= at) return good;
+        var keys = (GameDataStore<bool>)_stores[32]!;
+        while (true)
+        {
+            if (r.U32(at) != 0) return false;
+            uint type = r.U32(at + 4); at += 8;
+            if (type == SaveFile.Keys) { if (keys.Count > 0) keys.ReadKeys(r, at, _fileHashes); return good; }
+            if (type < 32)
+            {
+                var own = _stores[type]!; var other = _stores[type ^ 1]!;
+                if (own.Count == 0 && (type != 31 || keys.Count == 0)) { if (r.U32(at) != 0) do at += 8; while (at < end && r.U32(at) != 0); }          // of a type that the list has no flags of, the other one of the pair is not tried either
+                else for (; at < end && r.U32(at) is not 0 and var hash; at += 8) if (!own.Read(r, hash, at + 4)) other.ReadOther(r, hash, at + 4);
+            }
+            if (at >= end) return good;
+        }
+    }
 }

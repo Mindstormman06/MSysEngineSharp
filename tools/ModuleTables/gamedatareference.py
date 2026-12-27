@@ -49,11 +49,12 @@ class Script:
     def next(s, n): s.x = (s.x * 1664525 + 1013904223) & 0xffffffff; return (s.x >> 8) % n
 
 class GameData(P.Exe):
-    def __init__(s, data, room=4096):
+    def __init__(s, data, room=4096, notes=None):
         super().__init__(); s.register(); u = s.u
         s.mgr = s.alloc(0xd40); s.call(CONSTRUCT, s.mgr); s.w(s.mgr + 0xce0, s.put(struct.pack('<Q', s.put(struct.pack('<16Q', *[s.callback] * 16)))))     # the thread that saves: only asked for its priority
         s.file = s.put(data + bytes(16))
         arg = bytearray(0x12c); struct.pack_into('<33i', arg, 0, *[room] * 33); struct.pack_into('<33i', arg, 0x84, *[4096] * 33); arg[0x108:0x12c] = b'\1' * 0x24
+        if notes: struct.pack_into('<33i', arg, 0x84, *notes[0]); arg[0x108:0x108 + 33] = bytes(notes[1])
         end = '>' if data[:2] == b'BY' else '<'; root = struct.unpack_from(end + 'I', data, 12)[0]
         s.it = s.alloc(32); s.call(ITER, s.it, s.file); d = s.alloc(32); s.call(KEYED, s.it, d, s.put(b'Data\0'))
         s.call(INITIALIZE_DATA, s.mgr, d, s.heap, s.heap, 1, s.put(bytes(arg)))
@@ -227,18 +228,20 @@ class GameData(P.Exe):
         s.u.hook_del(hook); return out
     def rooms(s): return ['room %s %d' % (t, s.i(s.mgr + base(t) + 0x28)) for t in STORE if s.i(s.mgr + base(t) + 8)]
 
-def made(seed):
+def made(seed, kinds=None, meta=None):
     """A small list with what the game's own does not have: every step of the expressions, expressions that are broken, arrays in the structs of an array, start values of all kinds, two flags with one hash."""
-    r = random.Random(seed); U = lambda v: (0xd3, v & 0xffffffff); I = lambda v: (0xd1, v & 0xffffffff); L = lambda v: (0xd5, struct.pack('<Q', v)); F = lambda v: (0xd2, struct.unpack('<I', struct.pack('<f', v))[0]); data = {}; H = {}; used = {}
+    kinds = kinds or KINDS[:-1]; r = random.Random(seed); U = lambda v: (0xd3, v & 0xffffffff); I = lambda v: (0xd1, v & 0xffffffff); L = lambda v: (0xd5, struct.pack('<Q', v)); F = lambda v: (0xd2, struct.unpack('<I', struct.pack('<f', v))[0]); data = {}; H = {}; used = {}
     hashes = lambda: r.choice([r.getrandbits(32) | 1, r.randrange(1, 40)]); names = ['', 'a', 'Npc_Zelda', 'x' * 15, 'y' * 16, 'x' * 40, 'z' * 63, 'z' * 64, '\u00e9' * 9]; words = [r.getrandbits(32) | 1 for _ in range(6)]
     value = dict(Bool=lambda: r.random() < .5, Int=lambda: I(r.choice([0, 1, -1, 5, 2147483647])), Float=lambda: F(r.choice([0, 1, -1.5, 1e-39])), Enum=lambda: U(r.choice(words)), UInt=lambda: U(r.choice([0, 1, 7, 0xffffffff])), UInt64=lambda: L(r.choice([0, 1, 1 << 40])),
                  Vector2=lambda: dict(x=F(r.choice([0, 1])), y=F(r.choice([0, -2]))), Vector3=lambda: dict(x=F(r.choice([0, 1])), y=F(r.choice([0, -2])), z=F(3)), String16=lambda: r.choice(names), String32=lambda: r.choice(names), String64=lambda: r.choice(names), WString16=lambda: r.choice(names))
+    for t, like in (('WString32', 'WString16'), ('WString64', 'WString16')): value[t] = value[like]
+    value['Int64'] = lambda: (0xd4, struct.pack('<q', r.choice([0, 1, -5, 1 << 40])))
     def flag(t):
         while True:
             twin = t[:-5] if t.endswith('Array') else t; h = r.choice(H[t]) if H.get(t) and r.random() < .05 else r.choice(H[twin]) if H.get(twin) and r.random() < .3 else hashes()
             if used.get(h, t) == t or r.random() < .7 and t == used[h] + 'Array': break
         H.setdefault(t, []).append(h); used.setdefault(h, t); return dict(Hash=U(h), ResetTypeValue=I(r.choice([0, 1, 0x10, 0x11, 0x150, 0x3ff])), SaveFileIndex=I(r.choice([-1, 0, 1])))
-    for t in KINDS[:-1]:
+    for t in kinds:
         one = t.replace('Array', ''); data[t] = l = []
         for _ in range(r.randrange(1, 5)):
             f = flag(t); l.append(f)
@@ -253,7 +256,7 @@ def made(seed):
     hs = r.sample(range(1, 1 << 32), 6); data['Struct'] = []
     for k, h in enumerate(hs):
         m = []
-        for _ in range(r.randrange(1, 9)): m.append(dict(Hash=U(hashes()), Value=U(r.choice(hs[k + 1:]) if k < 5 and r.random() < .3 else r.choice(H[r.choice(KINDS[:-1])]) if r.random() < .95 else 77)))
+        for _ in range(r.randrange(1, 9)): m.append(dict(Hash=U(hashes()), Value=U(r.choice(hs[k + 1:]) if k < 5 and r.random() < .3 else r.choice(H[r.choice(kinds)]) if r.random() < .95 else 77)))
         data['Struct'].append(dict(Hash=U(h), ResetTypeValue=I(0), SaveFileIndex=I(-1), DefaultValue=m, **(dict(Size=U(r.randrange(1, 5))) if r.random() < .6 else {})))
     es = r.sample(range(1, 1 << 32), 12); data['BoolExp'] = []
     for k, h in enumerate(es):
@@ -269,7 +272,7 @@ def made(seed):
             else: steps.append([L(op), L(5)])
         while depth > 1 and r.random() < .95: steps.append([L(r.choice([3, 4]))]); depth -= 1
         data['BoolExp'].append(dict(Hash=U(h), ResetTypeValue=I(0), SaveFileIndex=I(-1), Values=steps))
-    return P.byml(dict(Data=data, MetaData=dict(a=I(0))))[0], H
+    return P.byml(dict(Data=data, MetaData=meta(U) if meta else dict(a=I(0))))[0], H
 
 def bits(v): return '7fc00000' if v & 0x7fffffff > 0x7f800000 else '%08x' % v
 def index(e): e.where = {t: {h: k for k, (h, a) in enumerate(l) if h} for t, l in e.flags.items()}; e.where['Struct'] = {h: k for k, (h, a) in enumerate(e.structs) if h}

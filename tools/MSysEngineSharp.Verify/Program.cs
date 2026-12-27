@@ -15,6 +15,7 @@
 //        MSysEngineSharp.Verify --runner <romfs folder> [Runner-1.2.1.txt.gz] the same for the AI runner, on the AI files of the game
 //        MSysEngineSharp.Verify --scenes <romfs folder> [Scenes-1.2.1.txt.gz] the same for scenes
 //        MSysEngineSharp.Verify --gamedata <romfs> [GameData-1.2.1.txt.gz]   the same for the flags of the game
+//        MSysEngineSharp.Verify --savedata <romfs> [SaveData-1.2.1.txt.gz]   the same for writing and loading save files
 //        MSysEngineSharp.Verify --file <romfs> <path in it> <file>           writes one file of the game, unpacked, for tools/ModuleTables/gamedatareference.py
 //        MSysEngineSharp.Verify --aifiles <romfs> <folder>                   writes all AI files of the game there, for tools/ModuleTables/runnerreference.py
 //        MSysEngineSharp.Verify --show <romfs> [engine]                      starts the game (or the engine alone) and prints the calls, the jobs, two frames and the stand-ins
@@ -34,9 +35,10 @@ if (args.Length > 1 && args[0] == "--romactors") return RomActorCheck.Run(args);
 if (args.Length > 1 && args[0] == "--runner") return RunnerCheck.Run(args);
 if (args.Length > 1 && args[0] == "--scenes") return SceneCheck.Run(args);
 if (args.Length > 1 && args[0] == "--gamedata") return GameDataCheck.Run(args);
+if (args.Length > 1 && args[0] == "--savedata") return SaveDataCheck.Run(args);
 if (args.Length > 1 && args[0] == "--sequence") return SequenceRun.Run(args);
 if (args.Length > 1 && args[0] == "--steps") return StepCheck.Run(args);
 if (args.Length > 3 && args[0] == "--file") return GameDataCheck.WriteFile(args);
 if (args.Length > 2 && args[0] == "--aifiles") return RunnerCheck.WriteFiles(args);
 if (args.Length > 1 && args[0] == "--show") return StartupCheck.Show(args);
-Console.WriteLine("usage: --startup <romfs> [reference file] | --frames <romfs> [reference file] | --processes <romfs> [reference file] | --actors <romfs> [reference file] | --gameactors <romfs> [reference file] | --placement <romfs> [reference file] | --bancmodule <romfs> [reference file] | --presence <romfs> [reference file] | --romactors <romfs> | --runner <romfs> [reference file] | --scenes <romfs> [reference file] | --gamedata <romfs> [reference file] | --steps <romfs> [reference file] | --sequence <romfs> [new|save] [frames] [all] | --file <romfs> <path> <output file> | --aifiles <romfs> <folder> | --show <romfs> [engine]"); return 2;
+Console.WriteLine("usage: --startup <romfs> [reference file] | --frames <romfs> [reference file] | --processes <romfs> [reference file] | --actors <romfs> [reference file] | --gameactors <romfs> [reference file] | --placement <romfs> [reference file] | --bancmodule <romfs> [reference file] | --presence <romfs> [reference file] | --romactors <romfs> | --runner <romfs> [reference file] | --scenes <romfs> [reference file] | --gamedata <romfs> [reference file] | --savedata <romfs> [reference file] | --steps <romfs> [reference file] | --sequence <romfs> [new|save] [frames] [all] | --file <romfs> <path> <output file> | --aifiles <romfs> <folder> | --show <romfs> [engine]"); return 2;

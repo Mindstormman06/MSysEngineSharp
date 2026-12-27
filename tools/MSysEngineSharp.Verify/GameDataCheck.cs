@@ -20,7 +20,7 @@ static class GameDataCheck
 
     private sealed class Script(uint seed) { private uint _x = seed; public int Next(int n) { _x = unchecked(_x * 1664525 + 1013904223); return (int)((_x >> 8) % (uint)n); } }
 
-    private static string Folder([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
+    internal static string Folder([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
     public static int WriteFile(string[] args) { File.WriteAllBytes(args[3], ResourceSystem.OpenRomfs(args[1]).Load(args[2]).Data.ToArray()); return 0; }
 
     public static int Run(string[] args)
@@ -42,10 +42,10 @@ static class GameDataCheck
         Finish(); Console.WriteLine($"game data: {cases} cases, {lines} lines, {wrong} different"); return wrong == 0 ? 0 : 1;
     }
 
-    private static T One(T t) => t is T.Bool64bitKey ? t : (T)((int)t & ~1);
+    internal static T One(T t) => t is T.Bool64bitKey ? t : (T)((int)t & ~1);
     private static bool IsArray(T t) => t != T.Bool64bitKey && ((int)t & 1) != 0;
     private static string Bits(float f) => float.IsNaN(f) ? "7fc00000" : BitConverter.SingleToUInt32Bits(f).ToString("x8");
-    private static string Show(object? v) => v switch { null => "-", bool b => b ? "1" : "0", int i => i.ToString(CultureInfo.InvariantCulture), uint u => u.ToString("x8"), ulong l => l.ToString("x"), float f => Bits(f), Vector3 x => $"{Bits(x.X)} {Bits(x.Y)} {Bits(x.Z)}", Vector2 x => $"{Bits(x.X)} {Bits(x.Y)}", byte[] b => Convert.ToHexStringLower(b), string s => $"\"{s}\"", _ => v.ToString()! };
+    internal static string Show(object? v) => v switch { null => "-", bool b => b ? "1" : "0", int i => i.ToString(CultureInfo.InvariantCulture), uint u => u.ToString("x8"), ulong l => l.ToString("x"), float f => Bits(f), Vector3 x => $"{Bits(x.X)} {Bits(x.Y)} {Bits(x.Z)}", Vector2 x => $"{Bits(x.X)} {Bits(x.Y)}", byte[] b => Convert.ToHexStringLower(b), string s => $"\"{SaveDataCheck.Shown(s)}\"", _ => v.ToString()! };
     private static string Room(GameDataMgr m, T t, uint h, object? v) => v is byte[] ? $" of {m.Store<byte[]>(t).Find(h)!.Room}" : "";
 
     private static (ulong Hash, int Count, uint[] Choices) Look(GameDataMgr m, T t, ulong hash, int at)
@@ -90,7 +90,7 @@ static class GameDataCheck
     private static bool Do<V>(GameDataMgr m, T t, uint h, int i, bool add, V v) => i == int.MinValue ? add ? m.Add(t, h, v) : t == T.Vector2 ? m.Set(t, h, 0, v) /* the exe has only the setter with an index */ : m.Set(t, h, v) : add ? m.Add(t, h, i, v) : m.Store<V>(t + 1).Set(h, i, v);
     private static void Set(GameDataMgr m, T t, StructHandle s, uint name, object v, bool add) { switch (v) { case bool x: m.Set(t, s, name, x); break; case int x: if (add) m.Add(t, s, name, x); else m.Set(t, s, name, x); break; case float x: if (add) m.Add(t, s, name, x); else m.Set(t, s, name, x); break; case ulong x: m.Set(t, s, name, x); break; case Vector2 x: m.Set(t, s, name, x); break; case byte[] x: m.Set(t, s, name, x); break; case uint x: m.Set(t, s, name, x); break; case Vector3 x: m.Set(t, s, name, x); break; case string x: m.Set(t, s, name, x); break; } }
 
-    private static string Changes(GameDataMgr m)
+    internal static string Changes(GameDataMgr m)
     {
         var o = new List<string>();
         foreach (var s in m.Stores)
