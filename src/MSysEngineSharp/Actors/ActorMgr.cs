@@ -7,7 +7,7 @@ using System.Numerics;
 namespace MSysEngineSharp.Actors;
 
 /// <summary>What came of asking for an actor, with the numbers of the exe.</summary>
-public enum ActorCreateResult { Ok = 0, Blocked = 1, NoName = 2, NotInTable = 3, Cancelled = 4, NoClass = 5, UnknownClass = 6, NoMemory = 7, NotMade = 8 }
+public enum ActorCreateResult { Ok = 0, Blocked = 1, NoName = 2, NotInTable = 3, Cancelled = 4, NoActorName = 5, UnknownClass = 6, NoMemory = 7, NotMade = 8 }
 
 /// <summary>How an actor is asked for (ActorMgr::CreateArg, 0xa8 bytes). What is said about the PreActor "made for it" does nothing to one that was there before.</summary>
 public sealed class ActorCreateRequest
@@ -176,14 +176,15 @@ public class ActorMgr
         System.StandIns.Report($"actors: component {data.Name}"); return new StandInComponent(actor, data);
     }
 
-    /// <summary>Tells how to make the actors of a class.</summary>
-    public void RegisterClass(string name, Func<ActorMgr, ActorArg, ActorBase?> make) => _classes[name] = make;
+    /// <summary>registerActorClass (0x71010c2924): tells how to make the actors of a class. The first of a name stays, and past <see cref="ClassRoom"/> nothing is taken.</summary>
+    public void RegisterClass(string name, Func<ActorMgr, ActorArg, ActorBase?> make) { if (_classes.Count < ClassRoom) _classes.TryAdd(name, make); }
+    public int ClassRoom { get; set; } = int.MaxValue;
 
-    /// <summary>PreActorMgr::createPreActor (0x7100abab98) for an actor away from the map. Null: the game does not know it, its info has no class or says that there is to be none (IsNotCreatePreActor), or there is no room left.</summary>
+    /// <summary>PreActorMgr::createPreActor (0x7100abab98) for an actor away from the map. Null: the game does not know it, its info has no ActorName or says that there is to be none (IsNotCreatePreActor), or there is no room left.</summary>
     /// <param name="name">The name in the ActorInfo table.</param><param name="result">Why there is none.</param><param name="fill">What the caller puts in. False: it is not to be made after all.</param>
     public PreActor? CreatePreActor(string name, out ActorCreateResult result, Func<PreActor, bool>? fill = null)
     {
-        if (Infos?.Find(name) is not { } info || info.ClassName.Length == 0 || (info.Flags & ActorInfoFlags.IsNotCreatePreActor) != 0 || _dynamic.Count >= DynamicRoom) { result = ActorCreateResult.NotInTable; return null; }
+        if (Infos?.Find(name) is not { } info || info.ActorName.Length == 0 || (info.Flags & ActorInfoFlags.IsNotCreatePreActor) != 0 || _dynamic.Count >= DynamicRoom) { result = ActorCreateResult.NotInTable; return null; }
         result = ActorCreateResult.Ok; var p = new PreActor(info) { Flags = PreActorFlags.IsDynamic }; p.Begin();
         if (fill?.Invoke(p) == false) { result = ActorCreateResult.Cancelled; return null; }
         p.Flags |= PreActorFlags.IsMade; _dynamic.Add(p); return p;
@@ -218,11 +219,11 @@ public class ActorMgr
         else if (!Fill(p!, request, false)) { p!.Overwrite = null; return ActorCreateResult.Cancelled; }
         // one that was given stays counted even if nothing comes of it now
         p!.AddReference(1); var info = p.Info; ActorCreateResult Fail(ActorCreateResult r) { if (own) _dynamic.Remove(p); return r; }
-        if (info.ClassName.Length == 0) return Fail(ActorCreateResult.NoClass);
+        if (info.ActorName.Length == 0) return Fail(ActorCreateResult.NoActorName);
         if (!_classes.TryGetValue(info.ClassName, out var make)) return Fail(ActorCreateResult.UnknownClass);
         var files = Load(info.Name); var arg = new ActorArg
         {
-            Name = info.ClassName, HeapSize = info.InstanceHeapSize != 0 ? info.InstanceHeapSize + 0x1000L : InstanceHeapSize, HasFrameHeap = HasFrameHeaps, AdjustsHeap = AdjustsHeaps, PreActor = p, Copy = request.Copy, Data = files, HasNoFiles = files == null && Loader != null,
+            Name = info.ActorName, HeapSize = info.InstanceHeapSize != 0 ? info.InstanceHeapSize + 0x1000L : InstanceHeapSize, HasFrameHeap = HasFrameHeaps, AdjustsHeap = AdjustsHeaps, PreActor = p, Copy = request.Copy, Data = files, HasNoFiles = files == null && Loader != null,
             Parent = request.Parent, Dependent = request.Dependent, Other = request.LinkTo, StartsAsleep = request.StartsAsleep, Maker = request.Maker,
         };
         bool map = !p.Has(PreActorFlags.IsDynamic) && p.Has(PreActorFlags.UsesPlacement);

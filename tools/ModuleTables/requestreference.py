@@ -41,9 +41,9 @@ class RequestExe(P.Exe):
     def case(s, k, r, out):
         u = s.u; W = s.W; u.mem_write(s.pool0, bytes(s.pool - s.pool0)); s.pool = s.pool0; s.w(s.heap + 0x40, s.top); s.request = 0; s.log = []; s.asked = 0; s.later = None; s.is_actor = {}; s.hold = {}
         # what the game knows of actors
-        pick = [r.choice(s.kinds) for _ in range(3)]; n = len(pick); infos = s.zero(0xd8 * n); more = s.zero(0x40 * n); keys = s.zero(4 * 16); at = s.zero(2 * 16); known = 0x1234567; classes = []; heaps = []
+        pick = [r.choice(s.kinds) for _ in range(3)]; n = len(pick); infos = s.zero(0xd8 * n); more = s.zero(0x40 * n); keys = s.zero(4 * 16); at = s.zero(2 * 16); known = 0x1234567; classes = []; heaps = []; called = []
         for i, v in enumerate(pick):
-            o = infos + 0xd8 * i; cls = r.choice(['GameActor'] * 6 + ['', 'Other']); size = r.choice([0, 0, 0x8000]); classes.append(cls); heaps.append(size); u.mem_write(o + 0x14, v[0].encode()); u.mem_write(o + 0x54, cls.encode()); W(o + 0x10, 'I', i); W(o + 0x94, 'Ii', known if cls == 'GameActor' else 77, v[3]); e = s.text(''); s.w(o + 0xa0, s.text(v[9]), e); W(o + 0xbc, 'II', v[4], v[8])
+            o = infos + 0xd8 * i; cls = r.choice(['GameActor'] * 6 + ['Other']); as_ = '' if r.random() < .1 else v[1]; called.append(as_); size = r.choice([0, 0, 0x8000]); classes.append(cls); heaps.append(size); u.mem_write(o + 0x14, v[0].encode()); u.mem_write(o + 0x54, as_.encode()); W(o + 0x10, 'I', i); W(o + 0x94, 'Ii', known if cls == 'GameActor' else 77, v[3]); e = s.text(''); s.w(o + 0xa0, s.text(v[9]), e); W(o + 0xbc, 'II', v[4], v[8])
             row = s.zero(0x100); s.w(o + 0xc8, row); W(row + 0xb4, 'I', size); s.w(row + 0x60, s.text(v[9])); s.w(row + 0x80, s.text(v[10])); W(more + 0x40 * i + 0x3c, 'I', 0x100)
         for i, v in enumerate(pick):
             if v[0] in [w[0] for w in pick[:i]]: continue
@@ -71,7 +71,7 @@ class RequestExe(P.Exe):
                 if c != 'n': pp = s.zero(0x100); s.w(o + 0x370, pp); W(pp + 0x98, 'I', int(c) << 6)
             words = 'name=%s over=%d at=%s asleep=%d others=%d keeps=%d may=%d begins=%s placement=%s maker=%d' % (iname or '-', new, '%d:%s' % (bits, ','.join(map(str, place))), m[0], m[1], m[2], m[3], int(how) if has else '-', int(m[4]) if m[5] else '-', mk)
         s.makers = {j: j for j in range(4)}; s.free = r.random() > .1; handle = s.zero(0x10) if not sync and r.random() < .4 else 0; s.room = r.random() > .1; s.priority = r.randrange(-3, 9); s.fills = int(r.random() > .1); cb = s.put(struct.pack('<Q', s.table(0x200))) if r.random() < .5 else 0; s.end = r.choice([0, 1, 2, 2, 2]); queue = r.randrange(3)
-        out.append('case %d %s %s class=%s heap=%x blocked=%d room=%d mgr=%d%d given=%s:%x:%d unit=%s queue=%d takes=%d priority=%d fills=%s end=%d parents=%s %s' % (k, 'now' if sync else 'later', name or '-', classes[which] or '-', heaps[which], blocked, room, sw[0], sw[1], kind, flags, over, '-' if not handle else 'yes' if s.free else 'none', queue, s.room, s.priority, '-' if not cb else s.fills, s.end, ''.join(parents), words))
+        out.append('case %d %s %s class=%s as=%s heap=%x blocked=%d room=%d mgr=%d%d given=%s:%x:%d unit=%s queue=%d takes=%d priority=%d fills=%s end=%d parents=%s %s' % (k, 'now' if sync else 'later', name or '-', classes[which], called[which] or '-', heaps[which], blocked, room, sw[0], sw[1], kind, flags, over, '-' if not handle else 'yes' if s.free else 'none', queue, s.room, s.priority, '-' if not cb else s.fills, s.end, ''.join(parents), words))
         s.actor = s.zero(0x700); s.w(s.actor, s.table(0)); s.is_actor[s.actor] = 1; res = s.zero(8); W(res, 'I', 99); got = s.zero(8); nm = s.put(struct.pack('<Q', s.text(name)))
         if sync: s.call(SYNC_, am, nm, a, p, 0, cb, res)
         else: s.stack_call(ASYNC, (am, nm, a, handle, queue, p, 0, cb), (0, res, got))
