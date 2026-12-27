@@ -382,7 +382,7 @@ sealed class ActorCheck : ProcessCheck
     {
         int no = _pres.Count, pr = int.Parse(v[2]); var place = F(v[12]); var at = T(place, 3, V(place));
         var p = new Pre(_infos[(pr >> 3 & 1) + (_sleep && (no & 1) != 0 ? 2 : 0)], no) { Flags = (PreActorFlags)Convert.ToUInt32(v[3], 16), Index = int.Parse(v[4]), Presence = v[5] == "1" ? new Presence(this, no) : null, Transform = at, Scale = new(1, 2, .5f) }; _pres.Add(p);
-        if (v[6] != "-") { var a = v[6].Split('.'); p.Area = (byte.Parse(a[0]), a[1] == "1"); }
+        if (v[6] != "-") { var a = v[6].Split('.'); p.AIGroup = new(0, 0) { Step = (AIGroupStep)byte.Parse(a[0]), StaysNear = a[1] == "1" }; }
         if (v[7] != "-") p.FarGroup = _groups.TryGetValue(int.Parse(v[7]), out var g) ? g : _groups[int.Parse(v[7])] = new();
         var slots = v[1] == "-" ? [] : v[1].Split(',').Select(int.Parse).ToArray();
         var arg = new ActorArg { Name = v[8], HeapSize = 0x1000, StartsAsleep = v[10] == "1", CalcPriority = (ActorCalcPriority)(pr & 7), MakeHeap = (q, size) => { _out.Add($"heap {size}"); return new(q.Name, size); } };

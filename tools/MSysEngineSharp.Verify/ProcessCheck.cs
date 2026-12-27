@@ -26,6 +26,7 @@ class ProcessCheck
 
     void Traced(string t) { if (!_whole) return; var w = t.Split(' '); if (w[0] == "calc" && w[2] == "9") _out.Add($"calc {w[1]} 9"); else if (w[0] == "job" && w[2] is "StartBaseProc" or "EntryJobsBgGraphics" or "RunBaseProc") _out.Add(t); }
 
+    protected void SetAnswers(string s) { _answers = s; _answer = 0; }
     protected int Answer() => _answers[_answer++ % _answers.Length] - '0';
     protected bool Live(int i) => i >= 0 && i < _procs.Count && !_dead.Contains(i);
     protected int No(BaseProc? p) => p == null ? -1 : _numbers[p];

@@ -37,7 +37,7 @@ public class ActorMgr
     private readonly Dictionary<string, Func<ActorMgr, ActorArg, ActorBase?>> _classes = []; private readonly LinkedList<ActorBase> _ready = []; private readonly List<PreActor> _dynamic = []; private int _nextNumber; private IActorPlacement? _placement;
     private readonly Dictionary<string, Actor?> _data = [];
 
-    public ActorMgr(ModuleSystem system, BaseProcMgr processes, Func<(uint, uint)> calcFrame) { System = system; Processes = processes; _calcFrame = calcFrame; }
+    public ActorMgr(ModuleSystem system, BaseProcMgr processes, Func<(uint, uint)> calcFrame) { System = system; Processes = processes; _calcFrame = calcFrame; PreActors = new(this); }
     private readonly Func<(uint Now, uint Before)> _calcFrame;
 
     public ModuleSystem System { get; }
@@ -62,18 +62,23 @@ public class ActorMgr
     public int Count { get; private set; }
     /// <summary>+0x78: those that got as far as being asked whether they are ready.</summary>
     public IEnumerable<ActorBase> Ready => _ready;
+    /// <summary>engine::actor::PreActorMgr: the PreActors of the maps.</summary>
+    public PreActorMgr PreActors { get; }
+    /// <summary>engine::actor::PlacementMgr. Null: there is no map.</summary>
+    public PlacementMgr? Around { get; set; }
     /// <summary>PreActors that do not come from a map.</summary>
     public IReadOnlyList<PreActor> DynamicPreActors => _dynamic;
     /// <summary>+0x58: an actor begins, or begins anew.</summary>
     public event Action<ActorBase>? ActorReset;
 
+    internal void AddDynamic(PreActor p) => _dynamic.Add(p);
     /// <summary>For the checker: what is done to a PreActor besides its flags.</summary>
     internal Action<string, PreActor?>? Trace;
 
     internal void ResetNumbers() => _nextNumber = 0;
     internal int NextNumber() { int n = _nextNumber++; return n == -1 ? _nextNumber++ : n; }
     internal void OnMade() => Count++;
-    internal void OnGone(ActorBase a) { Count--; if (a.PreActor is { } p) { p.ReferenceCount--; if (p.Has(PreActorFlags.IsDynamic)) _dynamic.Remove(p); } }
+    internal void OnGone(ActorBase a) { Count--; if (a.PreActor is { } p) { p.AddReference(-1); if (p.Has(PreActorFlags.IsDynamic)) _dynamic.Remove(p); } }
     internal void Register(ActorBase a) { Trace?.Invoke("register", null); _ready.AddLast(a); }
     internal void Unregister(ActorBase a) { Trace?.Invoke("unregister", null); _ready.Remove(a); }
     internal void OnReset(ActorBase a) => ActorReset?.Invoke(a);
@@ -119,10 +124,10 @@ public class ActorMgr
     /// <summary>PreActorRenderer::updatePreActorVisibility: the model of the PreActor.</summary>
     protected internal virtual void UpdateVisibility(PreActor p) { Trace?.Invoke("visibility", p); System.StandIns.Report("actors: the models that stand in for actors (PreActorRenderer)"); }
     /// <summary>PreActor::disable (0x7100936ebc).</summary>
-    protected internal virtual void Disable(PreActor p) => Trace?.Invoke("disable", p);
-    /// <summary>PreActor::enable (0x7100b22298) and tryEnable: it is in use again.</summary>
-    protected internal virtual void Enable(PreActor p) => Trace?.Invoke("enable", p);
-    protected internal virtual void TryEnable(PreActor p) => Trace?.Invoke("tryEnable", p);
+    protected internal virtual void Disable(PreActor p) { if (Trace != null) Trace("disable", p); else PreActors.Disable(p); }
+    /// <summary>PreActor::enable (0x7100b22298): it is in use again.</summary>
+    protected internal virtual void Enable(PreActor p) { if (Trace != null) Trace("enable", p); else PreActors.Enable(p); }
+    protected internal virtual void TryEnable(PreActor p) { if (Trace != null) Trace("tryEnable", p); else PreActors.TryEnable(p, 0); }
     /// <summary>The state 5 of the PlacementTraverser: its place in the map is gone.</summary>
     protected internal virtual bool IsRemovedByTraverser(PreActor p) => false;
 
@@ -149,10 +154,11 @@ public class ActorMgr
         if (fill?.Invoke(p) == false) { result = ActorCreateResult.Cancelled; return null; }
         p.Flags |= PreActorFlags.IsMade; _dynamic.Add(p); return p;
     }
-    /// <summary>What physics and the nav mesh have of a PreActor goes.</summary>
-    protected internal virtual void DisableCollision(PreActor p) => System.StandIns.Report("actors: the collision and the nav mesh of a PreActor");
+    /// <summary>What the collision of the map has of a PreActor goes, or comes back.</summary>
+    protected internal virtual void SetCollision(PreActor p, bool on) => System.StandIns.Report("actors: the collision and the nav mesh of a PreActor");
+    protected internal virtual void SetNavMesh(PreActor p, bool on) => System.StandIns.Report("actors: the collision and the nav mesh of a PreActor");
     /// <summary>0x71012acebc: a PreActor of a map gets an actor.</summary>
-    protected internal virtual void RequestActor(PreActor p) => System.StandIns.Report("actors: PreActor::createActor");
+    protected internal virtual void RequestActor(PreActor p) { if (Trace == null) PreActors.Remake(p, 0); }
 
     /// <summary>requestCreateActorAsync (0x7100ab92cc): the actor is made by the threads for that.</summary>
     public ActorCreateResult RequestCreate(string name, ActorCreateRequest? request = null, PreActor? preActor = null) => Prepare(name, request ??= new(), preActor, out var r) is var result && r == null ? result : Processes.Requests.Create(r, request.Queue) ? ActorCreateResult.Ok : NotMade(r);
@@ -169,12 +175,12 @@ public class ActorMgr
     {
         made = null; if (IsBlocked) return ActorCreateResult.Blocked; if (name.Length == 0) return ActorCreateResult.NoName;
         if (p == null && (p = CreatePreActor(name, out var none)) == null) return none;
-        bool own = p.Has(PreActorFlags.IsDynamic) && p.ReferenceCount == 0; ActorCreateResult Fail(ActorCreateResult r) { if (own) _dynamic.Remove(p); return r; }
+        bool own = p.Has(PreActorFlags.IsDynamic) && p.References == 0; ActorCreateResult Fail(ActorCreateResult r) { if (own) _dynamic.Remove(p); return r; }
         if (request.OnPreActor?.Invoke(p) == false) return Fail(ActorCreateResult.Cancelled);
         var info = p.Info; if (info.ClassName.Length == 0) return Fail(ActorCreateResult.NoClass);
         if (!_classes.TryGetValue(info.ClassName, out var make)) return Fail(ActorCreateResult.UnknownClass);
         if (request.At is { } at) p.Transform = at;
-        p.ReferenceCount++; var files = Load(name); var arg = new ActorArg { Name = info.Name, PreActor = p, Copy = request.Copy, Data = files, HasNoFiles = files == null && Loader != null, Parent = request.Parent, Dependent = request.Dependent, Other = request.LinkTo, StartsAsleep = request.StartsAsleep };
+        p.AddReference(1); var files = Load(name); var arg = new ActorArg { Name = info.Name, PreActor = p, Copy = request.Copy, Data = files, HasNoFiles = files == null && Loader != null, Parent = request.Parent, Dependent = request.Dependent, Other = request.LinkTo, StartsAsleep = request.StartsAsleep };
         bool map = !p.Has(PreActorFlags.IsDynamic) && p.Has(PreActorFlags.UsesPlacement);
         made = new(a => make(this, (ActorArg)a), arg)
         {
@@ -191,7 +197,7 @@ public class ActorMgr
         p.Actor = a; bool wakes = p.Has(PreActorFlags.WakesActor); p.Flags = p.Flags & (PreActorFlags)0xfbe3ffff | PreActorFlags.ActorReady | PreActorFlags.ActorFailed; if (wakes) a.RequestCancelSleep(0, new ActorStart());       // 0x710140d754
     }
     // 0x71010ef37c
-    private void OnNotCreated(PreActor p) { p.ReferenceCount--; if (p.Has(PreActorFlags.IsDynamic)) _dynamic.Remove(p); else p.ShowModel(this); }
+    private void OnNotCreated(PreActor p) { p.AddReference(-1); if (p.Has(PreActorFlags.IsDynamic)) _dynamic.Remove(p); else p.ShowModel(this); }
     // Without files the exe makes the actor all the same: it is initializeActor_ that finds no ActorParam.
     private Actor? Load(string name) { if (Loader == null) return null; if (!_data.TryGetValue(name, out var a)) { try { a = Loader.Load(name); } catch (ResourceNotFoundException) { a = null; } _data[name] = a; } return a; }
 }

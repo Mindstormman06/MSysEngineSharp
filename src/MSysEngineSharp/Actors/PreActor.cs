@@ -8,6 +8,8 @@ namespace MSysEngineSharp.Actors;
 public enum PreActorFlags : uint
 {
     None = 0,
+    /// <summary>It is one that comes back only now and then (InitPreActorMapData, <see cref="PreActorMgr.SetAllowed"/>).</summary>
+    HeldBack = 1 << 0,
     /// <summary>Its bool in the game data says that it should not be there (<see cref="PreActor.JudgePresence"/>).</summary>
     Absent = 1 << 1,
     /// <summary>One of these is enough for it to be out of use (0x800783).</summary>
@@ -15,11 +17,19 @@ public enum PreActorFlags : uint
     /// <summary>All that createPreActor puts into it is there.</summary>
     IsMade = 1 << 4,
     /// <summary>The actor went, and does not come back by itself.</summary>
-    ActorDeleted = 1 << 7, DeletedForGood = 1 << 9,
+    ActorDeleted = 1 << 7, /// <summary>The AI that it shares has it sleep.</summary>
+    PutToSleep = 1 << 8, DeletedForGood = 1 << 9,
     /// <summary>Bit 5: an actor of it is not looked at for being far or asleep. Bit 6: whether it has an actor is up to the placement.</summary>
     KeepsActor = 1 << 5, UsesPlacement = 1 << 6,
+    /// <summary>The actor that <see cref="PreActorMgr.Remake"/> made: it was near all the time.</summary>
+    StaysMade = 1 << 16,
+    /// <summary>The traversal works on it at the moment.</summary>
+    IsLookedAt = 1 << 17,
+    /// <summary>An actor was asked for. The next one: because it was near.</summary>
+    ActorAsked = 1 << 18, AskedByPlacement = 1 << 15,
     /// <summary>The model without the actor is to be seen.</summary>
-    ShowsModel = 1 << 11,
+    ShowsModel = 1 << 11, /// <summary>The placement says that it is to be seen now.</summary>
+    IsDrawn = 1 << 12,
     HasRenderer = 1 << 13,
     /// <summary>What it was asked for: an actor is being made, or is there.</summary>
     ActorReady = 1 << 19, ActorFailed = 1 << 20, ActorBits = 0x1c0000,
@@ -29,11 +39,17 @@ public enum PreActorFlags : uint
     IsDynamic = 1 << 22,
     /// <summary>Its actor went on without it. The next one: this is what that actor has instead.</summary>
     IsTakenOver = 1 << 23, TookOver = 1 << 24,
+    /// <summary>The actor sleeps until all are there that were asked for in the same section (<see cref="PreActorMgr.EndTogether"/>).</summary>
+    WaitsForOthers = 1 << 25,
     /// <summary>The actor is to wake up once it is there.</summary>
     WakesActor = 1 << 26,
+    /// <summary>It is made asleep. Bit 26 and this one are also set by the actor before it.</summary>
+    StartsAsleep = 1 << 27,
     /// <summary>Its actor is to go (delete reason 5).</summary>
     DeletesActor = 1 << 29,
     EffectsAtEnd = 1 << 30,
+    /// <summary>The nav mesh is never told that it is there.</summary>
+    NoNavMesh = 1u << 31,
 }
 
 /// <summary>+0x14 of a PreActor.</summary>
@@ -87,6 +103,9 @@ public interface IActorPlacement
     bool IsFar(PreActor preActor, ActorBase actor);
 }
 
+/// <summary>A link of a map between two actors.</summary>
+public sealed record PreActorLink(PreActor From, PreActor? To, string Name);
+
 /// <summary>
 /// What there is of an actor before it is made and after it is gone (engine::actor::PreActor, 0x100 bytes). Actors that are asked for by name have one as well.
 /// </summary>
@@ -114,24 +133,43 @@ public class PreActor(ActorInfo info)
     public PreActorFlags Flags { get; set; }
     /// <summary>+0x9c. Bit 5: the system culls it. Bit 9: it does not go back to being only a PreActor.</summary>
     public uint MoreFlags { get; set; }
-    /// <summary>+0x10 is more than 0: it goes by a time table.</summary>
-    public bool HasSchedule { get; set; }
-    /// <summary>+0xa4: its place in the map, or -1.</summary>
+    /// <summary>+0x10: how much further away than others it is made (CreateRadius of the map). NaN: the map says nothing.</summary>
+    public float ExtraRadius { get; set; } = float.NaN;
+    /// <summary>+0xa4: the number of its set, or -1.</summary>
     public int Index { get; internal set; } = -1;
-    /// <summary>+0xd8, for one whose neighbourhood is loaded step by step: how far that is (+0xb8), and whether the actor stays near (+0xba, bit 0).</summary>
-    public (byte Step, bool StaysNear)? Area { get; set; }
+    internal PreActorSet? Home;
+    /// <summary>+0x94: a bit for each <see cref="TraverseKind"/> that it is looked for.</summary>
+    public uint TraverseKinds { get; set; } = 1;
+    /// <summary>+0x9f: its level in the <see cref="PlacementTraverser"/>. 255: in none.</summary>
+    public byte TraverseLevel { get; internal set; } = 0xff;
+    /// <summary>+0xa0: the last search that found it.</summary>
+    public int TraverseId { get; internal set; } = -1;
+    /// <summary>+0x9e: how much of its model is to be seen, 0 to 255.</summary>
+    public byte ModelAlpha { get; internal set; }
+    /// <summary>+0xf0 and +0xf4: the links of the map from it, and to it.</summary>
+    public IReadOnlyList<PreActorLink> Links => _links; public IReadOnlyList<PreActorLink> LinkedFrom => _from; private readonly List<PreActorLink> _links = [], _from = [];
+    /// <summary>Links this one to another one of its map, which can be missing.</summary>
+    public void Link(PreActor? to, string name) { var l = new PreActorLink(this, to, name); _links.Add(l); to?._from.Add(l); }
+    /// <summary>getReferenceLinkPreActor (0x71012d6b94). The far actor of this one, or the one that this far actor stands for.</summary>
+    internal PreActor? GetReference(bool far) => far ? _links.Find(l => l.Name == "Reference" && l.To is { } t && (t.Info.Flags & ActorInfoFlags.IsFarActor) != 0)?.To : _from.Find(l => l.Name == "Reference")?.From;
+    /// <summary>+0x14 of the info.</summary>
+    public uint NameHash => _nameHash ??= MSysROMSharp.Hashing.Murmur3.Hash(Info.Name); private uint? _nameHash;
+    /// <summary>+0xd8: the AI that it shares with others of its map.</summary>
+    public ActorAIGroup? AIGroup { get; set; }
     /// <summary>+0xe0: those it begins together with.</summary>
     public SimultaneousGroup? Simultaneous { get; set; }
     /// <summary>+0x28 of the group at +0xe8.</summary>
     public FarDeleteNode? FarGroup { get; set; }
-    /// <summary>How many work with it.</summary>
-    public int ReferenceCount { get; internal set; }
+    /// <summary>Whether something works with it. For one of a map this is counted for the whole set (<see cref="PreActorSet.ReferenceCount"/>).</summary>
+    internal int References;
+    internal void AddReference(int n) { if (Home != null) Home.ReferenceCount += n; else References += n; }
 
     /// <summary>In createPreActor: what its info says about it.</summary>
     internal void Begin()
     {
         bool renders = (Info.Flags & ActorInfoFlags.UsePreActorRenderer) != 0 && ((Info.Flags & ActorInfoFlags.UseForestRenderer) != 0 || Info.FmdbName.Length != 0);
         if (renders) Flags |= PreActorFlags.HasRenderer | PreActorFlags.ShowsModel; if ((Info.Flags & ActorInfoFlags.IsNotTurnToActor) != 0) Flags |= PreActorFlags.IsNotTurnToActor;
+        TraverseKinds = (Info.HasLoadRadius ? 1u : 0) | ((Info.Flags & ActorInfoFlags.UseForestRenderer) != 0 ? 2u : 0) | (Info.TraverseForLoadingPause ? 4u : 0);
     }
 
     /// <summary>doPresenceJudge (0x71007ecfd0).</summary>
@@ -155,13 +193,13 @@ public class PreActor(ActorInfo info)
     /// <summary>copyToDynamic (0x710245739c), for an actor of the engine alone: only if it does not belong together with others.</summary>
     internal bool CopyToDynamic(PreActor from, ActorMgr manager)
     {
-        if (!CanTakeOver(from) || from.Simultaneous != null || from.FarGroup != null || from.Area != null) return false;
-        Copy(from); PresenceFlag = from.PresenceFlag; HasSchedule = from.HasSchedule; Judge = from.Judge; Flags |= PreActorFlags.TookOver; from.DisableForTakeOver(manager); return true;
+        if (!CanTakeOver(from) || from.Simultaneous != null || from.FarGroup != null || from.AIGroup != null) return false;
+        Copy(from); PresenceFlag = from.PresenceFlag; ExtraRadius = from.ExtraRadius; Judge = from.Judge; Flags |= PreActorFlags.TookOver; from.DisableForTakeOver(manager); return true;
     }
     private bool CanTakeOver(PreActor from) => !from.Has(PreActorFlags.IsDynamic) && Has(PreActorFlags.IsDynamic) && from.Has(PreActorFlags.IsMade) && !Has(PreActorFlags.IsMade) && from.Info == Info;
-    private void Copy(PreActor from) { Scale = from.Scale; Transform = from.Transform; Hash = from.Hash; Flags = from.Flags | PreActorFlags.IsDynamic; Index = -1; Actor = from.Actor; ActorMark = from.ActorMark; from.Actor = null; from.ActorMark = 0; }
+    private void Copy(PreActor from) { Scale = from.Scale; Transform = from.Transform; Hash = from.Hash; Flags = from.Flags | PreActorFlags.IsDynamic; Index = -1; Home = null; Actor = from.Actor; ActorMark = from.ActorMark; from.Actor = null; from.ActorMark = 0; }
     // disableForTakeOver (0x710078a0bc)
-    private void DisableForTakeOver(ActorMgr manager) { var old = Flags; Flags |= PreActorFlags.IsTakenOver; if ((old & PreActorFlags.OffReasons) == 0) { manager.DisableCollision(this); Presence?.SetCalculating(false); } }
+    private void DisableForTakeOver(ActorMgr manager) { var old = Flags; Flags |= PreActorFlags.IsTakenOver; if ((old & PreActorFlags.OffReasons) == 0) { manager.SetCollision(this, false); manager.SetNavMesh(this, false); Presence?.SetCalculating(false); } }
     internal bool Has(PreActorFlags f) => (Flags & f) != 0;
     /// <summary>After an actor was made or is asked to go: its state bits begin anew, and its own model may be seen again.</summary>
     internal void ShowModel(ActorMgr? manager) { Flags = Flags & (PreActorFlags)0xffe375ff | PreActorFlags.ShowsModel; if (Has(PreActorFlags.HasRenderer)) manager?.UpdateVisibility(this); }

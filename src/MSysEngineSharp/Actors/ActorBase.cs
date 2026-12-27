@@ -236,7 +236,7 @@ public partial class ActorBase : BaseProc, AI.IAIActor
         if (!Has(ActorFlags.Begins))
         {
             if (PreActor!.Simultaneous is { } all && !Has(ActorFlags.MayBegin)) { if (!all.CanBegin(Manager.Frame)) return false; }
-            else { bool waits = PreActor.Area is { Step: < 3 }; UpdatePresence(); if (waits || !Has(PresenceBit)) return false; }
+            else { bool waits = PreActor.AIGroup is { Step: < AIGroupStep.Near }; UpdatePresence(); if (waits || !Has(PresenceBit)) return false; }
         }
         ActorFlags |= ActorFlags.Begins | ActorFlags.MayBegin;
         if (PreActor!.Presence is { } p && (!p.IsPresent || (Presence & 1) != 0 && !IsValidPresence())) { RequestSleep(3); Presence |= 1; return false; }
@@ -351,7 +351,7 @@ public partial class ActorBase : BaseProc, AI.IAIActor
     protected bool ChangePreActor(Func<PreActor, PreActor, bool> takeOver)
     {
         if (PreActor is not { } old || Actors.CreatePreActor(old.Info.Name, out _, p => takeOver(p, old)) is not { } p) return false;
-        old.ReferenceCount--; p.ReferenceCount++; PreActor = p; return true;
+        old.AddReference(-1); p.AddReference(1); PreActor = p; return true;
     }
     /// <summary>turnDynamic (0x7102452d90): it does not depend on the map from here on.</summary>
     public bool TurnDynamic() => PreActor == null || PreActor.Has(PreActorFlags.IsDynamic) || CanTurnDynamic() && PushStateRequest((ProcessFlags)(1u << 26));
@@ -394,7 +394,7 @@ public partial class ActorBase : BaseProc, AI.IAIActor
 
     // ---- far away ----
     /// <summary>isFarDelete (0x7102ad7d18).</summary>
-    protected virtual bool IsFarDelete() => !(PreActor!.Area is { StaysNear: true }) && Has(ActorFlags.CanBeFar) && Actors.Placement.IsFar(PreActor, this);
+    protected virtual bool IsFarDelete() => !(PreActor!.AIGroup is { StaysNear: true }) && Has(ActorFlags.CanBeFar) && Actors.Placement.IsFar(PreActor, this);
     /// <summary>updateFarDeleteGroup (0x71024536b0).</summary>
     protected virtual void UpdateFarDeleteGroup() { if (ModelBind?.FarDeletePartner is { } a) Actors.MakePair(this, a); }
     /// <summary>updateFarDelete (0x7100f46898).</summary>

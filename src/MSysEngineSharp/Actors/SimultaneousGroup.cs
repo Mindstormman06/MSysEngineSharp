@@ -1,3 +1,4 @@
+using MSysROMSharp.Actor;
 using MSysEngineSharp.Processes;
 
 namespace MSysEngineSharp.Actors;
@@ -15,6 +16,10 @@ public sealed class SimultaneousGroup(IReadOnlyList<PreActor> members)
     /// <summary>+0x2c, bit 0: some of them are not there yet.</summary>
     public bool Waits { get; internal set; }
 
+    /// <summary>+0x2d, and +0x2c, bit 2: how soon the map wants them, and whether some of them share an AI.</summary>
+    public ActorCreatePriority CreatePriority { get; init; } = ActorCreatePriority.Normal; public bool HasAIGroup { get; init; }
+    /// <summary>+0x2e, bit 0: their actors were not asked for yet.</summary>
+    public bool IsNew { get; internal set; }
     /// <summary>+0x2c, bit 1.</summary>
     public bool Stays { get; internal set; }
 
@@ -30,7 +35,7 @@ public sealed class SimultaneousGroup(IReadOnlyList<PreActor> members)
         {
             bool ignored = (p.Flags & (Out | Ignored)) != 0;
             if (ActorOf(p) is not { } a) { if (!ignored && (p.Actor != null || !p.Has(PreActorFlags.ActorReady))) missing = true; continue; }
-            if (p.Area is { } area) near = area.Step > 2;               // of the last one
+            if (p.AIGroup is { } ai) near = ai.Step > AIGroupStep.Made;               // of the last one
             goes |= a.Has(ProcessFlags.Delete);
             if (a.IsPresenceKnown) wanted |= a.IsPresentBefore; else if (!ignored && a.State != ProcessState.Calc) begins = true;
         }

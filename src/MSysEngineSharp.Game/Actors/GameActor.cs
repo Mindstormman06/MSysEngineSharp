@@ -48,7 +48,7 @@ public interface IGameActorPlacement
     bool IsPlaceKnown(PreActor actor, in Transform at);
     /// <summary>ActorPresenceJudge::isWithinCalcRange.</summary>
     bool IsWithinCalcRange(PreActor actor);
-    /// <summary>BancLoadMgr::getPreActorPlacementFlag. 7: it is not to be looked at for being far.</summary>
+    /// <summary>BancLoadMgr::getPreActorPlacementFlag. Its low byte is 7: it is not to be looked at for being far.</summary>
     int GetPlacementFlag(PreActor actor);
     /// <summary>+0xb8 of the ActorMgr's placement (the view): more than 0, everything stays as it is.</summary>
     float StayTime => 0;
@@ -114,7 +114,7 @@ public class GameActor : ActorBase
     protected override bool IsCreate(ActorArg arg)
     {
         if (!base.IsCreate(arg)) return false;
-        if (PreActor is { } p) { if (_place?.GetPlacementFlag(p) == 7) PauseFarDelete(true); Put(GameActorFlags.KeepsActor, p.Has(PreActorFlags.KeepsActor)); Put(GameActorFlags.IsPouchActor, (p.Judge & PreActorJudge.IsPouchActor) != 0); }
+        if (PreActor is { } p) { if ((_place?.GetPlacementFlag(p) & 0xff) == 7) PauseFarDelete(true); Put(GameActorFlags.KeepsActor, p.Has(PreActorFlags.KeepsActor)); Put(GameActorFlags.IsPouchActor, (p.Judge & PreActorJudge.IsPouchActor) != 0); }
         return true;
     }
 
@@ -418,6 +418,20 @@ public class GameActor : ActorBase
     /// <summary>+0x628 (up to 8, with the bits at +0x668): PreActors of the map that this one is there for. While one of them is off, it stays awake.</summary>
     public PreActor?[] Keepers { get; } = new PreActor?[8];
     // 0x7100e48f98
+    /// <summary>+0x668, two bits for each: this one does not have to calculate.</summary>
+    public uint KeepersLeftOut { get; set; }
+    /// <summary>In isCalc of the ActorPresenceJudge: an actor waits until all calculate that it depends on.</summary>
+    internal bool KeepersCalculate()
+    {
+        for (int i = 0; i < Keepers.Length && Keepers[i] is { } k; i++)
+        {
+            if (((uint)k.Flags & 0xa00783) != 0 || (KeepersLeftOut >> i & 0x101) == 0x101) continue;
+            if ((k.ActorMark & 1) != 0 || k.Actor is not { State: >= ProcessState.Initialized and < ProcessState.Delete } a || !(a.IsPresenceKnown && a.IsPresentBefore) && a.State != ProcessState.Calc) return false;
+        }
+        return true;
+    }
+    /// <summary>In isDelete of the ActorPresenceJudge: the tag NoDeleteIfCulledByBoundingBox, and whether it stays as long as its place is near.</summary>
+    internal bool StaysWhenCulled => Is(GameActorFlags.NoDeleteIfCulled); internal bool ReturnsHome => HasSlot(31) && PreActor?.ExtraRadius > 0 || Game(89)?.StaysEnabledWhenFar == true || HasSlot(43) && Game(30)?.StaysEnabledWhenFar == true || HasSlot(93);
     private bool HasKeeper { get { if (PreActor!.Has(PreActorFlags.IsDynamic)) return false; foreach (var k in Keepers) { if (k == null) return false; if (((uint)k.Flags & 0xa00783) != 0 || ((uint)k.Judge >> 9 & 1) != 0) return true; } return false; } }
     /// <summary>isValidPresence (0x7101408144).</summary>
     protected override bool IsValidPresence()
@@ -426,7 +440,7 @@ public class GameActor : ActorBase
         p.Flags &= ~PreActorFlags.ShowsModel; if (p.Has(PreActorFlags.HasRenderer)) Actors.UpdateVisibility(p); return false;
     }
     /// <summary>isDisable (0x710126fbcc). One that went for being far comes back, unless it is one of a kind.</summary>
-    protected override bool IsDisable(int reason) => reason switch { GameDeleteReasons.Absent => false, ActorDeleteReasons.Far => !(Game(31) != null && PreActor?.HasSchedule == true || Game(89)?.StaysEnabledWhenFar == true || HasSlot(43) && Game(30)?.StaysEnabledWhenFar == true || HasSlot(93) || HasTag("NoSetDisableUntilUntraverseOnFarDelete")), _ => true };
+    protected override bool IsDisable(int reason) => reason switch { GameDeleteReasons.Absent => false, ActorDeleteReasons.Far => !(ReturnsHome || HasTag("NoSetDisableUntilUntraverseOnFarDelete")), _ => true };
     /// <summary>isFarDelete (0x7101408c8c).</summary>
     protected override bool IsFarDelete()
     {
