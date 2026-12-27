@@ -123,17 +123,21 @@ public sealed partial class BancLoadMgr
     {
         if (!_banc.IsUnloadDone) return false; if (Around is { } p) p.Flags |= PlacementFlags.CollectWanted; _actors.PreActors.Forbid(false); Around?.Forbid(false); Set(MapFlags.IsUnloading, false); return true;
     }
+    // what is still to be made or deleted. The checker makes it up
+    internal Func<(int? Highest, int Waiting, bool Creates, bool Deletes)>? WorkForCheck;
+    private (int? Highest, int Waiting, bool Creates, bool Deletes) Work { get { if (WorkForCheck != null) return WorkForCheck(); var p = _actors.Processes; return (p.Requests.HighestPriority, p.Requests.WaitingCount, p.IsCreating, p.IsDeleting); } }
     // isFinishedLoadingActors (0x7101956cc4)
     private bool AreActorsLoaded(bool main)
     {
-        var r = _actors.Processes.Requests; var (first, heap, last) = r.Waiting; int waiting = first + heap + last; bool skips = !main && (Maps.VisibleHoles & 0x2a00002600) != 0;
-        return (main ? waiting < 1 : r.HighestPriority is { } p ? p < -1 : waiting < 1) & World.AreModelsReady(main, skips);
+        // on the way down through some chasms it does not wait for forest and graphics
+        var r = Work; bool done = main ? r.Waiting < 1 && !r.Creates : r.Highest is { } p ? p < -1 : r.Waiting < 1; if (!main && (Maps.VisibleHoles & 0x2a00002600) != 0) return done;
+        return (!main || World.AreModelsReady) & (Forest is < 0 or > 2 || World.IsForestLoaded(Forest)) & World.AreGraphicsReady & done;
     }
 
     // unloadBanc (0x7101956a3c), and what the thread does then (0x710195d708)
     private bool UnloadMaps(bool down)
     {
-        if (_actors.Processes.Requests.WaitingDeletes != 0 ) return false; if (Forest < 0) { if (!World.IsForestGone(~Forest)) return false; Forest = 3; }
+        if (Work.Deletes) return false; if (Forest < 0) { if (!World.IsForestGone(~Forest)) return false; Forest = 3; }
         DropBodies(down); Forest = down ? 1 : 0; World.LoadForest(Forest);
         if (!_banc.RequestUnload(() => { _banc.DestroyOwn(Goes); _banc.DestroyShared(0, Goes); if (!down) _banc.DestroyShared(2); })) return false; Set(MapFlags.IsFreeing); return true;
         // the squares of the field that the player goes to are there already
@@ -153,8 +157,9 @@ public sealed partial class BancLoadMgr
     // unloadActors (0x710195690c). True: nothing is being made any more
     private bool UnloadActors(bool down)
     {
+        bool creates = Work.Creates;
         foreach (var a in _actors.Processes.All.OfType<ActorBase>().ToArray()) if (!a.IsDeleting) Leave(a, down);
-        return Around?.IsFinished != false && _actors.PreActors.IsFinishedTurnToActor;
+        return !creates && Around?.IsFinished != false && _actors.PreActors.IsFinishedTurnToActor;
     }
     // 0x710195d2d4
     private void Leave(ActorBase a, bool down)

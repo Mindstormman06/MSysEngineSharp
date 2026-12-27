@@ -74,8 +74,8 @@ internal static class StepCheck
                     case "around": _around.Flags = (PlacementFlags)Hex(w[2]); _around.State = int.Parse(w[3]); sequence.Map = w[1] == "-1" ? null : _maps[int.Parse(w[1])]; sequence.TraverseBasePos = new(Bits(w[4]), Bits(w[5]), Bits(w[6])); break;
                     case "waiting":
                         {
-                            _around.Flags = (PlacementFlags)Hex(w[1]); _around.State = int.Parse(w[2]); var actors = (system.Modules[ActorModule.Slot].Module as ActorModule)!.Actors!; var q = actors.Processes.Requests; int[] n = [.. w.Skip(3).Take(6).Select(int.Parse)];
-                            var rings = (Array)Field(q, "_rings"); Fill(rings.GetValue(0)!, n[0]); Fill(Field(q, "_heap"), n[1]); Fill(rings.GetValue(1)!, n[2]); Fill(Field(q, "_deletes"), n[3]); q.AskForCheck(n[4], n[5]); var maps = (system.Modules[BancModule.Slot].Module as BancModule)!.Maps!;
+                            _around.Flags = (PlacementFlags)Hex(w[1]); _around.State = int.Parse(w[2]); var actors = (system.Modules[ActorModule.Slot].Module as ActorModule)!.Actors!; var q = actors.Processes; int[] n = [.. w.Skip(3).Take(6).Select(int.Parse)];
+                            var lists = (Array)Field(q, "_requests"); Fill(lists.GetValue(0)!, n[0]); Fill(lists.GetValue(1)!, n[1]); Fill(Field(q, "_again"), n[2]); Fill(Field(q, "_deleting"), n[3]); q.Requests.AskForCheck(n[4], n[5]); var maps = (system.Modules[BancModule.Slot].Module as BancModule)!.Maps!;
                             for (int i = 0; i < 3; i++) { maps.Entities[i].State = (MSysEngineSharp.Maps.MapState)(w[9 + i][0] - '0'); maps.Entities[i].IsBound = w[9 + i][1] == '1'; } break;
                         }
                     case "own":
@@ -125,7 +125,7 @@ internal static class StepCheck
             static ByamlNode Vector(string[] p) { var n = ByamlNode.Dictionary(); for (int i = 0; i < 3; i++) n.AsDictionary["XYZ"[i].ToString()] = new(ByamlNodeType.Float, Bits(p[i])); return n; }
         }
         static object Field(object o, string name) => o.GetType().GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(o)!;
-        static void Fill(object list, int n) { var t = list.GetType(); t.GetMethod("Clear")!.Invoke(list, null); var add = t.GetMethod("Enqueue") ?? t.GetMethod("Add")!; for (; n > 0; n--) add.Invoke(list, [null]); }
+        static void Fill(object list, int n) { if (list is LinkedList<MSysEngineSharp.Processes.BaseProc> l) { l.Clear(); for (; n > 0; n--) l.AddLast((MSysEngineSharp.Processes.BaseProc)null!); return; } var t = list.GetType(); t.GetMethod("Clear")!.Invoke(list, null); var add = t.GetMethod("Enqueue") ?? t.GetMethod("Add")!; for (; n > 0; n--) add.Invoke(list, [null]); }
         string World()
         {
             var e = sequence.Events; var at = sequence.TraverseBasePos; if (sequence.Map == null && sequence.MapPath.Length == 0) sequence.MapPath = "map";

@@ -42,9 +42,13 @@ public class MapWorld(ActorMgr actors)
     public virtual bool IsTerrainLoaded(Vector3 at, bool main) => Missing("terrain that loads", true);
     /// <summary>IsTerrainSystemStable (0x7101956e08).</summary>
     public virtual bool IsTerrainStable(Vector3 at) => Missing("terrain that loads", true);
-    /// <summary>In isFinishedLoadingActors (0x7101956cc4): the forest, the caves, and going up also the models of the PreActors.</summary>
-    /// <param name="main">For the main field. Otherwise for the depths.</param><param name="skipsSurroundings">On the way down through some chasms the exe does not wait for forest and caves.</param>
-    public virtual bool AreModelsReady(bool main, bool skipsSurroundings) => Missing("models, forest and caves that load", true);
+    /// <summary>In isFinishedLoadingActors (0x7101956cc4), going up: no model of a PreActor still loads or waits to be put together (PreActorRenderer, 0x7100922e20).</summary>
+    public virtual bool AreModelsReady => Missing("models that load", true);
+    /// <summary>The same place: the forest is loaded (0x7101959a50). It is only asked if there is one that does not go.</summary>
+    /// <param name="forest">As with <see cref="LoadForest"/>.</param>
+    public virtual bool IsForestLoaded(int forest) => Missing("the forest of the other field", true);
+    /// <summary>The same place: the graphics (0x710462e188, +0x138) have done all that they were given (0x7101957f00), or there is none of that.</summary>
+    public virtual bool AreGraphicsReady => Missing("graphics that load", true);
     /// <summary>unloadBanc (0x7101956a3c): the forest that <see cref="ReleaseForest"/> gave up is gone.</summary>
     /// <param name="forest">As with <see cref="LoadForest"/>.</param>
     public virtual bool IsForestGone(int forest) => Missing("the forest of the other field", true);
@@ -54,6 +58,8 @@ public class MapWorld(ActorMgr actors)
     /// <summary>StaticCompoundBodyMgr (component 9): the collision of chasms, skies and caves, for which there is a file of its own.</summary>
     /// <param name="kind">"DeepHole", "Sky", "Castle" or "Cave".</param><param name="name">Of the map.</param><param name="load">Or it is let go.</param>
     public virtual void SetCollision(string kind, string name, bool load) => Missing("the collision of chasms, skies and caves", 0);
+    /// <summary>The same manager, for the questions about it. Null: there is none.</summary>
+    public virtual IMapBodies? Bodies => Missing("the collision of chasms, skies and caves", (IMapBodies?)null);
     /// <summary>The three preloaders at +0x130, +0x1428 and +0x27b8: a list of things to load ahead of time is wanted now, or not any more. The exe reads the list, loads what is in it bit by bit on two threads, and keeps it.</summary>
     public virtual void Preload(Bundle bundle, bool load) => Missing("files that are loaded ahead of time", 0);
     /// <summary>TryEmitHideUnloadXLink (0x7101956560): the mist that hides that the other field is being loaded. False: there is none, and nothing waits for it.</summary>

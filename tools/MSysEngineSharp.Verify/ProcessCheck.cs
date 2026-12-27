@@ -115,9 +115,9 @@ class ProcessCheck
         if (v[11] != "-") { if (!_places.TryGetValue(v[11], out var d)) _places[v[11]] = d = new() { IsReserved = true }; if (d.Process == null) place = new(d, Handle(int.Parse(v[12])).Unit); }
         var arg = new ProcessArg { Linked = place, Name = "P" + v[0], HeapSize = 0x1000, StartsAsleep = v[4] == "1", Parent = Held(v[6]), Dependent = Held(v[7]), MakeHeap = (p, size) => { _out.Add($"heap {size}"); return v[3] == "1" ? null : new(p.Name, size); } };
         var unit = v[8] == "-" ? null : Handle(int.Parse(v[8])).Unit;
-        var r = new ProcessCreateRequest(a => { if (v[5] == "1") { _out.Add("factory none"); return null; } return new Proc(this, a, v[9], v[10]); }, arg)
+        var r = new ProcessCreateRequest(a => { if (v[5] == "1") { _out.Add("factory none"); AtWork(); return null; } return new Proc(this, a, v[9], v[10]); }, arg)
         {
-            Unit = unit, Priority = int.Parse(v[2]), Created = (p, ok) => _out.Add($"created {No(p)} {Bit(ok)}"), NotCreated = () => _out.Add("not created"), Discard = _ => _out.Add("factory delete"),
+            Unit = unit, Priority = int.Parse(v[2]), Created = (p, ok) => { _out.Add($"created {No(p)} {Bit(ok)}"); AtWork(); }, NotCreated = () => { _out.Add("not created"); AtWork(); }, Discard = _ => _out.Add("factory delete"),
             GetPriority = () => { int p = Answer() * 3 % 7; _out.Add($"priority {p}"); return p; }, Freed = () => { if (v[1] != "direct") _out.Add("request freed"); },
         };
         if (v[1] == "direct") { _out.Add($"gives {No(_m.Create(r))}"); r.Dispose(); } else Result(_m.Requests.Create(r, (ProcessQueueKind)int.Parse(v[1])));
@@ -125,7 +125,7 @@ class ProcessCheck
 
     void Graph(int[] v)
     {
-        _m.Graph.Clear(); int end = _m.RegisterJobs(v[0], v[1] != 0, Live(v[2]) && _procs[v[2]].Jobs[v[3], v[4]] != null ? _procs[v[2]] : null, v[3], v[4], part: (GraphPart)v[5], split: v[6]); _out.Add($"end {end}");
+        _m.Graph.Clear(); int end = _m.RegisterJobs(v[0], v[1] != 0, (v[0] >> v[3] & 1) != 0 && Live(v[2]) && _procs[v[2]].Jobs[v[3], v[4]] != null ? _procs[v[2]] : null, v[3], v[4], part: (GraphPart)v[5], split: v[6]); _out.Add($"end {end}");
         foreach (var j in _m.Graph.Jobs) _out.Add($"node {j.Id} {(_names.TryGetValue(j.Job, out var n) ? n : j.Job.Name == "group 254.254" ? "end" : j.Job.Name.Replace("group ", "g").Replace("shared ", "s"))} {j.Priority:x} {j.Count} {j.Kind} {j.CoreBits:x} {j.Tag}");
         _out.Add("edges" + string.Concat(_m.Graph.Dependencies.Select(d => $" {d.Parent}>{d.Dependent}")));
     }
@@ -155,6 +155,10 @@ class ProcessCheck
             case "clear": Result(Handle(N(0)).Clear(v[1] == "1")); break;
             case "clearFailed": if (Handle(N(0)).Unit is { } u) Result(u.ClearFailure()); break;
             case "acquire": var h = Handle(N(0)); if (h.Unit?.Status == UnitStatus.Success) _out.Add($"acquired {No(h.Acquire(v[1] == "1"))}"); break;
+            case "before":
+                if (Live(N(0)) && Live(N(1))) { BaseProc x = _procs[N(0)], y = _procs[N(1)]; _out.Add($"before {Bit(_m.IsDependent(x, y))} {Bit(_m.IsDependent(y, x))} {Bit(_m.IsBefore(x, y))} {Bit(_m.HasDependencyRequest(x, y))} {Bit(_m.HasDependencyRequest(y, x))}"); } break;
+            case "status": var ask = Handle(N(0)); _out.Add($"status {Bit(ask.IsInUse)} {Bit(ask.IsCreating)} {Bit(ask.IsSuccess)} {Bit(ask.IsFailure)} {Bit(ask.IsCancelled)}"); break;
+            case "letHandle": if (v[1] == "1") Handle(N(0)).Cancel(); else Handle(N(0)).ClearOnFailure(); break;
             case "graph": Graph([.. v.Select(int.Parse)]); break;
             case "physics": int pi = N(0); _actor.PhysicsProcess = (Live(pi) && _procs[pi].Jobs[N(1), N(2)] != null ? _procs[pi] : null, N(1), N(2)); break;
             case "skip": _actor.SkipsSleepJobs = v[0] == "1"; break;
@@ -174,6 +178,7 @@ class ProcessCheck
     }
 
     protected void Say(string k, string v) { if (_shown.GetValueOrDefault(k, "") != v) _out.Add($"= {k} {v}"); _shown[k] = v; }
+    void AtWork() => _out.Add($"at work {_m.Requests.HighestPriority ?? int.MinValue}");
     protected virtual void Show()
     {
         static string L<T>(IEnumerable<T> v) => $"[{string.Join(' ', v)}]"; string U(ProcessUnit? u) => u == null ? "-" : _m.Units.Select((x, i) => (x, i)).First(t => t.x == u).i.ToString(); IEnumerable<int> P(IEnumerable<BaseProc> l) => l.Select(p => No(p));
@@ -183,6 +188,7 @@ class ProcessCheck
         Say("asleep", L(_m.SleepJobs.Select(l => _names[l.Job][1..]))); Say("dependencies", string.Join(' ', _m.Dependencies.Select(d => $"{No(d.A)}>{No(d.B)}"))); Say("frame", $"{_m.Frame} count {_m.Count} calc {_actor.CalcFrame} {_actor.PreviousCalcFrame}");
         var w = _m.Requests.Waiting; Say("queue", $"delete {_m.Requests.WaitingDeletes} create {w.First} {w.Priority} {w.Last}"); Say("units", string.Join(' ', _m.Units.Select(u => $"{(int)u.Status}.{u.Error:x}:{No(u.Process)}"))); Say("handles", string.Join(' ', _handles.Select(h => $"{h.Key}:{U(h.Value.Unit)}")));
         foreach (var (i, l) in _links) Say($"l{i}", $"{l.Id} 0 {l.AvoidDelete}");
+        if (GetType() == typeof(ProcessCheck)) Say("busy", $"{Bit(_m.HasNoRequests)}{Bit(_m.IsDeleting)}{Bit(_m.IsCreating)}{Bit(_m.AllDeleteRequestsDone)} of {_m.Requests.WaitingCount} highest {_m.Requests.HighestPriority ?? int.MinValue}");
     }
 
     public static int Run(string[] args) => Run(args, "Processes-1.2.1.txt.gz", "series of requests to processes", (head, s) => new ProcessCheck(head, s));

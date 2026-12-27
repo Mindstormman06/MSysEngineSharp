@@ -11,6 +11,10 @@ PROCESS_LISTS, CLEAR_GRAPH, REGISTER_GRAPH, SUBMIT_SYNC, BASEPROC_WORKER = 0x710
 TRY_ADD, TRY_REMOVE, INC_MASK, DEC_MASK = 0x7100a2c958, 0x7100f517a4, 0x7100aba248, 0x710076f104
 REQUESTS = {'delete': 0x710083aa68, 'sleep': 0x710083ac04, 'wake': 0x7100aedc50, 'pause': 0x7100786948, 'unpause': 0x7100ba9e90, 'reset': 0x71015aa75c, 'push': 0x7102449170, 'release': 0x7100d5b6f0}
 SET_PROC, TAKE_UNIT, CLEAR_UNIT, CLEAR_FAILED, ACQUIRE = 0x710086a288, 0x7100aba3d0, 0x7100ab91a8, 0x7100cdc49c, 0x7100d5b5fc
+IS_DEPENDENT, IS_PARENT, HAS_REQUEST, HANDLE_CLEAR, HANDLE_CANCEL = 0x7100750b88, 0x71007d3c58, 0x710062d880, 0x710067da4c, 0x710119480c
+HANDLE_ASKS = 0x710128ba24, 0x7101240744, 0x7100fc128c, 0x7101116550, 0x710158b5b8       # in use, creating, success, failure, cancelled
+QUEUE_ASKS = 0x7101258ec4, 0x7101959878, 0x71013e61a0, 0x7101994ed0         # no requests, deleting, creating, no request to delete
+PENDING, HIGHEST = 0x7101957ec4, 0x7101959a48
 CONNECT, DISCONNECT, SET_LINK_MASK, LINK_VALID = 0x7100809ecc, 0x71009de880, 0x7101056900, 0x71009ee828
 ALL_DELETED, REQUESTS_EMPTY = 0x7101994ed0, 0x7101258ec4
 FINISH_INIT, FRAME_HEAP, EXP_HEAP = 0x7100d651b0, 0x71007fdcdc, 0x7100ed9578
@@ -30,6 +34,7 @@ ACTOR_JOBS = {a for a, n in JOBS.items() if n in ('StartBaseProc', 'EntryJobsBgG
 class ProcExe(FrameExe):
     LEFT_OUT = FAR_DELETE, PLACEMENT_CALC
     turns = 6       # caller, two workers of gsys, three of the processes
+    asks = False    # whether all is done, after each step, and what the threads are at while something is made. For the series of requests only
     whole = False   # during a whole frame: the actor module does its part
     def run(s):
         s.procs = []; s.proc_no = {}; s.job_no = {}; s.create_threads = {}; s.executors = {}; s.posted = []; s.waiting_new = {}; s.safe = 0; s.paused = []
@@ -124,14 +129,14 @@ class ProcExe(FrameExe):
                 st, pr, iv, of, core, fl = j; l = s.zero(0x40); b = s._job(iv, of, core, (0, i, st, pr)); s.w(l + 0x10, o); u.mem_write(l + 0x20, bytes([pr, pr, fl])); s.w(l + 0x28, b); s.w(o + 0x30 + st * 0x40 + pr * 8, l)
             if n['sleepjob']: iv, of, core = n['sleepjob']; l = s.zero(0x40); s.w(l + 0x10, s._job(iv, of, core, (1, i, 0, 0))); s.w(o + 0x130, l)
             return
-        if k == 0x210: s.log('factory none'); s.ret(0); return
+        if k == 0x210: s.log('factory none'); s.ret(0); s._at_work(); return
         if k in (0x38, 0x40): i = s.proc_no[s.x(0)]; s.dead.add(i); s.log('destroy', i); return
         if k in METHODS_P: return s._method(METHODS_P[k])
         if k in SILENT_P: s.ret(0); return
         if 0x500 <= k < 0x700: s.ret(0x10 if s.safe or s.whole else 0) if k == 0x560 else None; return
         if k == 0x240 + 0x38: s.log('factory delete'); return
-        if k == 0x700: s.log('created', s.proc_no[s.x(1)] if s.x(1) else -1, s.x(2) & 1); return
-        if k == 0x740: s.log('not created'); return
+        if k == 0x700: s.log('created', s.proc_no[s.x(1)] if s.x(1) else -1, s.x(2) & 1); s._at_work(); return
+        if k == 0x740: s.log('not created'); s._at_work(); return
         if k == 0x780: v = s.answer() * 3 % 7; s.log('priority', v); s.ret(v); return
         if k == 0x7c0 + 0x38: s.log('request freed'); return
         if k in (0x718, 0x758, 0x798): return
@@ -208,6 +213,10 @@ class ProcExe(FrameExe):
         elif k == 'acquire':
             h = s._handle(n(0)); u = s.q(h)
             if u and s.i(u) & 0xffff == 3: o = s.call(ACQUIRE, u, n(1), 0); s.w(h, 0); s.log('acquired', s.proc_no[o] if o else -1)
+        elif k == 'before':     # two processes: what runs before what
+            if s.live(n(0)) and s.live(n(1)): p, o = s.procs[n(0)], s.procs[n(1)]; s.log('before', *(s.call(f, *x) & 1 for f, x in ((IS_DEPENDENT, (p, o)), (IS_DEPENDENT, (o, p)), (IS_PARENT, (o, p)), (HAS_REQUEST, (p, o)), (HAS_REQUEST, (o, p)))))
+        elif k == 'status': s.log('status', *(s.call(f, s._handle(n(0))) & 1 for f in HANDLE_ASKS))
+        elif k == 'letHandle': s.call(HANDLE_CANCEL if n(1) else HANDLE_CLEAR, s._handle(n(0)))
         elif k == 'graph': s.graph_step(v)
         elif k == 'run': s.run_graph(v[0])
         elif k == 'frame': s.whole_frame(v[0])
@@ -241,12 +250,14 @@ class ProcExe(FrameExe):
         if how == 'direct': o = s.call(FROM_REQUEST, s.mgr, r); s.log('gives', s.proc_no[o] if o else -1); s.call(ARG_END, r + 0x18)
         else: s.log('r', s.call(REQUEST_CREATE, s.queue_mgr, r, int(how)) & 1)
     def _begin(s, r): s.creating = {**s.requests[r], 'no': len(s.procs)}; s.waiting_heap = s.creating['noheap']
+    def _highest(s): q = s.queue_mgr; return max([s.i(s.q(s.q(q + 8) + 8 * i) + 0x158) for i in range(s.i(q))])
+    def _at_work(s): s.log('at work', s._highest()) if s.asks else None
     def run_threads(s):
         """The threads for creating and deleting take their messages, in the order in which they were sent."""
         while s.posted: t, m = s.posted.pop(0); s.log('thread', s.create_threads[t]); s.call(CREATE_THREAD_CALC, t, m)
     def graph_step(s, v):
-        """stages, sleep jobs, process (-1: none), stage and priority of its job, mode, split. The exe reads from address 0 if the process has no job there."""
-        mask, sleep, p, st, pr, mode, split = map(int, v); o = s.procs[p] if p >= 0 and s.live(p) and s.q(s.procs[p] + 0x30 + st * 0x40 + pr * 8) else 0; info = s.zero(0x40); s.call(CLEAR_GRAPH, s.mgr)
+        """stages, sleep jobs, process (-1: none), stage and priority of its job, mode, split. The exe reads from address 0 if the process has no job there, and takes an old number if the stage of the job is not in the graph."""
+        mask, sleep, p, st, pr, mode, split = map(int, v); o = s.procs[p] if p >= 0 and mask >> st & 1 and s.live(p) and s.q(s.procs[p] + 0x30 + st * 0x40 + pr * 8) else 0; info = s.zero(0x40); s.call(CLEAR_GRAPH, s.mgr)
         u = s.u; u.reg_write(UC_ARM64_REG_SP, STACK + 0x1fe000); s.sp_args = struct.pack('<iII', -1, mode, split)
         r = s.call_stack(REGISTER_GRAPH, [s.mgr, info, mask, sleep, o, st, pr, 0xffffffff], [mode, split]); s.log('end', r & 0xffff); g = s.q(s.q(s.mgr + 0x80))
         base = {s.q(s.mgr + 0x88 + 0x40 * a + 8 * b): 'g%d.%d' % (a, b) for a in range(4) for b in range(8)}; base[s.q(s.mgr + 0x188)] = 'end'
@@ -290,6 +301,7 @@ class ProcExe(FrameExe):
         pool = s.q(0x7104722238); now['units'] = ' '.join('%d.%x:%s' % (s.i(pool + 0x30 * i) & 0xffff, s.i(pool + 0x30 * i) >> 16 & 0xffff, s.no(s.q(pool + 0x30 * i + 8))) for i in range(s.sizes[4]))
         now['handles'] = ' '.join('%d:%s' % (i, s.unit(s.q(h))) for i, h in sorted(s.handles.items()))
         for i, l in sorted((k, v) for k, v in s.links.items() if k != 'parent'): now['l%d' % i] = '%d %d %d' % (s.i(l + 0x10), s.b(l + 0x15), s.b(l + 0x16))
+        if s.asks: now['busy'] = '%d%d%d%d of %d highest %d' % (*(s.call(f, m) & 1 for f in QUEUE_ASKS), s.call(PENDING, m) & 0xffffffff, (s.call(HIGHEST, m) & 0xffffffff ^ 0x80000000) - 0x80000000)
         for k, v in now.items():
             if s.shown.get(k, '') != v: s.log('=', k, v)
         s.shown = now

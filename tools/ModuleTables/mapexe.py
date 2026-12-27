@@ -12,10 +12,11 @@ CTOR, SETUP, UPDATE, FINISH, ON_THREAD = A(0x130227c), A(0xed3214), A(0xb12044),
 G = {n: A(0x4600000 + x) for n, x in dict(module=0x2fce0, data=0x2e3d8, place=0x2f748, pre=0x2e3c8, actors=0x2e3f8, procs=0x2ded8, events=0x2e3e8, world=0x2e148, vfr=0x2df08, caves=0x30030, forest=0x30028, tera=0x2efb0, culling=0x302e0,
      cull2=0x2f668, compose=0x2e188, reset=0x2f3a0, system=0x2fd48, pool=0x2f290, size=0x2f298, rails=0x31648, areas=0x31658).items()}
 NOTHING = [A(x) for x in (0xb1b3e4, 0xb1c280, 0x1955dec, 0x1956668, 0xbbcbc4 - 0, 0xbbcc34, 0xd7427c, 0x1054b28, 0x19568b8, 0xb232c4, 0x1956f4c, 0x7b6734, 0x1957d70, 0x1959800, 0x1959814, 0x1956c80, 0x1956e4c, 0x8cb22c, 0x8cb504, 0xb92780,
-           0x1156f34, 0x936ebc, 0xb22298, 0xc514fc, 0xc52800, 0xc528f0, 0x823060, 0x19597e8, 0x1955c40, 0x1959754, 0x1156b98, 0x1957ec4, 0x13e61a0, 0x1959878, 0x1955f80, 0x76f8f0, 0x91ee94, 0x91fcf0, 0xab91a8)]
+           0x1156f34, 0x936ebc, 0xb22298, 0xc514fc, 0xc52800, 0xc528f0, 0x823060, 0x19597e8, 0x1955c40, 0x1959754, 0x1156b98, 0x1955f80, 0x76f8f0, 0x91ee94, 0x91fcf0, 0xab91a8)]
 PREFABS = ['A.bcett.json', 'Sub/B_Set.bcett.json', 'NoDot', 'Dots.in.it', 'L' * 134 + '.bcett.json', 'M' * 120 + '.bcett.json']
 ENTITIES, SIZE, PLACE, NO_SET, NAN = 1011, 0xf200, 0x2e0, -0x80000000, float('nan')
 BOOLS = ExtendSky, Forced, Counter = 0, 0xa10acec0, 0x363a3b6e
+UNIT, BODY, COVER = 0x85e858, 0x827b44, 0x8274d8       # StaticCompoundBodyMgr: isUnitLoaded, isStaticCompoundLoaded, isContainedByValidStaticCompound
 AREAS = ['Banc/%s/StaticGameDataArea/%s.staticgamedataarea.byml' % (f, f) for f in ('MainField', 'MinusField')]
 S0 = UC_ARM64_REG_S0
 fb = lambda f: struct.unpack('<I', struct.pack('<f', f))[0]
@@ -41,8 +42,13 @@ class MapExe:
         on(0xbbcbc4, place)
         def body(on): n = name(1); (None if (n in s.bodies) == on else say('body %s %s' % ('+' if on else '-', n))); (s.bodies.add if on else s.bodies.discard)(n); ret()      # asked for again in each frame
         on(0xb1aba4, lambda: body(True)); on(0xb233ec, lambda: body(False)); on(0xb2361c, lambda: ret(s.obj))
+        on(UNIT, lambda: ret(s.bodies_say[0])); on(BODY, lambda: ret(s.bodies_say[1]))
+        def covered(): l = x(2); a, cap, first, n = struct.unpack('<QiiI', u.mem_read(l, 20)); s.covered = ','.join(r.cstr(r.q(a + 8 * ((first + i) % cap))) for i in range(n)) or 'none'; ret(s.bodies_say[2])
+        on(COVER, covered); on(0x6a71f8, lambda: ret(s.m))         # SceneModule::getComponent<BancLoadMgr>
         on(0x106c214, lambda: (say('roads'), ret()))
-        on(0x1956b40, lambda: ret(s.answer('terrain'))); on(0x1956e08, lambda: ret(s.answer('stable'))); on(0x1959a50, lambda: ret(s.answer('actors'))); on(0x922e20, lambda: ret(1 - s.answer('actors'))); on(0x1959a48, lambda: ret(-0x80000000))
+        on(0x1956b40, lambda: ret(s.answer('terrain'))); on(0x1956e08, lambda: ret(s.answer('stable'))); on(0x1959a50, lambda: ret(s.answer('actors'))); on(0x922e20, lambda: ret(1 - s.answer('models')))
+        on(0x1957f00, lambda: ret(s.answer('draws')))
+        on(0x1959a48, lambda: ret(s.v['answers'].get('highest', -0x80000000) & 0xffffffff)); on(0x1957ec4, lambda: ret(s.v['answers'].get('waits', 0))); on(0x13e61a0, lambda: ret(s.v['answers'].get('makes', 0))); on(0x1959878, lambda: ret(s.v['answers'].get('deletes', 0)))
         on(0x115f4c4, lambda: ret(s.answer('forest'))); on(0x1156b2c, lambda: ret(1)); on(0x1959858, lambda: ret(1)); on(0x74adbc, lambda: ret(1)); on(0x995af8, lambda: ret(1)); on(0x2461160, lambda: ret(1))
         def unload():
             m = s.module
@@ -114,6 +120,7 @@ class MapExe:
         md = s.module = s.cell('module', 0x300); s.w(md + 0x28, d); W(md + 0x140, 'I', ENTITIES); s.entities = r.put(b'\0' * PLACE * ENTITIES); s.w(md + 0x148, s.entities); W(md + 0x250, 'I', 8); s.dump = r.put(b'\0' * 0x100)
         for k in range(ENTITIES): e = s.E(k); s.w(e + 0x28, s.dump); s.w(e + 0x138, s.dump); W(e + 0x278, 'i', NO_SET); s.w(e + 0x288, 0xffffffffffffffff)
         for n in ('procs', 'events', 'world', 'vfr', 'caves', 'forest', 'compose', 'system', 'cull2', 'reset'): setattr(s, n, s.cell(n, 0x600))
+        g = r.put(bytes(0x100)); W(g + 8, 'B', 1); s.w(s.compose + 0x138, g)
         ar = s.cell('areas', 0x1000)
         for k, b in enumerate(s.areas): root = struct.unpack_from('<I', b, 12)[0]; s.w(ar + 0x988 + 16 * k, r.put(b)); W(ar + 0x990 + 16 * k, 'IB', root, b[root] if root else 0)
         s.noted = {}; s.parts = {}; s.ids = {}; s.frames = 0
@@ -174,13 +181,16 @@ class MapExe:
             if n[0] >= 8: W(p + 0x98, 'I', n[4]); a = s.actor('d', n[5], False) if n[5] >= 0 else 0; s.w(p + 0x20, a | (n[6] if a else 0))
         elif k == 'B':      # the start, as the sequence has it (0x710128db44)
             s.log.clear(); at = r.put(struct.pack('<4I', *[v & 0xffffffff for v in n], 0)); below = r.call(A(0x128dc1c), s.m, at) & 1; r.call(A(0xb12aa0), s.m, below ^ 1, 1, r.put(struct.pack('<4f', NAN, 0, 0, 0)), 0); s.asked += sorted('start ' + x for x in s.log); s.log.clear()
+        elif k == 'X':      # the forest goes, for the sequence. Which one is there is made up
+            W(s.m + 0xed40, 'b', n[0]); r.call(A(0x11fbe80), s.m); s.asked.append('forest %d' % struct.unpack('b', bytes(s.u.mem_read(s.m + 0xed40, 1))))
+        elif k == 'Y': s.v['answers']['forest'] = n[0]; s.asked.append('gone %d %d' % (r.call(A(0x115f468), s.m) & 1, *struct.unpack('b', bytes(s.u.mem_read(s.m + 0xed40, 1)))))
         elif k == 'W': r.call(A(0xb1fa00), s.m, r.put(struct.pack('<4f', NAN, 0, 0, 0)))
     def frame(s, v):
         r = s.r; W = s.W; s.v = v; s.log.clear(); W(s.m + 0xed20, '3f', *(v['base'] or (NAN, 0, 0))); W(s.pause, 'I', v['paused']); W(s.flags + 0x16, 'B', s.extend in v['bools']); W(s.flags + 0x18 + 0x16, 'B', Forced in v['bools']); W(s.ints + 0x1c, 'i', v['counter']); W(s.vfr + 8, 'f', v['dt'])
         W(s.place + 0x11c, 'I', 0); h = v['answers'].get('hides', 2)
         if h == 2: s.w(r.q(G['culling']), 0)
         else: s.w(r.q(G['culling']), s.hide); W(s.hide + 0x18, 'I', 0x202 if h else 0)
-        r.call(UPDATE, s.m, s.pause); return '\n'.join(sorted(s.log) + s.state())      # within a frame the order between different things says nothing
+        r.call(UPDATE, s.m, s.pause); return '\n'.join(sorted(s.log) + s.state() + (s.ask(v['ask'].split(' ')) if v.get('ask') else []))      # within a frame the order between different things says nothing
     def state(s):
         r = s.r; m = s.m; mem = s.u.mem_read; o = ['asked ' + x for x in s.asked]; s.asked = []; fl = r.i(m + 0xed30) & 0xffffffff; I = lambda a: r.i(m + a)
         o.append('is %08x %d %d %d %d %d %d %d %016x %016x %08x' % (fl, r.b(m + 0xed2c), I(0xc2a0), I(0xc2a4), I(0xc2a8), I(0xc2ac), I(0xc2c0), struct.unpack('<b', mem(m + 0xf03d, 1))[0], r.q(m + 0xc2f0), r.q(m + 0xc2e8), I(0xc498) & 0xffffffff))
@@ -198,4 +208,17 @@ class MapExe:
         if s.ids: q = r.q(m + 0xebe0); o.append('dungeon %s %s' % (''.join('%d' % (r.q(m + 0xebc0 + 8 * i) != 0) for i in range(4)), ' '.join('%d:%x' % (s.parts[p][0], r.i(p + 0x98) & 0xffffffff) for p in (r.q(q + 8 * ((I(0xebec) + i) % 32)) for i in range(I(0xebf0))))))
         if s.merged: o.append('parts ' + ' '.join('%d' % (r.i(p + 0x98) & 1) for i in sorted(s.merged) for p in s.merged[i]))
         return o
+    # ---- questions about the maps, which do not change anything
+    def ask(s, q):
+        """where, the place of an actor, its map, dynamic, how it is looked for, and what the collision says: is there any, its unit, its body, ground at the place, bit of a change, strict; then two maps"""
+        r = s.r; m = s.m; W = s.W; q = [struct.unpack('<f', struct.pack('<I', int(x, 16)))[0] for x in q[:6]] + [int(x) for x in q[6:]]; o = []; md = s.module; d = r.q(md + 0x28); W(d + 0x164, 'I', 9)
+        at = r.put(struct.pack('<4f', *q[:3], 0)); text = r.put(bytes(0x200)); b = r.put(struct.pack('<QI4x', text, 0x100)); I = lambda: r.i(b)
+        n = r.put(bytes(32)); r.call(A(0xe64228), m, *[n + 4 * i for i in range(6)]); o.append('progress %d %d %d %d %d %d' % struct.unpack('<6i', s.u.mem_read(n, 24)))
+        s.u.mem_write(text, bytes(0x200)); r.call(A(0xd0b028), m, b, at); path = r.cstr(text); s.u.mem_write(text, bytes(0x200)); r.call(A(0x19594b4), m, b, at); o.append('at %s|%s' % (path, r.cstr(text)))
+        s.u.mem_write(text, bytes(0x200)); k = r.call(A(0x85e388), m, b, q[13]) & 1; o.append('mark %s hole %d' % (r.cstr(text) if k else '-', r.call(A(0x195827c), m, at) & 1))
+        o.append('status %d set %d' % (r.call(A(0x13e614c), md) & 0xffffffff, struct.unpack('<i', struct.pack('<I', r.call(A(0x1955f14), md, q[13]) & 0xffffffff))[0]))
+        o.append('field %d' % (r.call(A(0x1728f80), 1, 0) & 1))
+        p = r.put(bytes(0x100)); W(p + 0x40, '3f', *q[3:6]); W(p + 0x98, 'I', q[7] << 22 | 0x10); W(p + 0x14, 'I', (q[6] & 0x3ff) << 22); W(p + 0x94, 'H', q[8]); a = r.put(bytes(0x400)); W(a + 0x2b4, '3f', *q[:3]); s.w(a + 0x370, p)
+        c = r.q(s.scene + 0x58); old = r.q(c + 72); g = r.put(bytes(0xc00)); s.w(g, s.vt); W(g + 0xb61, 'B', q[12] >> 1); s.w(c + 72, g if q[9] else 0); s.bodies_say = q[10], q[11], q[12] & 1; s.covered = '-'
+        k = r.call(A(0x826de0), m, a, q[14]) & 0xffffffff; s.w(c + 72, old); o.append('pause %d %s' % (k, s.covered)); return o
     def begin(s, path): s.fars = {}; s.merged = {}; s.asked = []; s.made = []; s.prefabs = False; s.make(path); s.hide = s.r.put(b'\0' * 0x100); return s

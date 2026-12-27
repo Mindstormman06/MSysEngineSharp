@@ -185,6 +185,8 @@ public sealed class SequenceNodes(MainSequence sequence, SequenceComponent compo
         Do("SeqExecuteInitializeActorPresenceJudge", n => { if (sequence.Judge is { } j) j.ShowsAll = n.Bool("IsTurnToActorAll"); });
         Do("SeqExecuteSetupBancLoadMgr", _ => { Together(); if (sequence.Map is { } m) Loader?.Setup(m); });
         Do("SeqOneShotFinishSetupBancLoadMgr", _ => Loader?.FinishSetup());
+        _steps["SeqOneShotBancLoadMgrRequestDeleteForestResources"] = new(_ => { if (Loader is not { } l) return false; l.RequestDeleteForest(); return true; });
+        _steps["SeqExecuteBancLoadMgrWaitForDeleteForestResourcesFinished"] = new(null, _ => Loader is not { } l ? false : l.IsForestGone() ? true : null);
         Do("SeqOneShotLoadBancLoadMgr", n =>
         {
             if (Loader is not { } l) return; var at = n.Vector("TraverseBasePos"); sequence.Judge?.SetPosition(0, at); if (n.Bool("IsStopOnSleep")) Together();
@@ -200,14 +202,14 @@ public sealed class SequenceNodes(MainSequence sequence, SequenceComponent compo
         // the exe also waits for models that still load (PreActorRenderer) and for the graphics (0x710462e188, +0x138). Both belong to the library that draws
         _steps["SeqExecuteWaitCreateActor"] = new(n => { n.State = 0; return null; }, n =>
         {
-            if (Around is not { } p || Banc?.Maps is not { } maps) return true; var q = Actors!.Processes.Requests;
-            bool good = p.State == 6 && (p.Flags & PlacementFlags.IsSearching) == 0 && maps.Entities.All(e => !e.IsBusy) && maps.Entities.Any(e => e.IsBound) && (!n.Bool("IsWaitBaseProcRequestEmpty") || q.Waiting == default) && q.Creating == 0;
+            if (Around is not { } p || Banc?.Maps is not { } maps) return true; var q = Actors!.Processes;
+            bool good = p.State == 6 && (p.Flags & PlacementFlags.IsSearching) == 0 && maps.Entities.All(e => !e.IsBusy) && maps.Entities.Any(e => e.IsBound) && (!n.Bool("IsWaitBaseProcRequestEmpty") || q.HasNoRequests) && !q.IsCreating;
             int k = good ? (int)n.State! + 1 : 0; n.State = k; return k > 15 ? true : null;
         });
         _steps["SeqExecuteDeleteAllActor"] = new(n => { if (Actors is { } b) b.IsBlocked = true; Around?.Forbid(true); n.State = false; return null; }, n =>
         {
             if (Actors is not { } a) return true; a.DeleteAll(4); if (Around is { } p && !p.IsFinished && !(bool)n.State!) return null; n.State = true;
-            var q = a.Processes.Requests; return a.HasNoActors && q.Creating == 0 && q.Deleting == 0 && q.WaitingDeletes == 0 && q.Waiting == default ? true : null;
+            var q = a.Processes; return a.HasNoActors && !q.IsCreating && !q.IsDeleting && q.HasNoRequests ? true : null;
         });
         Do("SeqOneShotAfterDeleteAllActor", _ => { if (Actors is { } a) a.IsBlocked = false; Around?.Forbid(false); });
         // the exe also waits for the physics of the map here (BancModule::destroyPlacementGroups)

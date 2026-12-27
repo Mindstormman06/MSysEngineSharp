@@ -26,7 +26,7 @@ sealed class MapCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
         _actors.PreActors.Request = (p, r) => { Say($"make {_names[p]}"); return true; };
         _actors.Around = _around = new(_actors, this, new() { MinX = -5000, MinZ = -4000, MaxX = 5000, MaxZ = 4000, SmallestSquare = 100, PreActors = 100, Found = [1000, 1000, 1000, 1000], AIGroups = 100 }) ; _banc = new(_actors, new Files(this)); _world = new(this, _actors); _load = new(_actors, _banc, _world);
         if (!Scenes.TryGetValue(v[1], out var scene)) Scenes[v[1]] = scene = s.Resources.LoadBancScene(v[1])!; _load.Setup(scene);
-        foreach (var e in v[2].Split(';', StringSplitOptions.RemoveEmptyEntries)) Event(e.Split(' ')); _load.FinishSetup(); _m.Requests.Trace = null;
+        foreach (var e in v[2].Split(';', StringSplitOptions.RemoveEmptyEntries)) Event(e.Split(' ')); _load.FinishSetup(); _m.Requests.Trace = null; _load.WorkForCheck = () => (Ask("highest") is int h and not int.MinValue ? h : null, Ask("waits"), Ask("makes") != 0, Ask("deletes") != 0);
     }
     void Say(string s) => _said.Add(s);
     // the PreActors of the large dungeons, by number, and what is made up about them
@@ -38,7 +38,7 @@ sealed class MapCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
     static string X(float f) => BitConverter.SingleToUInt32Bits(f).ToString("x8");
     static string X(Vector3 v) => $"{X(v.X)} {X(v.Y)} {X(v.Z)}";
     static Vector3? V(string s) => s == "-" ? null : s.Split(' ') is var a ? new(F(a[0]), F(a[1]), F(a[2])) : null;
-    int Ask(string s) => _answers2.GetValueOrDefault(s, 1);
+    int Ask(string s) => s is "makes" or "deletes" or "waits" ? _answers2.GetValueOrDefault(s) : s == "highest" ? _answers2.GetValueOrDefault(s, int.MinValue) : _answers2.GetValueOrDefault(s, 1);
 
     sealed class Actor : ActorBase { public string Id = ""; public bool HasModel; public Actor() : base(null!, null!) { } }
     sealed class Files(MapCheck c) : IMapFiles { public bool Begin(BancEntity map) { c._begun.Add(map); return true; } public MapFileState Poll(BancEntity map, out BancFile? file) { file = null; return MapFileState.Pending; } }
@@ -52,14 +52,14 @@ sealed class MapCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
     {
         public override Vector3? Position => c._at; public override bool IsPaused => c._paused; public override bool GetBool(uint n) => c._bools.Contains(n); public override int GetInt(uint n) => n == 0x363a3b6e ? c._counter : 0; public override float FrameTime => c._dt;
         public override bool? HidesSkies => c.Ask("hides") switch { 0 => false, 1 => true, _ => null }; public override bool IsTerrainLoaded(Vector3 at, bool main) => c.Ask("terrain") != 0; public override bool IsTerrainStable(Vector3 at) => c.Ask("stable") != 0;
-        public override bool AreModelsReady(bool main, bool skips) => skips || c.Ask("actors") != 0; public override bool IsForestGone(int forest) => c.Ask("forest") != 0; public override bool IsSkyReady(Vector3 at) { c.Say("ground " + X(at)); return c.Ask("sky") != 0; }
+        public override bool AreModelsReady => c.Ask("models") != 0; public override bool IsForestLoaded(int forest) => c.Ask("actors") != 0; public override bool AreGraphicsReady => c.Ask("draws") != 0; public override bool IsForestGone(int forest) => c.Ask("forest") != 0; public override bool IsSkyReady(Vector3 at) { c.Say("ground " + X(at)); return c.Ask("sky") != 0; }
         public override void SetCollision(string kind, string name, bool load) { string n = kind.Length == 0 ? name : kind + "/" + name; if (load ? c._bodies.Add(n) : c._bodies.Remove(n)) c.Say($"body {(load ? '+' : '-')} {n}"); } public override void Preload(Bundle b, bool load) => c.Say($"ahead {(load ? '+' : '-')} {(int)b.Kind} {b.Path[(b.Path.IndexOf('_') + 1)..^6]}{(b is { Place: "DeepHole", Index: 41 } ? "'" : "")}"); public override void ReleaseForest() { } public override void LoadForest(int forest) { } public override void SetChanging(bool on) => c._changing = on;
         public override bool ShowMist(Vector3 at) { c.Say("mist?"); if (c.Ask("mist") == 0) return false; c.Say("mist at " + X(at)); return true; } public override bool SeesBelowMist => c.Ask("sees") != 0;
         public override ActorCreateResult RequestFarActor(BancPlacemark sky, ProcessHandle handle) { c.Say($"far {sky.Index} {Path.GetFileName(sky.FarActorPath).Split('.')[0]} {X(FarActorPlace(sky))}"); var r = (ActorCreateResult)c.Ask("far"); if (r == ActorCreateResult.Ok) { handle.TryAcquire(); c._units[sky.Index] = handle.Unit!; } return r; }
         internal override void FadeOut(ActorBase a) => c.Say("fade " + ((Actor)a).Id); internal override void Delete(ActorBase a) => c.Say("delete " + ((Actor)a).Id);
         public override void SetBool(uint hash, bool on) { if (!c._noted.TryGetValue(hash, out bool was) || was != on) c.Say($"flag {hash:x8} {(on ? 1 : 0)}"); c._noted[hash] = on; }
         public override bool IsModelReady(PreActor p) => c._looks[c._ids[p]].Ready; public override bool IsModelWanted(PreActor p) => c._looks[c._ids[p]].Near; public override bool? IsModelShown(PreActor p) => c._looks[c._ids[p]].Shown switch { 0 => false, 1 => true, _ => null };
-        public override bool HasModel(ActorBase a) => ((Actor)a).HasModel; public override bool IsPresent(PreActor p) => !c._absent.Contains(p); public override void LoadRoads() => c.Say("roads");
+        public override IMapBodies? Bodies => c._ground; public override bool HasModel(ActorBase a) => ((Actor)a).HasModel; public override bool IsPresent(PreActor p) => !c._absent.Contains(p); public override void LoadRoads() => c.Say("roads");
     }
 
     TraverseState ITraverseJudge.GetTraverseState(PreActor p, TraverseKind kind) => 0; float ITraverseJudge.GetLoadRadius(PreActor p) => 0; bool ITraverseJudge.ComesBack(PreActor p) => true; bool ITraverseJudge.IsWanted(PreActor p) => true; int ITraverseJudge.PositionCount => 1; Vector3? ITraverseJudge.GetPosition(int i) => null;
@@ -89,6 +89,8 @@ sealed class MapCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
             case "D": { var p = Part(N(0), 0, N(1) != 0 ? _far! : _plain!); ((PreActor?[])_load.FarDungeons)[N(0)] = p; if (N(2) != 0) Part(N(0) + 4, 0, _plain!).Link(p, "Reference"); break; }
             case "N": if (_load.DungeonFrames.Count < 32) _load.AddDungeonFrame(Part(8 + _frames++, (uint)N(0), N(1) != 0 ? _drawn! : _plain!)); break;
             case "O": { int i = N(0); _looks[i] = (N(1) != 0, N(2) != 0, N(3)); if (i < 8) break; var p = _byId[i]; p.Flags = (PreActorFlags)N(4); p.Actor = N(5) < 0 ? null : Make("d", N(5), false); p.ActorMark = p.Actor == null ? 0 : N(6); break; }
+            case "X": typeof(BancLoadMgr).GetProperty("Forest")!.SetValue(_load, N(0)); _load.RequestDeleteForest(); _asked.Add($"forest {_load.Forest}"); break;
+            case "Y": { int now = _answers2["forest"]; _answers2["forest"] = N(0); bool went = _load.IsForestGone(); _answers2["forest"] = now; _asked.Add($"gone {Bit(went)} {_load.Forest}"); break; }
             case "W": _load.UpdateAreas(null); break;
             case "B": { float f(int i) => BitConverter.Int32BitsToSingle(N(i)); bool below = _load.BeginAt(new(f(0), f(1), f(2))); _load.LoadFixed(!below, true, null, FixedLoad.All); Sort([.. _said.Concat(_begun.Select(e => $"load {e.Index} {e.Path}")).Select(x => "start " + x)], _asked); break; }
             case "M": { var p = _parts[(N(0), N(1))] = new(_any!) { Flags = (PreActorFlags)N(2) }; _names[p] = $"p{N(0)}.{N(1)}"; _load.Skies[N(0)].Merged.Add(p); break; }
@@ -112,6 +114,22 @@ sealed class MapCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
         if (_prefabs) { _out.Add($"prefabs {(_load.Prefabs.Any() ? string.Join(' ', _load.Prefabs.Select(p => $"{p.State}.{p.Id}.{p.Slot}")) : "-")} wait {_load.WantedPrefabs}"); _out.Add("places " + string.Join(' ', Enumerable.Range(_load.Scene!.PrefabEntity, 6).Select(i => _banc[i] is { IsBound: true, Transform: { } t } ? Mark(t) : "-"))); }
         if (_ids.Count != 0) _out.Add($"dungeon {string.Concat(_load.FarDungeons.Select(p => p != null ? 1 : 0))} {string.Join(' ', _load.DungeonFrames.Select(p => $"{_ids[p]}:{(uint)p.Flags:x}"))}");
         if (_parts.Count != 0) _out.Add("parts " + string.Join(' ', _parts.OrderBy(p => p.Key).Select(p => (uint)p.Value.Flags & 1)));
+        if (a.Length > 8 && a[8].Length != 0) Question(a[8].Split(' '));
+    }
+    // what is asked about the maps from outside
+    sealed class Bodies(MapCheck c, bool unit, bool body, bool ground, bool left) : IMapBodies
+    {
+        public bool IsUnitLoaded(string name) => unit; public bool IsLoadedFor(PreActor actor) => body; public bool HasLeftField => left;
+        public bool IsCovered(Vector3 at, IReadOnlyList<string> caves) { c._covered = caves.Count == 0 ? "none" : string.Join(',', caves); return ground; }
+    }
+    string _covered = "-"; Bodies? _ground;
+    void Question(string[] q)
+    {
+        Vector3 at = new(F(q[0]), F(q[1]), F(q[2])), place = new(F(q[3]), F(q[4]), F(q[5])); int N(int i) => int.Parse(q[i]); int map = N(13); var g = _load.GetProgress();
+        _out.Add($"progress {g.Fixed} {g.FixedBuilding} {g.FixedAll} {g.Moving} {g.MovingBuilding} {g.MovingAll}"); _out.Add($"at {_load.GetMapPath(at)}|{_load.GetMapName(at)}");
+        _out.Add($"mark {_load.GetPlacemarkName(map) ?? "-"} hole {Bit(_load.IsInDeepHole(at))}"); _out.Add($"status {_banc.Status} set {_banc.GetSet(map)}"); _out.Add($"field {Bit(_load.IsMainFieldLoaded)}");
+        var p = new PreActor(_any!) { Transform = Transform.Identity with { Position = place }, Flags = PreActorFlags.IsMade | (N(7) != 0 ? PreActorFlags.IsDynamic : 0), Judge = (PreActorJudge)((uint)N(6) << 22), TraverseKinds = (uint)N(8) };
+        _covered = "-"; _ground = N(9) != 0 ? new(this, N(10) != 0, N(11) != 0, (N(12) & 1) != 0, N(12) > 1) : null; int pause = (int)_load.GetBodyPause(p, at, N(14) != 0); _out.Add($"pause {pause} {_covered}");
     }
     static string Mark(Matrix34 m) => Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(System.Runtime.InteropServices.MemoryMarshal.AsBytes<Matrix34>([m])))[..8];
     // what is asked for within one frame, sorted: the order between different things says nothing

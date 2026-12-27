@@ -98,6 +98,22 @@ public sealed class ProcessHandle(BaseProcMgr manager)
         Unit = null; return true;
     }
 
+    /// <summary>cancel (0x710119480c): nobody waits for it any more.</summary>
+    public void Cancel() => Clear(true);
+    /// <summary>clearOnFailure (0x710067da4c). The handle lets go of the unit in any case, also of one that has not failed.</summary>
+    public void ClearOnFailure() { Unit?.ClearFailure(); Unit = null; }
+
+    /// <summary>isInUse (0x710128ba24).</summary>
+    public bool IsInUse => Unit is { Status: not UnitStatus.Free };
+    /// <summary>isCreating (0x7101240744).</summary>
+    public bool IsCreating => Unit is { Status: UnitStatus.Taken or UnitStatus.Requested };
+    /// <summary>isSuccess (0x7100fc128c).</summary>
+    public bool IsSuccess => Unit is { Status: UnitStatus.Success };
+    /// <summary>isFailure (0x7101116550).</summary>
+    public bool IsFailure => Unit is { Status: UnitStatus.Failure };
+    /// <summary>isCancelled (0x710158b5b8).</summary>
+    public bool IsCancelled => Unit is { Status: UnitStatus.Deleting or UnitStatus.Abandoned };
+
     /// <summary>The queue had no room for the request.</summary>
     internal void Drop() { Unit?.Cancel(); Unit = null; }
 

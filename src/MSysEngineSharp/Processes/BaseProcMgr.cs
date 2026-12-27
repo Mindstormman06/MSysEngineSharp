@@ -327,6 +327,12 @@ public sealed partial class BaseProcMgr
         p.Unit = null;
     }
 
+    /// <summary>isBaseProcRequestEmpty (0x7101258ec4): nothing is asked of a process that is there. What waits to be made is not looked at.</summary>
+    public bool HasNoRequests => _requests[0].Count == 0 && _requests[1].Count == 0 && _again.Count == 0;
+    /// <summary>isDeleteQueueBusy (0x7101959878): processes go, or a thread was asked to delete some.</summary>
+    public bool IsDeleting => Requests.Deleting != 0 || _deleting.Count != 0;
+    /// <summary>isCreatingBaseProc (0x71013e61a0): a thread was asked to make some.</summary>
+    public bool IsCreating => Requests.Creating != 0;
     /// <summary>isProcessedAllDeleteRequests (0x7101994ed0).</summary>
     public bool AllDeleteRequestsDone => !_requests[0].Concat(_requests[1]).Concat(_again).Any(p => p.Has(ProcessFlags.Delete));
 
@@ -346,8 +352,14 @@ public sealed partial class BaseProcMgr
 
     /// <summary>checkDependencyExists (0x7100d8b2c4).</summary>
     public bool HasDependency(BaseProc a, BaseProc b) => a.DependencyRing.Any(i => _slots[i].A == a && _slots[i].B == b);
-    // checkIsParentRecursive (0x71007d3c58)
-    private bool IsBefore(BaseProc a, BaseProc b) => b.DependencyRing.Any(i => _slots[i].B == b && _slots[i].A is { } x && (x == a || IsBefore(a, x)));
+    /// <summary>checkIsParentRecursive (0x71007d3c58): a runs before b, directly or over others. The same as <see cref="IsDependent"/>, looked for from b.</summary>
+    public bool IsBefore(BaseProc a, BaseProc b) => b.DependencyRing.Any(i => _slots[i].B == b && _slots[i].A is { } x && (x == a || IsBefore(a, x)));
+
+    /// <summary>checkIsDependentRecursive (0x7100750b88): b runs after a, directly or over others.</summary>
+    public bool IsDependent(BaseProc a, BaseProc b) => a.DependencyRing.Any(i => _slots[i].A == a && _slots[i].B is { } x && (x == b || IsDependent(x, b)));
+
+    /// <summary>existsDependencyRequest (0x710062d880): a dependency between the two, in either order, waits to be taken away. One that waits to be added does not count.</summary>
+    public bool HasDependencyRequest(BaseProc a, BaseProc b) => a != b && _dependencyQueue.Any(q => q is { Remove: true, Off: false } && q.Either(a, b));
 
     /// <summary>tryAddDependency (0x7100a2c958): a shall run before b, from the next <see cref="ProcessLists"/> on.</summary>
     public bool TryAddDependency(BaseProc a, BaseProc b)

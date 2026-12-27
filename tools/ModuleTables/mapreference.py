@@ -8,6 +8,7 @@ def murmur3(b):
     h = 0; n = len(b); m = n & ~3
     for k in struct.unpack('<%dI' % (m // 4), b[:m]): h ^= rot(k) * 0x1b873593 & 0xffffffff; h = ((h << 13 | h >> 19) & 0xffffffff) * 5 + 0xe6546b64 & 0xffffffff
     h ^= (rot(int.from_bytes(b[m:], 'little')) * 0x1b873593 & 0xffffffff) ^ n; h = (h ^ h >> 16) * 0x85ebca6b & 0xffffffff; h = (h ^ h >> 13) * 0xc2b2ae35 & 0xffffffff; return h ^ h >> 16
+r_f32 = lambda r, a: struct.unpack('<f', struct.pack('<I', r.i(a) & 0xffffffff))[0]
 f32 = lambda v: struct.unpack('<f', struct.pack('<f', v))[0]
 
 class Walk:
@@ -59,6 +60,8 @@ class Walk:
             for _ in range(g.choice((0, 0, 1, 3))): ev.append('Q %d %d %d' % (g.choice((s.last, g.randint(-2, s.last + 1))), g.random() < 0.8, g.random() < 0.8))
             if g.random() < 0.12: ev.append('G %d %d' % (g.randint(max(-1, s.last - 4), s.last + 1), g.random() < 0.5))
             if g.random() < 0.2: ev.append('I %d' % g.randint(max(-1, s.last - 6), s.last + 1))
+        if g.random() < 0.01: ev.append('X %d' % g.choice((0, 1, 2, 3, -1, -3)))
+        if g.random() < 0.03: ev.append('Y %d' % (g.random() < 0.6))
         if s.dungeon:
             for i in range(4):
                 if not r.q(e.m + 0xebc0 + 8 * i) and g.random() < 0.1: ev.append('D %d %d %d' % (i, g.random() < 0.7, g.random() < 0.7)); s.near[i] = ev[-1][-1] == '1'
@@ -74,6 +77,14 @@ class Walk:
                 if g.random() < 0.15: ev.append('P %d %d %d %d %d %d %d' % (i, n, g.random() < 0.8, g.choice((0, 0, 0, 0, 0x80, 0x100000, 0x400, 0x40000, 0x100)), g.choice((-1, 1, 2, 4, 4, 4, 4, 5, 6, 7, 9)), g.random() < 0.7, g.choice((0, 0, 0, 0, 1, 2))))
         return ev
     def look(s): g = s.g; return g.choice((0, 0x800, 0x200000, 0x200000, 0x200800, 0x200800)) | g.choice((0, 0, 0, 0, 1, 2, 0x80, 0x100, 0x200, 0x400, 0x800000, 0x1000))
+    def question(s):
+        """About a place near where the player is, and an actor that is there and comes from one of the maps (MapExe.ask)."""
+        g = s.g; c = s.e.counts; r = s.e.r; cells = r.i(s.e.m + 0xed10) * r.i(s.e.m + 0xed14); first = [0, c[2] * 2, c[2] * 2 + 2, c[2] * 2 + 2 + cells * 4]; first += [first[3] + c[0] * 2]; first += [first[4] + c[1] * 2]; first += [first[5] + 10]
+        k = g.randrange(7); at = [x + g.gauss(0, 1) * g.choice((0, 5, 200)) for x in s.at]; w = g.choice((0, 0, 20, 34.9, 35.1, 49.9, 50.1, 300)); a = g.uniform(0, 6.2832)
+        if s.field and g.random() < 0.3: i = g.choice((0, 1, 2, 2)); m = g.choice(s.marks[i]); at = [m[j] + g.uniform(-0.05, 1.05) * (m[3 + j] - m[j]) for j in range(3)]
+        if g.random() < 0.15: at[1] = r_f32(r, s.e.m + 0xc520) + g.choice((-20, 20, 0)) + g.choice((0, 0.01, -0.01, 5, -5))
+        near = [at[0] + w * M.math.cos(a), at[1], at[2] + w * M.math.sin(a)]; pick = lambda: g.choice((g.randrange(1011), first[k] + g.choice((0, 0, 1, 5, 9, 40, 80, g.randrange(300)))))
+        return '%s %d %d %d %d %d %d %d %d %d' % (M.hx(*at, *near), g.choice((pick(), 0x3ff)) if g.random() < 0.3 else pick(), g.random() < 0.15, g.choice((1, 1, 0x21, 5)), g.random() < 0.8, g.random() < 0.5, g.random() < 0.5, g.randrange(4), pick(), g.random() < 0.5)
     def frame(s, n):
         g = s.g; e = s.e
         if s.left <= 0: s.place()
@@ -83,9 +94,12 @@ class Walk:
         if g.random() < 0.01: s.base = tuple(x + g.gauss(0, 200) for x in s.goal) if s.base is None else None
         ev = s.events() if n else ['B %d %d %d' % struct.unpack('<3i', struct.pack('<3f', *s.at))] if s.starts else []
         for x in ev: e.event(x)
-        an = {k: int(g.random() < s.yes) for k in ('terrain', 'stable', 'actors', 'forest', 'sky', 'mist', 'sees')}; an['far'] = 0 if g.random() < 0.9 else g.choice((1, 2, 3, 7)); an['hides'] = s.hides
+        an = {k: int(g.random() < s.yes) for k in ('terrain', 'stable', 'actors', 'forest', 'sky', 'mist', 'sees', 'models', 'draws')}; an['far'] = 0 if g.random() < 0.9 else g.choice((1, 2, 3, 7)); an['hides'] = s.hides
+        an['makes'] = int(g.random() > max(s.yes, 0.8)); an['deletes'] = int(g.random() > max(s.yes, 0.8)); an['waits'] = g.choice((1, 3)) if g.random() > max(s.yes, 0.8) else 0
+        if g.random() > max(s.yes, 0.7): an['highest'] = g.choice((-3, -2, -1, 0, 4))
         at = None if g.random() < 0.005 else tuple(map(f32, s.at)); base = s.base and tuple(map(f32, s.base)); v = dict(at=at, base=base, paused=int(g.random() < 0.02), bools=set(s.bools), counter=g.choice((0, 0, 0, -1, 1)) if g.random() < 0.02 else 0, dt=g.choice((1.0, 1.0, 1.5, 30.0)), answers=an)
-        p = lambda q: M.hx(*q) if q else '-'; s.out.append('> %s\t%s\t%d\t%s\t%d\t%s\t%s\t%s' % (p(at), p(base), v['paused'], ','.join('%x' % b for b in sorted(v['bools'])), v['counter'], M.hx(v['dt']), ','.join('%s=%d' % k for k in an.items()), ';'.join(ev)))
+        v['ask'] = s.question() if g.random() < 0.5 else ''
+        p = lambda q: M.hx(*q) if q else '-'; s.out.append('> %s\t%s\t%d\t%s\t%d\t%s\t%s\t%s\t%s' % (p(at), p(base), v['paused'], ','.join('%x' % b for b in sorted(v['bools'])), v['counter'], M.hx(v['dt']), ','.join('%s=%d' % k for k in an.items()), ';'.join(ev), v['ask']))
         s.out.append(e.frame(v))
 def read(romfs, path):
     sys.path.insert(0, M.LIB); from collect import sarc, plain

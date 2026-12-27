@@ -80,7 +80,7 @@ public enum ProcessQueueKind { First, Priority, Last }
 public sealed class ProcessRequestQueue
 {
     private enum Message { Create, Delete, Update }
-    private sealed class Thread(int core) { public readonly int Core = core; public readonly bool[] Asked = new bool[3]; }
+    private sealed class Thread(int core) { public int? At; public readonly int Core = core; public readonly bool[] Asked = new bool[3]; }
 
     private readonly BaseProcMgr _manager; private readonly Thread[] _threads = [.. Enumerable.Range(0, 3).Select(i => new Thread(i))]; private readonly Queue<(Thread, Message)> _messages = [];
     private readonly Queue<ProcessCreateRequest>[] _rings = [new(), new()]; private readonly List<ProcessCreateRequest> _heap = []; private readonly Queue<BaseProc> _deletes = new(); private readonly int _room, _deleteRoom; private bool _update;
@@ -100,6 +100,8 @@ public sealed class ProcessRequestQueue
     public int Creating => _threads.Count(t => t.Asked[(int)Message.Create]);
     public int Deleting => _threads.Count(t => t.Asked[(int)Message.Delete]);
     public int WaitingDeletes => _deletes.Count;
+    /// <summary>getPendingRequestCount (0x7101957ec4): what waits to be made.</summary>
+    public int WaitingCount => _rings[0].Count + _heap.Count + _rings[1].Count;
     public (int First, int Priority, int Last) Waiting => (_rings[0].Count, _heap.Count, _rings[1].Count);
 
     /// <summary>requestCreate (0x7100ab9ebc). False: there is no room.</summary>
@@ -129,8 +131,8 @@ public sealed class ProcessRequestQueue
     /// <summary>What a map does when it goes (0x7101959800, isAIGroupAwaitingCreation): actors of maps that nobody waits for are not made any more.</summary>
     /// <param name="set">Of which set. Null: of any.</param>
     public void CancelMap(int? set = null) { foreach (var r in _rings[0].Concat(_rings[1]).Concat(_heap)) if (r.Unit == null && r.Set is { } s && (set ?? s) == s && r.IsWaiting) r.IsCancelled = true; }
-    /// <summary>0x7101959a48: the highest priority that waits. Null: nothing with a priority does.</summary>
-    public int? HighestPriority => _heap.Count == 0 ? null : _heap[0].Priority;
+    /// <summary>0x7101959a48: the highest priority of what the threads make right now (+0x158 of each). Null: they make nothing. What still waits does not count.</summary>
+    public int? HighestPriority => _threads.Max(t => t.At);
 
     /// <summary>The threads do what they were asked for (calc_, 0x710244a634).</summary>
     public void Run()
@@ -138,7 +140,7 @@ public sealed class ProcessRequestQueue
         while (_messages.TryDequeue(out var next))
         {
             var (t, m) = next; Trace?.Invoke($"thread {t.Core}"); bool asked = t.Asked[(int)m]; t.Asked[(int)m] = false; if (!asked) continue;
-            if (m == Message.Create) { while (!Interrupted(t) && Next() is { } r) _manager.Take(r); if (Interrupted(t)) Send(t, Message.Create); }        // deleting goes first
+            if (m == Message.Create) { while (!Interrupted(t) && Next() is { } r) { t.At = r.Priority; _manager.Take(r); t.At = null; } if (Interrupted(t)) Send(t, Message.Create); }        // deleting goes first
             else if (m == Message.Delete) while (_deletes.TryDequeue(out var p)) _manager.Delete(p);
             else if (_update) { _update = false; foreach (var r in _heap) r.Priority = r.GetPriority?.Invoke() ?? r.Priority; for (int i = 1; i < _heap.Count; i++) Up(i); }
         }

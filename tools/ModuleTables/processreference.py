@@ -60,10 +60,13 @@ def case(e, out, r, length):
         elif k < .94:
             i = r.randrange(5); do(*r.choice([('clear', i, 0), ('clear', i, 1), ('clearFailed', i), ('acquire', i, r.randrange(2)), ('take', i)]))
         elif k < .95: do(*r.choice([('limit', r.choice([-1, -1, 0, 1, 2])), ('batch', r.randrange(2), r.randrange(8), r.choice([1, 2, 3]))]))
+        elif k < .955: do('letHandle', r.randrange(5), r.randrange(2))
         else:
             mode = r.choice([0, 0, 0, 1, 2]); do('graph', r.choice([15, 15, 1, 2, 5, 10, 14]), r.randrange(2), pick(r, n) if r.random() < .5 else -1, r.randrange(4), r.randrange(8), mode, r.randrange(8))
             try: do('run', ''.join(r.choice('001') for _ in range(5)))
             except Hang: return
+        if n and r.random() < .15: do('before', pick(r, n), pick(r, n))
+        if r.random() < .06: do('status', r.randrange(5))
         if r.random() < hurry: do('lists'); do('threads')
 
 # The pauses are DebugPause, which stops the actor module, and ResetGimmick, which does not. No pause of the game stops "Custom_ActorCalc".
@@ -93,7 +96,7 @@ def aimed(e, out, r, kind):
     for _ in range(3): do('lists'); do('threads')
 
 if __name__ == '__main__':
-    P.load_image(sys.argv[1]); R = sys.argv[2]; T, F = table_files(R), romfs_files(R); e = ProcExe(T, **F); e.run(); again = 0; cases = int(sys.argv[4]) if len(sys.argv) > 4 else 3000; r = random.Random(int(sys.argv[5]) if len(sys.argv) > 5 else 3); t = time.time(); out = []
+    P.load_image(sys.argv[1]); R = sys.argv[2]; T, F = table_files(R), romfs_files(R); ProcExe.asks = True; e = ProcExe(T, **F); e.run(); again = 0; cases = int(sys.argv[4]) if len(sys.argv) > 4 else 3000; r = random.Random(int(sys.argv[5]) if len(sys.argv) > 5 else 3); t = time.time(); out = []
     for i in range(cases):
         if i % 20 == 7: aimed(e, out, r, i // 20 % 2)
         elif case(e, out, r, r.choice([10, 40, 80, 150])): e = ProcExe(T, **F); e.run(); again += 1

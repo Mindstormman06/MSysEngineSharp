@@ -44,6 +44,13 @@ public sealed class BancMgr
 
     // ---- asking for maps ----
 
+    /// <summary>getBuildingStatusAsync (0x71013e614c). 1: a map is on the way, in or out. 2: none is, and there are some. 0: there are none.</summary>
+    public int Status => _entities.Any(e => e.IsBusy) ? 1 : _entities.Any(e => e.IsBound) ? 2 : 0;
+    /// <summary>getPreActorSetIndexByBcettIndex (0x7101955f14). <see cref="BancEntity.NoSet"/>: the map is not there. While it is on the way, in or out, the exe says 0.</summary>
+    public int GetSet(int entity) => this[entity] is var e && e.IsBusy ? 0 : e.IsBound ? e.Set : BancEntity.NoSet;
+    /// <summary>getPreActor (0x7100f040b4): an actor of a map by the number that the map gives it. Null also while the map is on the way.</summary>
+    public PreActor? GetPreActor(int entity, ulong hash) => this[entity] is { IsBusy: false } e && e.Actors.GetValueOrDefault(hash) is { } p && p.Has(PreActorFlags.IsMade) ? p : null;
+
     /// <summary>findFreeBancEntity (0x7100b1b104). -1: all are taken.</summary>
     public int FindFree() => Array.FindIndex(_entities, e => e.IsFree);
 
