@@ -223,7 +223,9 @@ Against the exe's own code in an emulator, all without a difference:
 | AI files of the game, each root file and part of the others, with commands, changed blackboard values and frames of different length: every value that a node reads, the order of all calls, and the state of all nodes after each frame. In part of them the settings of the built-in nodes are changed. In half of them some values are shared with other AIs, and change from outside. Expressions that ask the blackboard by name or number are called by themselves in between | 6,619 |
 | Small AI files made by chance, with 1 to 4 nodes that run at once: `Fork`, `Join`, `Alert`, transitions, children. In a longer run 8,000 more. (Six cases in all are left out: the exe itself reads a bad address in them) | 2,771 |
 | Changes of scenes, with components that answer at random, scenes that take a random time to load, pauses and requests at any time. In one of ten the sequence component by itself | 1,500 |
-| Long random series of what the game does with flags, on the game's own list: every getter, setter, struct, expression, reset and frame | 3,000 |
+| Long random series of what the game does with flags, on the game's own list: every getter, setter, struct, expression, reset and frame, for every kind of flag that the list has, and the values that wait for the next frame | 1,500 |
+| The same on 150 small made-up lists: every step of the expressions, broken expressions, arrays in the structs of an array, two flags with one hash, and the start values of all arrays | 1,950 |
+| How many new values each kind of flag takes until the game stops | 2 |
 | The places around a position: a made-up map with random links and groups, positions that jump and walk, actors that fail, all states of the search. Every call and state after each frame | 1,500 |
 | TotK's rules for a place, each asked by itself, with random rows, flags, weather, time and heights. In longer runs 100,000 more | 6,000 |
 | The distances of all actors from the game's tables | 15,369 |

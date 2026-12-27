@@ -1,4 +1,5 @@
 using System.Numerics;
+using MSysEngineSharp.Frame;
 using MSysROMSharp.Byml;
 
 namespace MSysEngineSharp.GameData;
@@ -30,7 +31,7 @@ public sealed record GameDataBoolExp(uint Hash, BoolExpStep[] Steps);
 /// </summary>
 public sealed class GameDataMgr
 {
-    /// <summary>The start of every type's place among the settings: how many new values can wait. -1: as many as there are flags.</summary>
+    /// <summary>The start of every type's place among the settings: how many new values can wait. -1: as many as there are values.</summary>
     private readonly GameDataStore?[] _stores = new GameDataStore?[33];
     private readonly Dictionary<uint, GameDataStruct> _structs = []; private readonly Dictionary<uint, GameDataBoolExp> _exps = [];
 
@@ -39,12 +40,14 @@ public sealed class GameDataMgr
     private static readonly GameDataRules<uint> UIntRules = new() { Same = (a, b) => a == b, Add = (a, b) => unchecked(a + b), Overflows = (a, b) => (ulong)a + b > uint.MaxValue };
     private static readonly GameDataRules<long> Int64Rules = new() { Same = (a, b) => a == b, Add = (a, b) => unchecked(a + b), Overflows = (a, b) => (Int128)a + b > long.MaxValue || (Int128)a + b < long.MinValue };
     private static readonly GameDataRules<ulong> UInt64Rules = new() { Same = (a, b) => a == b, Add = (a, b) => unchecked(a + b), Overflows = (a, b) => (UInt128)a + b > ulong.MaxValue };
-    private static readonly GameDataRules<float> FloatRules = new() { Same = (a, b) => a == b, Add = (a, b) => a + b };
+    private static readonly GameDataRules<float> FloatRules = new() { Same = (a, b) => Fz.F(a) == Fz.F(b), Add = Plus };
+    private static float Plus(float a, float b) => Fz.F(Fz.F(a) + Fz.F(b));
     /// <summary>sead's isWithin: a difference of up to 2^-23 is none.</summary>
     private static bool Near(float a, float b) => a - b is >= -1.1920929e-07f and <= 1.1920929e-07f;
-    private static readonly GameDataRules<Vector2> Vector2Rules = new() { Same = (a, b) => Near(a.X, b.X) && Near(a.Y, b.Y), Add = (a, b) => a + b };
-    private static readonly GameDataRules<Vector3> Vector3Rules = new() { Same = (a, b) => Near(a.X, b.X) && Near(a.Y, b.Y) && Near(a.Z, b.Z), Add = (a, b) => a + b };
-    private static readonly GameDataRules<byte[]> BinaryRules = new() { Same = (_, _) => false, Keep = v => [.. v] };
+    private static readonly GameDataRules<Vector2> Vector2Rules = new() { Same = (a, b) => Near(a.X, b.X) && Near(a.Y, b.Y), Add = (a, b) => new(Plus(a.X, b.X), Plus(a.Y, b.Y)) };
+    private static readonly GameDataRules<Vector3> Vector3Rules = new() { Same = (a, b) => Near(a.X, b.X) && Near(a.Y, b.Y) && Near(a.Z, b.Z), Add = (a, b) => new(Plus(a.X, b.X), Plus(a.Y, b.Y), Plus(a.Z, b.Z)) };
+    /// <summary>A binary has a fixed room (<see cref="GameDataFlag{T}.Room"/>) and a length. The queue has the caller's own bytes, not a copy: they are copied, and compared, in calc.</summary>
+    private static readonly GameDataRules<byte[]> BinaryRules = new() { Same = (a, b) => a.AsSpan().SequenceEqual(b), Take = v => [.. v] };
     /// <summary>Texts are UTF-8 in 16, 32 or 64 bytes, and "W" ones UTF-16 in as many units, each with a 0 at the end.</summary>
     private static GameDataRules<string> Text(int size, bool wide) => new() { Same = (a, b) => a == b, Keep = v => Cut(v, size - 1, wide) };
     private static string Cut(string v, int max, bool wide)
@@ -61,7 +64,7 @@ public sealed class GameDataMgr
 
     /// <summary>initializeGameData (0x7100c3a62c).</summary>
     /// <param name="document">The list, GameData/GameDataList.Product.110.byml in the game.</param>
-    /// <param name="capacity">How many new values can wait for a type, by its number up to 31; -1 for as many as it has flags.</param>
+    /// <param name="capacity">How many new values can wait for a type, by its number; the 64-bit keys are number 32. -1 for as many as it has values, all places of its arrays counted; for the keys that is 1024.</param>
     public GameDataMgr(ByamlDocument document, Func<int, int>? capacity = null)
     {
         var data = document.Root["Data"];
@@ -80,18 +83,18 @@ public sealed class GameDataMgr
         Load(data, GameDataType.UInt64, UInt64Rules, i => i.TryGetU64(out var v) ? v : null);
         LoadBinaries(data, GameDataType.Binary); LoadBinaries(data, GameDataType.BinaryArray);
         LoadKeys(data); LoadStructs(data); LoadExps(data);
-        if (capacity is not null) for (int k = 0; k < 32; k++) if (_stores[k] is { } s) { int c = capacity(k); s.Capacity = c < 0 ? s.Count : c; }
+        if (capacity is not null) for (int k = 0; k < 33; k++) if (_stores[k] is { } s) { int c = capacity(k); s.Capacity = c >= 0 ? c : k == 32 ? 1024 : s.ValueCount; }
 
         static float At(ByamlIter i, int k) => i.TryGetFloatByIndex(k, out var v) ? v : 0;
     }
 
-    private static GameDataFlag<T> Flag<T>(ByamlIter it, T first, T[] values, bool array = false)
+    private static GameDataFlag<T> Flag<T>(ByamlIter it, T first, T[] values, bool array = false, int room = 0)
     {
         it.TryGetU32ByKey("Hash", out uint hash); it.TryGetS32ByKey("ResetTypeValue", out int reset); it.TryGetS32ByKey("SaveFileIndex", out int save); it.TryGetU32ByKey("OriginalSize", out uint size);
         uint[] choices = []; string[] names = [];
         if (it.TryGetIterByKey("Values", out var c)) choices = [.. c.Elements().Select(e => { e.TryGetU64(out var v); return (uint)v; })];
         if (it.TryGetIterByKey("RawValues", out var n)) names = [.. n.Elements().Select(e => e.TryGetString(out var v) ? v : "")];
-        return new() { Hash = hash, ResetType = reset, SaveFileIndex = save, OriginalSize = array ? (int)size : 1, Default = first, Values = values, Choices = choices, ChoiceNames = names };
+        return new() { Hash = hash, ResetType = reset, SaveFileIndex = save, OriginalSize = array ? (int)size : 1, Default = first, Values = values, Room = room, Choices = choices, ChoiceNames = names };
     }
     private void Load<T>(ByamlIter data, GameDataType type, GameDataRules<T> rules, Func<ByamlIter, T?> read) where T : struct => LoadPair(data, type, rules, i => read(i) is { } v ? (true, v) : (false, default));
     private void LoadTexts(ByamlIter data, GameDataType type, GameDataRules<string> rules) => LoadPair(data, type, rules, i => i.TryGetString(out var v) ? (true, rules.Keep(v)) : (false, ""));
@@ -103,11 +106,11 @@ public sealed class GameDataMgr
         {
             var d = it["DefaultValue"]; T[] values;
             if (it.TryGetU32ByKey("Size", out uint size)) { values = new T[size]; Array.Fill(values, read(d).Item2); }                // an enum's: one start value and a size
-            else { values = new T[d.Size]; T last = read(default).Item2; for (int k = 0; k < values.Length; k++) { var (ok, v) = read(d[k]); values[k] = last = ok ? v : last; } }
+            else { values = new T[d.Size]; T last = read(default).Item2; for (int k = 0; k < values.Length; k++) { var (ok, v) = read(d[k]); values[k] = last = ok ? v : last; } if (type is GameDataType.Vector2 or GameDataType.Vector3) Array.Fill(values, values.FirstOrDefault()); }           // so in the exe: the first of the list for all places
             many.Register(Flag(it, values.Length > 0 ? values[0] : read(default).Item2, values, true));
         }
     }
-    /// <summary>The start value of a binary is its size; it is all 0.</summary>
+    /// <summary>"DefaultValue" of a binary is its room. It starts with a length of 0.</summary>
     private void LoadBinaries(ByamlIter data, GameDataType type)
     {
         bool array = type == GameDataType.BinaryArray; var s = new GameDataStore<byte[]>(type, array, BinaryRules); _stores[(int)type] = s;
@@ -115,7 +118,7 @@ public sealed class GameDataMgr
         foreach (var it in list.Elements())
         {
             it.TryGetU32ByKey("DefaultValue", out uint bytes); uint n = 1; if (array) it.TryGetU32ByKey("ArraySize", out n);
-            s.Register(Flag(it, new byte[bytes], [.. Enumerable.Range(0, (int)n).Select(_ => new byte[bytes])], array));
+            s.Register(Flag<byte[]>(it, [], [.. Enumerable.Range(0, (int)n).Select(_ => Array.Empty<byte>())], array, (int)bytes));
         }
     }
     private void LoadKeys(ByamlIter data)
@@ -155,12 +158,16 @@ public sealed class GameDataMgr
 
     public GameDataStore<T> Store<T>(GameDataType type) => (GameDataStore<T>)_stores[type == GameDataType.Bool64bitKey ? 32 : (int)type]!;
 
-    // ---- one flag. The type is the one without "Array"; a flag that is an array is found as well, and an index is only for these.
-    public bool TryGet<T>(GameDataType type, uint hash, out T value, int index = 0) => Store<T>(type + 1).TryGet(hash, index, out value) || Store<T>(type).TryGet(hash, 0, out value);
+    // ---- one flag. The type is the one without "Array". Without an index the flags that are no arrays are looked at first, then the first place of the arrays; with an index the arrays are first, and the index does not matter for the others.
+    public bool TryGet<T>(GameDataType type, uint hash, out T value) => Store<T>(type).TryGet(hash, 0, out value) || Store<T>(type + 1).TryGet(hash, 0, out value);
+    public bool TryGet<T>(GameDataType type, uint hash, int index, out T value) => Store<T>(type + 1).TryGet(hash, index, out value) || Store<T>(type).TryGet(hash, 0, out value);
     /// <summary>The "Direct" getters: with what waits for the next <see cref="Calc"/>.</summary>
-    public bool TryGetDirect<T>(GameDataType type, uint hash, out T value, int index = 0) => Store<T>(type + 1).TryGetDirect(hash, index, out value) || Store<T>(type).TryGetDirect(hash, 0, out value);
-    public bool Set<T>(GameDataType type, uint hash, T value, int index = 0) => Store<T>(type + 1).Set(hash, index, value) || Store<T>(type).Set(hash, 0, value);
-    public bool Add<T>(GameDataType type, uint hash, T value, int index = 0) => Store<T>(type + 1).Add(hash, index, value) || Store<T>(type).Add(hash, 0, value);
+    public bool TryGetDirect<T>(GameDataType type, uint hash, out T value) => Store<T>(type).TryGetDirect(hash, 0, out value) || Store<T>(type + 1).TryGetDirect(hash, 0, out value);
+    public bool TryGetDirect<T>(GameDataType type, uint hash, int index, out T value) => Store<T>(type + 1).TryGetDirect(hash, index, out value) || Store<T>(type).TryGetDirect(hash, 0, out value);
+    public bool Set<T>(GameDataType type, uint hash, T value) => Store<T>(type).Set(hash, 0, value) || Store<T>(type + 1).Set(hash, 0, value);
+    public bool Set<T>(GameDataType type, uint hash, int index, T value) => Store<T>(type + 1).Set(hash, index, value) || Store<T>(type).Set(hash, 0, value);
+    public bool Add<T>(GameDataType type, uint hash, T value) => Store<T>(type).Add(hash, 0, value) || Store<T>(type + 1).Add(hash, 0, value);
+    public bool Add<T>(GameDataType type, uint hash, int index, T value) => Store<T>(type + 1).Add(hash, index, value) || Store<T>(type).Add(hash, 0, value);
 
     public bool GetBool(uint hash) => TryGet(GameDataType.Bool, hash, out bool v) && v;
     public int GetInt(uint hash) => TryGet(GameDataType.Int, hash, out int v) ? v : 0;
@@ -226,16 +233,16 @@ public sealed class GameDataMgr
         var s = exp.Steps; Span<bool> pile = stackalloc bool[32]; int n = 0;
         for (int k = 0; k < s.Length; k++)
         {
-            var (op, v, index) = s[k]; bool next = s[k + 1 < s.Length ? k + 1 : 0].Op == BoolExpOp.EnumValue; uint with = s[k + 1 < s.Length ? k + 1 : 0].Value; uint e;
+            var (op, v, index) = s[k]; bool next = s[k + 1 < s.Length ? k + 1 : 0].Op == BoolExpOp.EnumValue; uint with = s[k + 1 < s.Length ? k + 1 : 0].Value, e; int order;
             switch (op)
             {
-                case BoolExpOp.Bool: if (Read(GameDataType.Bool, v, 0, out bool b)) Push(pile, b); break;
-                case BoolExpOp.BoolArray: if (Read(GameDataType.Bool, v, index, out b)) Push(pile, b); break;
+                case BoolExpOp.Bool: if (First(GameDataType.Bool, v, out bool b)) Push(pile, b); break;
+                case BoolExpOp.BoolArray: if (Place(GameDataType.Bool, v, index, out b)) Push(pile, b); break;
                 case BoolExpOp.BoolExp: if (TryGetBoolExp(v, out b, direct)) Push(pile, b); break;
-                case BoolExpOp.Enum: if (Read(GameDataType.Enum, v, 0, out e) && next) { Push(pile, e == with); k++; } break;
-                case BoolExpOp.EnumArray: if (Read(GameDataType.Enum, v, index, out e) && next) { Push(pile, e == with); k++; } break;
-                case BoolExpOp.EnumAfter or BoolExpOp.EnumBefore: if (next && Read(GameDataType.Enum, v, 0, out e)) { Push(pile, op == BoolExpOp.EnumAfter ? Order(v, e, with) > 0 : Order(v, e, with) < 0); } if (next) k++; break;
-                case BoolExpOp.EnumArrayAfter or BoolExpOp.EnumArrayBefore: if (next && Read(GameDataType.Enum, v, index, out e)) { Push(pile, op == BoolExpOp.EnumArrayAfter ? Order(v, e, with) > 0 : Order(v, e, with) < 0); } if (next) k++; break;
+                case BoolExpOp.Enum: if (First(GameDataType.Enum, v, out e) && next) { Push(pile, e == with); k++; } break;
+                case BoolExpOp.EnumArray: if (Place(GameDataType.Enum, v, index, out e) && next) { Push(pile, e == with); k++; } break;
+                case BoolExpOp.EnumAfter or BoolExpOp.EnumBefore: if (next) { k++; if (Compare(v, with, out order)) Push(pile, op == BoolExpOp.EnumAfter ? order > 0 : order < 0); } break;
+                case BoolExpOp.EnumArrayAfter or BoolExpOp.EnumArrayBefore: if (next) { k++; if (CompareAt(v, index, with, out order)) Push(pile, op == BoolExpOp.EnumArrayAfter ? order > 0 : order < 0); } break;
                 case BoolExpOp.Not: if (n == 0) return false; pile[n - 1] = !pile[n - 1]; break;
                 case BoolExpOp.And or BoolExpOp.Or:
                     if (n < 2) return false;
@@ -245,11 +252,27 @@ public sealed class GameDataMgr
         if (n != 1) return false; value = pile[0]; return true;
 
         void Push(Span<bool> p, bool b) { if (n < 32) p[n++] = b; }
-        bool Read<T>(GameDataType type, uint h, int i, out T x) => direct ? TryGetDirect(type, h, out x, i) : TryGet(type, h, out x, i);
-        int Order(uint h, uint have, uint want)                                                     // 0x71007d7d58: which of the two is first in the list of the enum
+        bool First<T>(GameDataType type, uint h, out T x) => direct ? TryGetDirect(type, h, out x) : TryGet(type, h, out x);
+        bool Place<T>(GameDataType type, uint h, int i, out T x) => direct ? TryGetDirect(type, h, i, out x) : TryGet(type, h, i, out x);
+        bool Compare(uint h, uint want, out int order)
+        {
+            var one = Store<uint>(GameDataType.Enum); var many = Store<uint>(GameDataType.EnumArray); uint waits = 0; order = 0;
+            if (direct && !one.TryGetPending(h, 0, out waits)) many.TryGetPending(h, 0, out waits);
+            if ((one.Find(h) ?? many.Find(h)) is not { } f) return false;
+            order = Order(f, waits != 0 ? waits : f.Values[0], want); return true;
+        }
+        bool CompareAt(uint h, int i, uint want, out int order)                                      // 0x7100877f34, direct 0x71007dd014. Place 0 is only looked for in the flags that are no arrays
+        {
+            var one = Store<uint>(GameDataType.Enum); var many = Store<uint>(GameDataType.EnumArray); uint waits = 0; order = 0;
+            if (direct && !many.TryGetPending(h, i, out waits)) one.TryGetPending(h, 0, out waits);
+            var f = i == 0 ? one.Find(h) : many.Find(h) ?? throw new InvalidOperationException($"An expression compares place {i} of {h:x8}, which is no array of enums. The game reads a bad address here.");
+            if (f is null) return false;
+            order = Order(f, waits != 0 ? waits : f.Values[(uint)i < (uint)f.Values.Length ? i : 0], want); return true;
+        }
+        static int Order(GameDataFlag<uint> f, uint have, uint want)                                // 0x71007d7d58: which of the two is first in the list of the enum
         {
             if (have == want) return 0;
-            foreach (uint c in (Store<uint>(GameDataType.Enum).Find(h) ?? Store<uint>(GameDataType.EnumArray).Find(h))!.Choices) { if (c == have) return 1; if (c == want) return -1; }
+            foreach (uint c in f.Choices) { if (c == have) return 1; if (c == want) return -1; }
             return 1;
         }
     }

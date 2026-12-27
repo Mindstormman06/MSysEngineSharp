@@ -68,8 +68,8 @@ public sealed class SequenceNodes(MainSequence sequence, SequenceComponent compo
         Kind<Vector3>("Vector3", GameDataType.Vector3, (n, v) => n.Set("Value", v), n => n.Vector("Value"));
         Kind<string>("String16", GameDataType.String16, (n, v) => n.Set("Value", v ?? ""), n => n.Text("Value"));
         Kind<string>("String64", GameDataType.String64, (n, v) => n.Set("Value", v ?? ""), n => n.Text("Value"));
-        Ask("SeqQueryGetNonStructGameDataBoolDirect", n => { if (Data is { } d && d.TryGetDirect(GameDataType.Bool, Hash(n, "GameDataFullName"), out bool v, Math.Max(0, n.Int("GameDataIndex")))) n.Set("Value", v); });
-        Ask("SeqQueryGetNonStructGameDataIntDirect", n => { if (Data is { } d && d.TryGetDirect(GameDataType.Int, Hash(n, "GameDataFullName"), out int v, Math.Max(0, n.Int("GameDataIndex")))) n.Set("Value", v); });
+        Ask("SeqQueryGetNonStructGameDataBoolDirect", n => { if (Data is { } d && d.TryGetDirect(GameDataType.Bool, Hash(n, "GameDataFullName"), Math.Max(0, n.Int("GameDataIndex")), out bool v)) n.Set("Value", v); });
+        Ask("SeqQueryGetNonStructGameDataIntDirect", n => { if (Data is { } d && d.TryGetDirect(GameDataType.Int, Hash(n, "GameDataFullName"), Math.Max(0, n.Int("GameDataIndex")), out int v)) n.Set("Value", v); });
         Ask("SeqQueryGetNonStructGameDataBoolExp", n => { if (Data is { } d && d.TryGetBoolExp(Hash(n, "GameDataFullName"), out bool v)) n.Set("Value", v); });
         Ask("SeqQueryGetNonStructGameDataStruct", n => { int k = n.Int("GameDataIndex"); if (Data is { } d && (k < 0 ? d.TryGetStruct(Hash(n, "GameDataFullName"), out var v) : d.TryGetStruct(Hash(n, "GameDataFullName"), k, out v))) n.SetPointer("Value", v); });
         Ask("SeqQueryGetGameDataStruct", n =>
@@ -78,25 +78,25 @@ public sealed class SequenceNodes(MainSequence sequence, SequenceComponent compo
                 ? k < 0 ? d.TryGetStruct(from, h, out v) : d.TryGetStruct(from, h, k, out v) : k < 0 ? d.TryGetStruct(h, out v) : d.TryGetStruct(h, k, out v);
             if (there) n.SetPointer("Value", v);
         });
-        Do("SeqOneShotAddNonStructGameDataInt", n => Data?.Add(GameDataType.Int, Hash(n, "GameDataFullName"), n.Int("Value"), Math.Max(0, n.Int("GameDataIndex"))));
-        SequenceNode.Work add = n => { Data?.Add(GameDataType.Float, Hash(n, "GameDataFullName"), n.Float("Value"), Math.Max(0, n.Int("GameDataIndex"))); return null; }; _steps["SeqExecuteAddNonStructGameDataFloat"] = new(null, add);
+        Do("SeqOneShotAddNonStructGameDataInt", n => Data?.Add(GameDataType.Int, Hash(n, "GameDataFullName"), Math.Max(0, n.Int("GameDataIndex")), n.Int("Value")));
+        SequenceNode.Work add = n => { Data?.Add(GameDataType.Float, Hash(n, "GameDataFullName"), Math.Max(0, n.Int("GameDataIndex")), n.Float("Value")); return null; }; _steps["SeqExecuteAddNonStructGameDataFloat"] = new(null, add);
         _steps["SeqExecuteResetGameData"] = new(n => { Data?.RequestReset(n.Int("ResetType")); return null; }, n => Data is null || Data.RequestedReset == 0 ? true : null);
         _steps["SeqExecuteResetGameDataAllForDebug"] = new(_ => false);
     }
 
     private void Kind<T>(string name, GameDataType type, Action<SequenceNode, T> put, Func<SequenceNode, T> take)
     {
-        Ask($"SeqQueryGetNonStructGameData{name}", n => { if (Data is { } d && d.TryGet(type, Hash(n, "GameDataFullName"), out T v, Math.Max(0, n.Int("GameDataIndex")))) put(n, v); });
-        Do($"SeqOneShotSetNonStructGameData{name}", n => Data?.Set(type, Hash(n, "GameDataFullName"), take(n), Math.Max(0, n.Int("GameDataIndex"))));
+        Ask($"SeqQueryGetNonStructGameData{name}", n => { if (Data is { } d && d.TryGet(type, Hash(n, "GameDataFullName"), Math.Max(0, n.Int("GameDataIndex")), out T v)) put(n, v); });
+        Do($"SeqOneShotSetNonStructGameData{name}", n => Data?.Set(type, Hash(n, "GameDataFullName"), Math.Max(0, n.Int("GameDataIndex")), take(n)));
         if (SequenceNodeInfo.All.ContainsKey($"SeqQueryGetGameData{name}")) Ask($"SeqQueryGetGameData{name}", n =>
         {
             if (Data is not { } d) return; int k = n.Int("GameDataIndex"); uint h = Hash(n, "GameDataName"); T v;
-            if (n.Pointer("ParentStruct") is StructHandle from ? k < 0 ? d.TryGet(type, from, h, out v) : d.TryGet(type, from, h, k, out v) : d.TryGet(type, h, out v, Math.Max(0, k))) put(n, v);
+            if (n.Pointer("ParentStruct") is StructHandle from ? k < 0 ? d.TryGet(type, from, h, out v) : d.TryGet(type, from, h, k, out v) : d.TryGet(type, h, Math.Max(0, k), out v)) put(n, v);
         });
         if (SequenceNodeInfo.All.ContainsKey($"SeqOneShotSetGameData{name}")) Do($"SeqOneShotSetGameData{name}", n =>
         {
             if (Data is not { } d) return; int k = n.Int("GameDataIndex"); uint h = Hash(n, "GameDataName"); T v = take(n);
-            if (n.Pointer("ParentStruct") is StructHandle from) { if (k < 0) d.Set(type, from, h, v); else d.Set(type, from, h, k, v); } else d.Set(type, h, v, Math.Max(0, k));
+            if (n.Pointer("ParentStruct") is StructHandle from) { if (k < 0) d.Set(type, from, h, v); else d.Set(type, from, h, k, v); } else d.Set(type, h, Math.Max(0, k), v);
         });
     }
 

@@ -25,6 +25,8 @@ public sealed class GameDataFlag<T>
     /// <summary>What a reset gives it. For an array that is the first start value, for all elements, even if the file has another one for each: so in the exe.</summary>
     public required T Default { get; init; }
     public required T[] Values { get; init; }
+    /// <summary>How many bytes a binary can have.</summary>
+    public int Room { get; init; }
     /// <summary>"Values" of an enum: hashes of the names that it can have.</summary>
     public uint[] Choices { get; init; } = [];
     /// <summary>"RawValues" of an enum: the names.</summary>
@@ -42,6 +44,8 @@ public abstract class GameDataStore(GameDataType type)
     /// <summary>+0x28: how many new values can wait. One more, and the game stops.</summary>
     public int Capacity { get; internal set; } = int.MaxValue;
     public abstract int Count { get; }
+    /// <summary>All places of all flags.</summary>
+    public abstract int ValueCount { get; }
     public abstract int PendingCount { get; }
     protected readonly List<GameDataChange> Log = [];
     /// <summary>What the last calc changed, in order.</summary>
@@ -59,6 +63,8 @@ public sealed class GameDataRules<T>
     public Func<T, T, bool> Overflows { get; init; } = (_, _) => false;
     /// <summary>What a queue keeps of a value: texts are cut to their length.</summary>
     public Func<T, T> Keep { get; init; } = v => v;
+    /// <summary>What calc makes of a value of the queue when it goes into the flag.</summary>
+    public Func<T, T> Take { get; init; } = v => v;
 }
 
 public sealed class GameDataStore<T>(GameDataType type, bool isArray, GameDataRules<T> rules) : GameDataStore(type)
@@ -78,6 +84,7 @@ public sealed class GameDataStore<T>(GameDataType type, bool isArray, GameDataRu
         return [.. places.OfType<GameDataFlag<T>>()];
     }
     public override int Count => _flags.Count;
+    public override int ValueCount => _flags.Sum(f => f.Values.Length);
     public override int PendingCount => _requests.Count;
 
     /// <summary>In a hash map the first flag with a hash stays, as in the exe.</summary>
@@ -136,7 +143,8 @@ public sealed class GameDataStore<T>(GameDataType type, bool isArray, GameDataRu
             var f = _byHash[r.Hash]; int at = (uint)r.Index < (uint)f.Values.Length ? r.Index : 0; var old = f.Values[at];
             if (!r.IsAdd) { if (rules.Same(old, r.Value)) continue; }
             else if (rules.Overflows(old, r.Value)) continue;
-            if (f.Choices.Length == 0 || r.Value is uint v && f.Choices.Contains(v)) { f.Values[at] = r.IsAdd ? rules.Add!(old, r.Value) : r.Value; f.IsChanged = true; }
+            if (r.Value is byte[] b && b.Length > f.Room) throw new InvalidOperationException($"{b.Length} bytes for the binary {f.Hash:x8}, which has room for {f.Room}. The game writes over what is behind it.");
+            if (f.Choices.Length == 0 || r.Value is uint v && f.Choices.Contains(v)) { f.Values[at] = r.IsAdd ? rules.Add!(old, r.Value) : rules.Take(r.Value); f.IsChanged = true; }
             ResetMask |= f.ResetType; Log.Add(new(r.Hash, IsArray ? r.Index : -1));                 // an enum's unknown value changes nothing, but is noted
         }
         _requests.Clear();
