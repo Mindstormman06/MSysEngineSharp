@@ -8,7 +8,12 @@ from bancexe import *
 
 G_SCENE = 0x710462e180; LISTS = (0xce0c4dfe, 0x9c549e51, 0xed6b585d)
 HOLES, COLUMNS, ROWS, SKIES, CAVES = 41, 10, 8, 65, 202
-DRAGONS = 'Scene/Component/DragonMgrParam/Default.game__scene__DragonMgrParam.bgyml'; MODEL = 0x2800; E = None      # MODEL: whether the renderer has room for its model. There is no renderer here
+DRAGONS = 'Scene/Component/DragonMgrParam/Default.game__scene__DragonMgrParam.bgyml'
+# maps with what is rare: the actors that also calculate while the game loads, the dragons, the frame of a large dungeon, actors in a swarm of gloom
+RARE = ['Banc/MainField/%s.bcett.byml' % m for m in ('H-7_Dynamic', 'Sky/Set_SkyIsland_Zora_H-4_Sky_Static', 'Cave/Cave_Hebra_0030_GroupSet_000_Dynamic', 'E-4_Static', 'LargeDungeon/LargeDungeonWind_Static', 'DeepHole/Set_DragonRail_Static',
+    'LargeDungeon/Set_DragonBattleAndZeldaCatch_Static', 'F-4_Static')] + ['Banc/MinusField/E-4_Static.bcett.byml']; SKY, WIND = RARE[1], RARE[4]
+FIRST_SKY = HOLES * 2 + 2 + COLUMNS * ROWS * 4; FIRST_CAVE = FIRST_SKY + SKIES * 2; FIRST_DUNGEON = FIRST_CAVE + CAVES * 2; EDGES = (0, HOLES, HOLES * 2, HOLES * 2 + 2, FIRST_SKY, FIRST_SKY + SKIES, FIRST_CAVE, FIRST_CAVE + CAVES, FIRST_DUNGEON, FIRST_DUNGEON + 5, FIRST_DUNGEON + 10, FIRST_DUNGEON + 13, FIRST_DUNGEON + 16)
+MODEL = 0x2800; E = None      # MODEL: whether the renderer has room for its model. There is no renderer here
 
 def mix(h, seed, n): return ((h ^ h >> 32 ^ seed * 0x9e3779b1) * 0x85ebca6b >> 13 & 0xffff) % n       # the same in the checker
 def boolean(h, seed): v = mix(h, seed, 6); return None if v < 2 else (v < 4, bool(v & 1))               # (it is an ordinary one, its value)
@@ -79,6 +84,8 @@ if __name__ == '__main__':
     t = time.time(); a = sys.argv[1:5]; n, seed = int(sys.argv[6]), int(sys.argv[7]); r = random.Random(seed); M = Romfs(a[3]).maps(); L = []
     big = [m for m in M if os.path.getsize('%s/%s.zs' % (a[3], m)) > 1500]; rest = [m for m in M if 'MainField' not in m and 'MinusField' not in m]      # most of the 137,000 maps are parts with next to nothing in them
     for m in sorted({*r.sample(big, min(n // 2, len(big))), *r.sample(rest, min(n // 4, len(rest))), *r.sample(M, n - n // 2 - n // 4)}): L.append((m, r.randrange(1 << 20), (r.randrange(1011), r.choice((-1, 0, 1, 2, 2, 3)), int(r.random() < .15))))
+    for k, m in enumerate(RARE): L += [(m, r.randrange(1 << 20), (e, f, 0)) for e, f in ((100 + k, 1), (500 + k, 2), (1000, 0), (300, -1))]
+    L += [(m, r.randrange(1 << 20), (e + d, f, 0)) for m, f in ((SKY, 2), (WIND, 1)) for e in EDGES for d in (-1, 0) if e + d >= 0]
     with multiprocessing.Pool(12, start, a) as pool: got = pool.map(work, L, 2)
     bad = [x[0] for x in got if x[0][0] == '!']; print(*bad[:5], sep='\n'); out = [y for x in got if x[0][0] == '#' for y in x]
     with gzip.GzipFile(sys.argv[5], 'wb', mtime=0) as f: f.write('\n'.join(out).encode() + b'\n')

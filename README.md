@@ -3,7 +3,7 @@
 The part of Module System that runs the game, after the TotK 1.2.1 exe. .NET 10, no packages. It gets its data from
 [MSysROMSharp](../MSysROMSharp), which has to be in the folder next to this one. The plan with all stages is in [PLAN.md](PLAN.md).
 
-**Stages 1 to 6 of 7 are built: modules and startup, the frame, processes, actors, scenes with the AI runner, and the main sequence.** With the game's files it goes from boot over the title to the main field, by the game's own sequence. Every actor of the romfs can be made, live in the frames of the game and go again. What the components of an actor do (AI, animation, physics, drawing, sound) is for other libraries.
+**All 7 stages are built: modules and startup, the frame, processes, actors, scenes with the AI runner, the main sequence, and the placement.** With the game's files it goes from boot over the title to the main field, by the game's own sequence. There it loads the maps around a position, and their actors come and go as the position moves. Every actor of the romfs can be made, live in the frames of the game and go again. What the components of an actor do (AI, animation, physics, drawing, sound) is for other libraries.
 
 | Project | Holds |
 |---|---|
@@ -104,6 +104,14 @@ sequence.Events.Request("Dm_OP_0002");                                 // an eve
 sequence.Screens                                                       // the menus: which are there, open, playing which animation
 ```
 
+In the field, the maps and their actors follow a position. What the rules ask besides (weather, time, camera) can be supplied too:
+
+```csharp
+game.PresenceJudge!.SetPosition(0, new(1000, 150, -500));              // where the player is; null: nowhere
+foreach (var a in actors.Actors.Processes.All.OfType<ActorBase>()) Console.WriteLine(a.Name);
+game.PresenceJudge.Weather = myWeather;                                 // an IPlacementWeather
+```
+
 Another game than TotK derives from `GameSystem`. If its `GetModuleMgr` gives null, only the engine's modules are made, as in the exe.
 
 ## What is built
@@ -132,6 +140,11 @@ Another game than TotK derives from `GameSystem`. If its `GetModuleMgr` gives nu
 - `MainSequence`: the steps of the main sequence. 442 kinds of nodes are in its 139 files. The library knows for each what it asks for, what kind it is and when it ends. Those that ask or set flags, menus, events, timers, sums, buttons, or the map to load do so. The others are stand-ins with a name: they end when the exe's would if its part of the game had nothing to do.
 - `Screens`: loading, opening, closing and unloading the menus with the length of their real animations, and the fade of the loading screens.
 - The three parts of the sequence that are classes in the exe and not files. Building with Autobuild's selector is done, the tips and the life of a boss are stand-ins. 67 modules are compiled into the exe like this; their files in the romfs are empty or missing. One of them, `_LocalModule_db753ea66923`, has a file with content. The exe does not look at it.
+- `BancModule` with `BancMgr`: loads map files, makes a `PreActor` of each actor in them with its links and groups, and takes the maps away again over several frames.
+- `BancLoadMgr`: which maps of a scene are loaded for a position. The squares of the field in their sizes, islands in the sky, caves, ways into the depths, large dungeons, and the change between ground and depths.
+- `MapFiller`: what TotK takes from the map and the game data into each `PreActor`.
+- `PreActorMgr`, `PlacementMgr`, `PlacementTraverser`: the places around the player, found through a tree of squares, and a budget for each frame for how many become actors. Groups that begin together, groups that go together, and the AI groups that think in turns.
+- `ActorPresenceJudge`: TotK's rules for each place. Distances by kind and row of the tables, heights, holes and depths, weather, time, temperature, game data flags, and what comes back when.
 - The settings of each module. They are kept by their offset in the exe's object, as most have no known name.
 
 ## Stand-ins
@@ -142,11 +155,14 @@ Where the exe does something that is not built yet, the library notes it in `Mod
 |---|---|
 | The modules, all 77 | What a module does inside its own methods. Each method that does something in the exe is noted by itself. Of slots 9 (Actor), 15 (Physics) and 24 (Sound), the job registration is built |
 | System tasks | `createSystemTasks` |
-| Jobs of ActorAIGroupMgr, FootprintMgr, PhysicsModule and SoundModule | Kinds of jobs that are not the calculation of a module. They run at the right place and do nothing |
+| Jobs of FootprintMgr, PhysicsModule and SoundModule | Kinds of jobs that are not the calculation of a module. They run at the right place and do nothing |
 | "physics: world" and "physics: sensors" | The work of physics, `phive::DynamicsFramework::scheduleCalc` |
-| "actors: PreActorMgr..." | The end of `ActorModule::calc`: `metaCalc` and `postCalc` of the places, `PlacementMgr::calc` (stage 7) |
 | "actors: component ..." | A component without a library behind it. It holds its data and is asked everything at the right time |
-| "actors: PreActor::createActor" | Making the actor of a place by the map's own rules (stage 7) |
+| "maps: the save data of what stands still" | `updateStaticGameData` (0x7100b1fa00) |
+| "maps: terrain that loads", "... models of actors", "... the rails of the roads", "... events that wait while the field changes" | What `BancLoadMgr` waits for or tells others. The answer is that it is done |
+| "maps: the dragons, which have a manager of their own" | `DragonMgr`. The dragons are marked as in the exe, but nobody moves them |
+| "maps: the AI that groups of actors share" | What an `ActorAIGroup` thinks. When it thinks is built |
+| "maps: weather, camera and what hides actors, ..." | Nobody supplied `Weather`, `Culling` or `Save` of the judge. Without them no rule about them refuses an actor |
 | "actors: the models that stand in for actors" | `PreActorRenderer` |
 | "actors: the collision and the nav mesh of a PreActor" | What stays in the world while the actor is not there |
 | "AI: the node ...", "AI: the attachment ..." | A node or attachment with a name that no factory makes. The node says at once that it succeeded; this answer is made up |
@@ -161,7 +177,7 @@ Where the exe does something that is not built yet, the library notes it in `Mod
 | Work in the background once actors are ready | 0x7101057d9c |
 | Last settings | `GameSystem::initialize`: settings of modules that are not built |
 | "scene: component ..." | A component of the scene without a library behind it. It holds its parameters and notes what the exe does in it |
-| "scene: ..." with the name of a manager | What `FormalScene` starts and ends besides its components: `UMiiConstructionMgr`, `CookingMgr`, `PouchMgr`, `GameLodMgr`, `TravelerMgr`, `HorseInnMgr`, `AttentionMgr`, `GraphicsModule`, `PlacementMgr` (stage 7) |
+| "scene: ..." with the name of a manager | What `FormalScene` starts and ends besides its components: `UMiiConstructionMgr`, `CookingMgr`, `PouchMgr`, `GameLodMgr`, `TravelerMgr`, `HorseInnMgr`, `AttentionMgr`, `GraphicsModule` |
 | "scene: reports of too little memory..." | The end of `FormalScene::calc` |
 | "scene: BlackboardAccessor" | How a scene reaches shared blackboards |
 | ParamViewerScene, RsdbViewerScene, "scene: SceneSelector" | Scenes and a menu for the developers. The game's files do not use them |
@@ -187,6 +203,8 @@ Where the exe does something that is not built yet, the library notes it in `Mod
 - **Sin, Cos, Tan, Asin, Acos, Atan, Atan2, Exp, Log and Pow** in expressions come from the math library of the console too. .NET's are used here; the last digit can differ.
 - **True and false in blackboards.** MSysROMSharp (up to bce2d73) reads the start values of bools in `AIBlackboardEntry.Default` one byte apart, where the file has four. `AIBlackboard` reads them itself, so AI runs with the right ones.
 - **The main sequence.** How long an event lasts, what is pressed and whether there is a save come from the program. Loading takes no time, so the waits for it end at once. A step that is a stand-in answers its question with no, 0 or an empty text.
+- **Maps** load at once: the file is there in the next frame. The thread that builds them works between two frames.
+- **What the placement leaves out.** The cave streaming, the terrain and the forest; the fog and the effects of the ways into the depths; loading files before they are needed; the places for prefabs at the start of `BancLoadMgr`'s calculation and the second list of ten places at +0xc3cc; models that are baked into one; rails; which physics object belongs to a place (+0xac); the four far models of large dungeons that `BancLoadMgr` keeps by name. In the exe the numbers of the sky maps (+0xc2a0) are read before anything sets them. Here they start with "none".
 - **Names.** `IModule` in the exe has nine more methods, at +0xb0, +0xc0, +0xd0, +0xd8, +0xe8, +0xf0, +0xf8, +0x100 and +0x108. The startup does not call them. They are left out: two give a description and a tool name, and what the others are for is not known yet.
 - **Settings** marked as `function`, `class` or `object` are addresses in the exe, not something that can run.
 
@@ -207,6 +225,13 @@ Against the exe's own code in an emulator, all without a difference:
 | AI files of the game, each root file and part of the others, with commands, changed blackboard values and frames of different length: every value that a node reads, the order of all calls, and the state of all nodes after each frame. In part of them the settings of the built-in nodes are changed | 6,623 |
 | Changes of scenes, with components that answer at random, scenes that take a random time to load, pauses and requests at any time. In one of ten the sequence component by itself | 1,500 |
 | Long random series of what the game does with flags, on the game's own list: every getter, setter, struct, expression, reset and frame | 3,000 |
+| The places around a position: a made-up map with random links and groups, positions that jump and walk, actors that fail, all states of the search. Every call and state after each frame | 1,500 |
+| TotK's rules for a place, each asked by itself, with random rows, flags, weather, time and heights. In longer runs 100,000 more | 6,000 |
+| The distances of all actors from the game's tables | 15,369 |
+| Walks over the maps of the game's scenes: which map loads and goes when, and what `BancLoadMgr` tells the others. In longer runs 5,300 | 200 |
+| What a map puts into its actors: whole maps of the game with random game data, in random places of the list. Hash, all flags, place, groups and links of each of 94,181 actors. The maps with rare actors (dragons, those that also calculate while the game loads) are in it on purpose. In a longer run 5,115 maps with 437,035 actors | 583 |
+| The numbers of each way into the depths and each island: how steep and wide the view into it is, how far below it still counts | 4,109 |
+| What becomes of an actor when the player goes into the depths or comes back: whether it stays, goes, sleeps or is taken over. What components and managers say about it is made up | 20,000 |
 | Steps of the main sequence: one node or a menu or the selector by itself, for many frames, with random parameters, flags, buttons and requests. Every output, flag and state after each frame. 72 kinds of nodes, those that really do something | 12,000 |
 | What each of the 442 kinds of nodes asks its file for: name, type and place of every parameter, input and output | 442 |
 | Each expression function that does not need the console's math library, the blackboard or an actor, with random and odd numbers | 39 x 200 |
@@ -232,11 +257,19 @@ Mistakes were put into the library on purpose, to see whether the checks find th
 - AI runner, 14 of 42: an attachment that runs for each of its nodes, leaving a node before or after its child is forgotten, clearing "child failed" on entering and "cut off" on choosing, the start values that an expression gets, an attachment whose blackboard entry has a double name, the frame counter after 4 billion frames, the join node, a state end without a command, a result of several slots, the number that tells a new caller, `SplitTiming` with one child for two times, users of a module's queries after it is left, and which of several callers a blackboard entry belongs to. Several of these cannot make a difference with the files of the game.
 
 - The main sequence, 10 of 75: whether a menu without an animation counts as open or closed at once for its parts (three), a black fade that waits for its last frame, closing a fade that closes already, whether an animation that is set not to update still does, texts longer than 255 letters, comparing two numbers when one is missing, index 0 of a list, and the selector when the album is full
+- What a map puts into its actors, 14 of 96: a hash of 0 or 2, masks with bits that no map sets, an empty name of a flag, map 1023, and more than 128 models that belong to one island.
+- Map loader, 82 of 306, with 1,500 walks instead of the 200 that are kept here. 35 turn "less" into "less or equal" or the like, which counts only when a limit is reached exactly. 40 change a number by one: distances, start values, waits of some frames, sizes of lists. 7 are about islands that lie inside each other or have the same priority, and about scenes without a file of static or dynamic actors.
+- The places around a position, 21 of 139: the bound of the number of nodes (15), limits that are reached exactly, masks with bits that never occur together, a search that was forbidden twice, and what happens if a list of AI groups is full.
+- TotK's rules for a place, 117 of 727. 41 of these turn "less" into "less or equal" or the like, which counts only when a limit is reached exactly. 63 change a number by one, mostly a distance or height, or a 0 that stands for "none". 8 change one digit of the hash of a single actor. 5 are about answers of parts that are not built.
 - Game data, 10 of 45: steps of expressions that the game's list does not use (`EnumArray` and the two that compare its order), expressions that are broken, arrays in the structs of an array, and lists of values that are shorter than their flag says
 
 In the game data cases there are no flags of the kinds Vector2, 16- and 32-letter texts, wide texts, Binary, Int64 and lists of 64-bit numbers, and the queue of new values never gets full. Both were read in the exe only.
 
 No file of the game has a `Fork`, `Join` or `Alert` node. They were read in the exe and never ran in a comparison. The same goes for `GetBB` with a name, and for blackboard entries that several AIs share.
+
+For the hashes and masks there is another check, `tools/ModuleTables/constants.py`: each of the 205 long constants in the library is also in the exe's code or data. Two masks are written there in another way and were looked up by hand.
+
+Of the placement, these were only read in the exe: `BancModule` by itself (its calculation, its thread and giving maps back; what it puts into the actors is compared), the steps of the main sequence for the placement, and that a change into another actor or a wait for others can fail.
 
 The components are made up in the scene cases, and so are the managers of `FormalScene`; which of them is called when is compared.
 
@@ -244,7 +277,7 @@ The nodes with a name are made up in the AI cases, for the exe and the library a
 
 Of the main sequence, these were read in the exe but not compared: the nodes of events, those of the map and its parameters, the queue of menus to unload, the nodes of pause, save and stopping modules, `SeqExecuteWaitScreenButtonInput`, the questions of single menus about closing them, and four menus that wait for parts inside them. The way from boot to the field as a whole is not compared with the game either: that needs the real game.
 
-`--sequence` goes that way with made-up inputs. Every event lasts 30 frames, and one made-up event leads out of the opening. A new game is in the main field in frame 302 after 5,285 nodes, a save in frame 213 after 3,131.
+`--sequence` goes that way with made-up inputs. Every event lasts 30 frames, and one made-up event leads out of the opening. A new game is in the main field in frame 341 after 5,469 nodes, a save in frame 255 after 3,339. With `walk` it moves the position then and prints which actors came and went. This runs all parts together, and there is nothing of the exe to compare it with.
 
 In the emulator, the bodies of the modules' prepare and calculation methods, of the jobs in the stand-in table, of `GameSystem`'s methods and of the calls in the stand-in table are not run. Only their order is recorded.
 

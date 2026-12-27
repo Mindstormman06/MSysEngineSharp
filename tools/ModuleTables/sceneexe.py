@@ -116,7 +116,7 @@ class Cases(Scenes):
         if s.q(s.module + 0x1e0): s.log.append('heap gone'); s.w(s.module + 0x1e0, 0)
     def _load(s): n = s.cstr(s.q(s.x(1))); s.log.append('load ' + n); s.w(s.u.reg_read(UC_ARM64_REG_X8), 0 if n.split('/')[1][0] == 'N' else s.document)
     def _judge(s):
-        if s.u.reg_read(UC_ARM64_REG_LR) >> 12 == 0x7100cb7: s.log.append('scene: what ActorPresenceJudge knows of BancLoadMgr and AreaCullingMgr')
+        if s.u.reg_read(UC_ARM64_REG_LR) >> 12 == 0x7100cb7: s.log.append('scene: what ActorPresenceJudge knows of AreaCullingMgr')
         s.ret(0)
     def _submit(s): s.log.append('submitted'); s.u.mem_write(s.queue + 0x20, struct.pack('<I', 1))
     def _make(s, i):

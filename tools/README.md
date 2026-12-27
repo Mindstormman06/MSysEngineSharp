@@ -20,6 +20,13 @@ Needs Python with `unicorn` and `zstandard`, a decompressed image of the 1.2.1 e
 | `ModuleTables/sceneexe.py` | Runs the exe's scene module, `FormalScene` and its three job modules with made-up components, and writes the cases, about 2 minutes. With `table`: writes the lists of scene components |
 | `ModuleTables/gamedatareference.py` | Runs the exe's `GameDataMgr` on the game's list and writes its cases. It needs the unpacked list: `--file` |
 | `ModuleTables/sequencereference.py` | Runs the exe's classes for the steps of the main sequence, its menus and its selector, and writes their cases, about 1 minute. It finds the classes in the image by itself, and first checks the table `SequenceNodes-1.2.1.txt`: what each class asks its file for. The other columns of that table (kind, when it ends, what it calls) were read in the disassembly by hand |
+| `ModuleTables/placementexe.py`, `placementreference.py` | Run the exe's `PreActorMgr`, `PlacementMgr` and `PlacementTraverser` on made-up maps, and write their cases |
+| `ModuleTables/judgeexe.py`, `judgereference.py`, `rangesreference.py` | Run TotK's rules for a place, and its distances for every actor, and write their cases |
+| `ModuleTables/mapexe.py`, `mapreference.py` | Run the exe's `BancLoadMgr` on walks over the game's scenes, and write their cases |
+| `ModuleTables/leavereference.py` | Records what the exe does with one actor when the player changes between the ground and the depths. Also checks the names of the five tags that the library uses |
+| `ModuleTables/maptables.py` | Asks the exe for its numbers of each way into the depths and each island |
+| `ModuleTables/fillreference.py` | Has the exe load maps of the game and writes what is in each `PreActor` then. Uses `MSysROMSharp/tools/BancFiles`, whose README says where `sdk121.bin` and `infos.pickle` come from |
+| `ModuleTables/constants.py` | Looks for each long constant of the library in the exe |
 | `MSysEngineSharp.Verify` | Compares the library with those cases, a few seconds |
 
 ```
@@ -29,6 +36,10 @@ python tools/ModuleTables/framereference.py <image prefix> <romfs> tools/MSysEng
 python tools/ModuleTables/processreference.py <image prefix> <romfs> tools/MSysEngineSharp.Verify/Processes-1.2.1.txt.gz 1400 121
 python tools/ModuleTables/actorreference.py <image prefix> <romfs> <out.txt.gz> <cases> <seed>
 python tools/ModuleTables/gameexe.py <image prefix> <romfs> <out.txt.gz> <cases> <seed> [sleep]
+python tools/ModuleTables/fillreference.py <image prefix> <sdk121.bin> <infos.pickle> <romfs> tools/MSysEngineSharp.Verify/Fill-1.2.1.txt.gz 500 3
+python tools/ModuleTables/maptables.py <image prefix> tools/MSysEngineSharp.Verify/MapTables-1.2.1.txt.gz
+python tools/ModuleTables/leavereference.py <image prefix> <romfs> tools/MSysEngineSharp.Verify/Leaving-1.2.1.txt.gz 20000 1
+python tools/ModuleTables/constants.py <image>.bin
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --aifiles <romfs> <folder>
 python tools/ModuleTables/runnerreference.py <image prefix> <folder> tools/MSysEngineSharp.Verify/Runner-1.2.1.txt.gz 0 92
 python tools/ModuleTables/sceneexe.py <image prefix> table src/MSysEngineSharp/Data src/MSysEngineSharp.Game/Data
@@ -44,7 +55,11 @@ dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --runner <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --scenes <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --gamedata <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --steps <romfs>
-dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --sequence <romfs> [new|save] [frames] [all]
+dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --placement <romfs>
+dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --presence <romfs>
+dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --maps <romfs>
+dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --fill <romfs>
+dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --sequence <romfs> [new|save] [frames] [all] [counts] [walk]
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --romactors <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --show <romfs> [engine]
 ```

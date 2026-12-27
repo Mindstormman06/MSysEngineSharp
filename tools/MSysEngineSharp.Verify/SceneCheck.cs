@@ -28,7 +28,7 @@ sealed class SceneCheck
         _module = new Module(this, s) { ClearsCaches = true }; _module.SceneHeapCreated += _ => _out.Add("heap"); _module.SceneHeapDestroyed += () => _out.Add("heap gone"); _module.SceneChanged += () => _out.Add("scene changed");
         for (int k = 0; k < waits; k++) _module.CanDestroy.Add(() => { bool r = Next(4) != 0; _out.Add($"can destroy {(r ? 1 : 0)}"); return r; });
         foreach (var i in FormalScene.GameComponents.Concat(SceneComponentInfo.Engine)) _module.ComponentFactories[i.Name] = Make;
-        _module.Prepare(new() { System = s, TemporaryHeap = new("test", 0) }); s.StandIns.Trace = t => _out.Add(t);
+        _module.Prepare(new() { System = s, TemporaryHeap = new("test", 0) }); s.StandIns.Trace = t => _out.Add(t); s.Trace = t => { if (t.StartsWith("scene: ")) _out.Add(t); };
     }
     /// <summary>Component 0 by itself, with an AI file that only writes down its calls.</summary>
     private sealed class Steps(SceneCheck by) : AIController(new() { Files = [_file!], Random = new(0) })

@@ -6,6 +6,8 @@
 //        MSysEngineSharp.Verify --gameactors <romfs folder> [GameActors-1.2.1.txt.gz] the same for actors of the class GameActor
 //        MSysEngineSharp.Verify --placement <romfs folder> [Placement-1.2.1.txt.gz] the same for what is around the player: PreActors and AI groups
 //        MSysEngineSharp.Verify --presence <romfs folder> [Presence-1.2.1.txt.gz] the same for the rules of the game: which actors are there
+//        MSysEngineSharp.Verify --maps <romfs> [Maps-1.2.1.txt.gz]           the same for which maps are loaded around a position
+//        MSysEngineSharp.Verify --fill <romfs> [Fill-1.2.1.txt.gz]           the same for what a map puts into its actors
 //        MSysEngineSharp.Verify --romactors <romfs>                          makes, runs and deletes every actor of the romfs; nothing of the exe to compare with
 //        MSysEngineSharp.Verify --runner <romfs folder> [Runner-1.2.1.txt.gz] the same for the AI runner, on the AI files of the game
 //        MSysEngineSharp.Verify --scenes <romfs folder> [Scenes-1.2.1.txt.gz] the same for scenes

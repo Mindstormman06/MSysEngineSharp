@@ -75,7 +75,7 @@ The layer under actors: states, parent links and requests.
 - **Exe:** `SceneModule::calc` 0x71009370e8, `loadScene` 0x71011ec7e0, `IScene::initialize` 0x7100cb8014, `FormalScene::initialize` 0x7100cb73a0, `SequenceComponent::initialize` 0x71011b7da0.
 - **Done when:** the scene change matches the exe, and AI files that use only built-in nodes give the same results as the exe.
 
-### 6. The startup sequence
+### 6. The startup sequence (done)
 
 `Sequence/FormalSequence.root.ainb` takes the game from boot to the field. It uses 139 files, 4,190 nodes and 442 named node types.
 
@@ -86,7 +86,7 @@ The layer under actors: states, parent links and requests.
 - Many of them wait for terrain, physics, nav mesh or menus. Until those libraries exist, each such wait is a listed stand-in.
 - **Done when:** the library goes from boot to the main field by the game's own sequence, with every stand-in it used listed.
 
-### 7. Placement
+### 7. Placement (done)
 
 - The AI groups of the map (`ActorAIGroupMgr`): which of them think in a frame, in the order of the placement.
 - Placed map actors, and the rules that turn them into real ones: presence, game data flags, distance and the traverser.

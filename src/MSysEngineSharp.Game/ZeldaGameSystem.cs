@@ -70,9 +70,9 @@ public class ZeldaGameSystem : GameSystem
         Missing("weather, camera and what hides actors, for the rules of the placement");
     }
     /// <summary>In FormalScene::start: SetupPlacementMgrInitArg (0x71011670cc) and ActorModule::initPlacementMgr (0x7101167018).</summary>
-    internal void BeginPlacement() { if (PresenceJudge is { } j) j.Actors.Around = new(j.Actors, j, PlacementMgr.Settings.Game, LastTraverseId + 1); }
+    internal void BeginPlacement() { System.Trace?.Invoke("scene: ActorModule::initPlacementMgr"); if (PresenceJudge is { } j) j.Actors.Around = new(j.Actors, j, PlacementMgr.Settings.Game, LastTraverseId + 1); }
     /// <summary>ActorModule::onSceneDestroy (0x710198f0b8).</summary>
-    internal void EndPlacement() { if (PresenceJudge?.Actors is { Around: { } p } a) { LastTraverseId = p.TraverseId; a.Around = null; } }
+    internal void EndPlacement() { System.Trace?.Invoke("scene: ActorModule::onSceneDestroy"); if (PresenceJudge?.Actors is { Around: { } p } a) { LastTraverseId = p.TraverseId; a.Around = null; } }
 
     /// <summary>0x710109321c: the classes of scenes, that caches are cleared between them, and settings of modules that are not built.</summary>
     public override void Initialize() { if (System.Modules[SceneModule.Slot].Module is SceneModule scenes) scenes.ClearsCaches = true; MainSequence?.Attach(System); Missing("last settings"); }

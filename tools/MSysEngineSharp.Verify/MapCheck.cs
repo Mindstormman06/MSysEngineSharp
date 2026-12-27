@@ -96,5 +96,42 @@ sealed class MapCheck : ProcessCheck, ITraverseJudge, IPreActorRenderer
     // what is asked for within one frame, sorted: the order between different things says nothing
     static void Sort(List<string> from, List<string> to) => to.AddRange(from.Order(StringComparer.Ordinal));
 
-    public new static int Run(string[] args) => Run(args, "Maps-1.2.1.txt.gz", "walks over the maps", (head, s) => new MapCheck(head, s));
+    // the numbers of each way into the depths and of each island, by tools/ModuleTables/maptables.py
+    static int Tables([CallerFilePath] string file = "")
+    {
+        int n = 0, bad = 0; using var r = new StreamReader(new System.IO.Compression.GZipStream(File.OpenRead(Path.Combine(Path.GetDirectoryName(file)!, "MapTables-1.2.1.txt.gz")), System.IO.Compression.CompressionMode.Decompress));
+        while (r.ReadLine() is { } l)
+        {
+            var a = l.Split(' '); var f = typeof(BancLoadMgr).GetMethod(a[0], BindingFlags.Static | BindingFlags.NonPublic)!; n++;
+            string got = X((float)f.Invoke(null, [int.Parse(a[1]), .. a[2..^1].Select(x => (object)F(x))])!); if (got != a[^1] && bad++ < 10) Console.WriteLine($"{l}: {got}");
+        }
+        Console.WriteLine($"numbers of single holes and islands: {n} answers, {bad} different"); return bad;
+    }
+    sealed class Rules(ActorMgr actors) : MapWorld(actors) { public LayerRule Rule; public override LayerRule GetRule(ActorBase actor) => Rule; }
+    static void Put(object o, string name, object? value)
+    {
+        for (var t = o.GetType(); t != null; t = t.BaseType) foreach (var n in new[] { name, $"<{name}>k__BackingField" }) if (t.GetField(n, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly) is { } f) { f.SetValue(o, value); return; }
+        throw new MissingFieldException(o.GetType().Name, name);
+    }
+    // what happens to an actor when the player goes into the depths or comes back, by tools/ModuleTables/leavereference.py
+    static int Leaving(ModuleSystem s, [CallerFilePath] string file = "")
+    {
+        static T New<T>() => (T)RuntimeHelpers.GetUninitializedObject(typeof(T)); int n = 0, bad = 0; var actors = ((ActorModule)s.Modules[ActorModule.Slot].Module!).Actors; var infos = actors.Infos!;
+        var tagged = infos.Find(infos.Names.First(x => infos.HasTag(x, "TreasureBox")))!; var plain = infos.Find(infos.Names.First(x => !infos.HasTag(x, "TreasureBox")))!; var load = New<BancLoadMgr>(); var rules = new Rules(actors); Put(load, "_actors", actors); Put(load, "World", rules);
+        Put(load, "Maps", new PlacementMaps { DeepHoles = 41 }); var leave = typeof(BancLoadMgr).GetMethod("Leave", BindingFlags.Instance | BindingFlags.NonPublic, [typeof(ActorBase), typeof(bool)])!; var some = (Component)RuntimeHelpers.GetUninitializedObject(typeof(ActorBase).Assembly.GetTypes().First(t => t.IsSubclassOf(typeof(Component)) && !t.IsAbstract)); int[] slots = [43, 54, 128, 146]; uint[] pushes = [1u << 29, 1u << 30, 1u << 31];
+        using var r = new StreamReader(new System.IO.Compression.GZipStream(File.OpenRead(Path.Combine(Path.GetDirectoryName(file)!, "Leaving-1.2.1.txt.gz")), System.IO.Compression.CompressionMode.Decompress));
+        while (r.ReadLine() is { } l)
+        {
+            var v = l.Split(' '); int N(int i) => int.Parse(v[i]); uint H(int i) => Convert.ToUInt32(v[i], 16); Vector3 P(string x) => x.Split(',') is var a ? new(F(a[0]), F(a[1]), F(a[2])) : default; n++;
+            var p = new PreActor(N(9) != 0 ? tagged : plain) { Flags = (PreActorFlags)H(2), Judge = (PreActorJudge)(H(3) | (N(4) == 1 ? 5u : 900u) << 22) }; if (N(8) != 0) p.Simultaneous = New<SimultaneousGroup>();
+            var a = New<GameActor>(); Put(a, "Manager", actors.Processes); Put(a, "Actors", actors); Put(a, "RequestNode", new LinkedListNode<BaseProc>(a)); Put(a, "LinkData", New<ProcessLinkData>()); Put(a, "_slots", slots.Where((_, i) => (N(7) >> i & 1) != 0).ToDictionary(x => x, _ => some)); a.PreActor = p; a.State = ProcessState.Calc;
+            a.GameFlags = N(5) != 0 ? GameActorFlags.UnloadsGoingUp : 0; Put(a, "UnloadsGoingDown", N(6) != 0); var at = P(v[13]); a.Transform = Transform.Identity with { Position = at }; a.Home = a.Transform with { Position = at + new Vector3(N(10) != 0 ? 0 : 5, 0, 0) };
+            uint before = N(11) != 0 ? 0 : 7u << 29; a.Flags = (ProcessFlags)before; rules.Rule = (LayerRule)N(1); load.BasePosition = v[12] == "-" ? new(float.NaN) : P(v[12]); leave.Invoke(load, [a, N(0) != 0]);
+            uint f = (uint)a.Flags & ~before; var did = pushes.Where(x => (f & x) != 0).Select(x => "push" + BitOperations.Log2(x)).ToList(); if ((f & (uint)ProcessFlags.Delete) != 0) did.Add("delete6"); if ((f & 1) != 0) did.Add("sleep0"); if (((uint)a.ActorFlags >> 27 & 1) != 0) did.Add("mark");
+            string got = did.Count == 0 ? "-" : string.Join('+', did); if (got != v[^1] && bad++ < 10) Console.WriteLine($"{l}: {got}");
+        }
+        Console.WriteLine($"actors when the player changes the layer: {n} cases, {bad} different"); return bad;
+    }
+    static ModuleSystem Started(string romfs) { var s = new ModuleSystem(new MSysEngineSharp.Game.ZeldaGameSystem(), MSysROMSharp.FileSystem.ResourceSystem.OpenRomfs(romfs), MSysROMSharp.Messages.SystemRegion.America, MSysROMSharp.Messages.SystemLanguage.English); s.Prepare(); return s; }
+    public new static int Run(string[] args) => (Tables() + Leaving(Started(args[1])) == 0 ? 0 : 1) | Run(args, "Maps-1.2.1.txt.gz", "walks over the maps", (head, s) => new MapCheck(head, s));
 }
