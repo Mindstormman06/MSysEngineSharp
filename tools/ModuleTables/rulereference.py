@@ -197,6 +197,16 @@ class RuleExe(BeginExe):
         res = s.zero(16); W(res, 'i', -5); v = s.call(WANTS, o, res) & 1 if what == 'sleep' else s.call(FAR, o) & 1 if what == 'far' else s.call(DISABLE, o, reason) & 1
         out.append('= %d %s on %x pre %x %s' % (v, struct.unpack('<i', s.u.mem_read(res, 4))[0] if v and what == 'sleep' else '-', s.i(o + 0x440), s.i(s.pre + 0x98), '; '.join(s.said) or '-'))
     def judged(s): s.said.append('judge'); f = s.i(s.pre + 0x98); s.W(s.pre + 0x98, 'I', f | 2 if s.absent else f & ~2)
+    def keep(s, r, out):
+        """isCalc of the ActorPresenceJudge when it shows all: then only those count that the actor depends on. The phase of the process manager is never 3 here: that is while it takes the deleted ones apart."""
+        o = s.begin(); W = s.W; q = lambda p: int(r.random() < p); W(s.pre + 0x98, 'I', q(.1) << 22 | 1 << 6); s.w(s.pre + 0x18, 0); w = s.zero(0x200); s.w(s.q(A(0x462e148)), w); s.w(w + 0xd0, s.put(struct.pack('<Q', s.put(struct.pack('<96Q', *[A(0xb94088)] * 96))))); s.stays = 0
+        m = s.zero(0x500); s.w(s.q(A(0x462ded8)), m); phase, odd = r.choice([0, 2, 2, 4]), r.randrange(2); W(m + 0x424, 'I', phase | 0xfefe00); W(m + 0x418, 'I', odd); mostly = r.choice([.03, .3]); n = r.choice([1, 1, 2, 3, 8]); k = []; left = 0
+        for i in range(n):
+            f = sum(1 << b for b in (0, 1, 7, 8, 9, 10, 21, 23, 2, 6, 22) if q(.05)); mark = q(mostly); state = r.randrange(1, 13) if q(mostly) else r.choice([4, 4, 5]); on = r.choice([2, 4, 6, 14, 14, 14, 10, 12, 8]); there = 0 if q(mostly / 2) else 1; left |= (r.choice([1, 0x100, 0x101]) if q(mostly) else 0) << i
+            p = s.zero(0x200); s.w(o + 0x628 + 8 * i, p); W(p + 0x98, 'I', f); a = s.zero(0x700) if there else 0; s.w(p + 0x20, a | mark)
+            if there: W(a + 0x24, 'I', state); W(a + 0x440, 'I', on)
+            k.append('%x.%d.%d.%d.%x' % (f, mark, there, state, on))
+        W(o + 0x668, 'I', left); j = s.zero(0x200); W(j + 0xd0, 'B', 1); out.append('keep pre=%x phase=%d odd=%d left=%x of=%s' % (s.i(s.pre + 0x98), phase, odd, left, ','.join(k))); out.append('= %d' % (s.call(A(0x140f2e8), j, o) & 1))
     def leave(s, r, out):
         o = s.begin(); W = s.W; bits = 0
         while not bits: bits = sum(1 << b for b in range(27, 32) if r.random() < .25)
@@ -236,7 +246,7 @@ class RuleExe(BeginExe):
 if __name__ == '__main__':
     P.load_image(sys.argv[1]); n, r = int(sys.argv[3]), random.Random(int(sys.argv[4])); e = RuleExe(); out = []; bad = 0
     e.refs = None; e.u.hook_add(UC_HOOK_CODE, lambda *_: e.reference(), begin=REFERENCE, end=REFERENCE)
-    for f, part in ((e.ground, 3), (e.asleep, 3), (e.ready, 1), (e.can_begin, 3), (e.prepare, .5), (e.leave, 1.5), (e.moves, 4), (e.wants, 6)):
+    for f, part in ((e.ground, 3), (e.asleep, 3), (e.ready, 1), (e.can_begin, 3), (e.prepare, .5), (e.leave, 1.5), (e.moves, 4), (e.wants, 6), (e.keep, 3)):
         for k in range(int(n * part / 12)):
             at = len(out)
             try: f(r, out)

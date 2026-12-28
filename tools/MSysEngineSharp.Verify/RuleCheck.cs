@@ -172,6 +172,16 @@ sealed class RuleCheck : IActorPlacement, IGameActorPlacement
     sealed class Asks(RuleCheck c, ActorBase a, int slot) : GameComponent(a, null) { protected internal override bool IsHurt => c.On("hurt"); protected internal override bool StaysEnabledWhenFar => slot == 89 ? c.On("stays") : slot == 30 && c.N("side") is 1 or 2 or 3 or 4 or 11; }
     sealed class Level(RuleCheck c, ActorBase a) : LODComponent(a, null) { protected internal override bool IsKeptAwake => (c.N("lod") & 1) != 0; protected internal override bool KeepsNear => (c.N("lod") & 2) != 0; }
     sealed class Stands(ActorBase a, Transform home) : PhysicsComponent(a, null) { protected internal override Transform? Home => home; }
+    string Keep()
+    {
+        _pre.Flags = (PreActorFlags)X("pre"); _a.KeepersLeftOut = X("left"); var all = _actors.Processes; JudgeCheck.Put(all, "Frame", (uint)N("odd")); int i = 0;
+        foreach (var x in _v["of"].Split(','))
+        {
+            var y = x.Split('.'); int n(int k) => int.Parse(y[k]); uint h(int k) => uint.Parse(y[k], NumberStyles.HexNumber); Test? a = null; if (n(2) == 1) { a = new Test(_actors, new ActorArg { Name = "A" }, this); JudgeCheck.Put(a, "State", (ProcessState)n(3)); a.SetPresence((int)h(4)); }
+            _a.Keepers[i++] = new(_pre.Info) { Flags = (PreActorFlags)h(0), ActorMark = n(1), Actor = a };
+        }
+        return $"= {(new ActorPresenceJudge(_actors) { ShowsAll = true }.IsPresent(_a) ? 1 : 0)}";
+    }
     string Wants(string what)
     {
         _wants = true; if (!On("placement")) _actors.SetPlacement(null); JudgeCheck.Put(_pre.Info, "Flags", (ActorInfoFlags)X("info")); _pre.Judge = (PreActorJudge)X("judge"); _pre.PresenceFlag = On("asks") ? 0x1234u : 0; _pre.Flags = (PreActorFlags)X("pre"); _pre.MoreFlags = X("more"); _pre.ExtraRadius = F(_v["extra"]); _actors.GameData = new Knows(this);
@@ -316,7 +326,7 @@ sealed class RuleCheck : IActorPlacement, IGameActorPlacement
         foreach (string line in files.SelectMany(Pairs))
         {
             int cut = line.IndexOf('\n'); string head = line[..cut], want = line[(cut + 1)..], got, kind = head[..head.IndexOf(' ')]; count[kind] = count.GetValueOrDefault(kind) + 1;
-            try { var c = new RuleCheck(s, head); got = kind switch { "ground" => c.Ground(), "asleep" => c.Asleep(), "ready" => c.Ready(head), "begin" => c.Begins(), "prepare" => c.Made(), "leave" => c.Leaves(), "moves" => c.Moves(), "turn" => c.Turns(head, ref want), "wants" => c.Wants(head.Split(' ')[1]), _ => throw new InvalidDataException(kind) }; }
+            try { var c = new RuleCheck(s, head); got = kind switch { "ground" => c.Ground(), "asleep" => c.Asleep(), "ready" => c.Ready(head), "begin" => c.Begins(), "prepare" => c.Made(), "leave" => c.Leaves(), "moves" => c.Moves(), "turn" => c.Turns(head, ref want), "wants" => c.Wants(head.Split(' ')[1]), "keep" => c.Keep(), _ => throw new InvalidDataException(kind) }; }
             catch (Exception e) { got = string.Join(' ', (e.InnerException ?? e).ToString().Split('\n').Take(9)); }
             if (got != want && (bad++ < 5 || Environment.GetEnvironmentVariable("ALL") == "1")) Console.WriteLine($"{head}\n  exe     {want}\n  library {got}");
         }
