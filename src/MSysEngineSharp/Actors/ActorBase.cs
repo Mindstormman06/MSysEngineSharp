@@ -65,7 +65,8 @@ public sealed class ActorStart
 
 /// <summary>What an actor is made with, beside the things of a process.</summary>
 /// <summary>Who asked for an actor (in the exe the type info of its class): an event that is prepared, one that runs, or the loader of the maps.</summary>
-public enum ActorMaker { Other, PreloadEvent, Event, MapLoader }
+public enum ActorMaker { Other, PreloadEvent, Event, MapLoader, /// <summary>The component Shooter: arrows that somebody has ready.</summary>
+    Shooter }
 
 public class ActorArg : ProcessArg
 {
@@ -515,6 +516,8 @@ public partial class ActorBase : BaseProc, AI.IAIActor
     public void SetTransform(in Transform to, bool moves) { if (Physics?.ForceSetTransform(to, !moves) == true) return; _nextPosition = to.Position; _nextRotation = to; Set(ActorFlags.Moves, moves); }
     /// <summary>setTransform (0x71014d5880): it is just there, and what walks by itself stands still.</summary>
     public void Teleport(in Transform to) { SetTransform(to, false); Physics?.StopCharacter(new(to.R02, to.R12, to.R22)); }
+    /// <summary>onApplyModelBindRotation (0x71008ae7bc): what the actor hangs on has moved it, and physics goes along.</summary>
+    protected internal virtual void OnApplyModelBindRotation(bool moves) { if (State == ProcessState.Initializing) return; ActorFlags |= ActorFlags.ForcesTransformChanged; Physics?.ForceSetTransform(Transform, !moves); }
     /// <summary>setPositionAndRotationDirect (0x7100860020): at once, with the velocity that this takes. Physics does not hear of it.</summary>
     public void SetTransformDirect(float frames, in Transform to) => MoveTo(frames, to);
     /// <summary>getHomePosition (0x710129f0e0) and getHomeRotation: physics may have its own.</summary>

@@ -19,8 +19,14 @@ public abstract class GameComponent(ActorBase actor, MSysROMSharp.Actor.ActorCom
     protected internal virtual bool IsOfPlayer => false;
     /// <summary>For the slot 95: +8 of what it has at +0x1830 and +0x1838, the life there is and the life there can be, are not the same.</summary>
     protected internal virtual bool IsHurt => false;
+    /// <summary>For the slot 163, WorldInfo: bit 12 at +0x30. In a simplified frame it is updated once in 30 frames then, and not once in 150.</summary>
+    protected internal virtual bool IsUpdatedOften => false;
     /// <summary>For the slot 48: bit 0x3a at +0x20.</summary>
     protected internal virtual bool ReleasesActor => false;
+    /// <summary>The same slot, bit 0x38: a paused actor still looks whether its body has ground.</summary>
+    protected internal virtual bool ChecksGroundInPause => false;
+    /// <summary>For the slot 43 (BSA), of the player: the state at +0x1f0 is 0x3e, by its number at +0x28 or, if that is 0x11c, the one at +0x4c. The body does not wait for the ground then.</summary>
+    protected internal virtual bool KeepsBody => false;
     /// <summary>For the slot 38, AttentionSender: +0x70, what the actor can be to the player. GameActor asks for the bits 4, 8, 9 and 52.</summary>
     protected internal virtual ulong AttentionKinds => 0;
     /// <summary>For the slot 161, Weapon: 0x1a8 with 0x23. A weapon that says yes does not count as one.</summary>
@@ -55,10 +61,10 @@ public abstract class Attachable(ActorBase actor, MSysROMSharp.Actor.ActorCompon
 /// <param name="Without">One of these in the pause mask is enough for it to be left out.</param>
 /// <param name="Only">One of these has to be in the pause mask. 0: none has to.</param>
 /// <param name="Needs">Slots that have to be filled as well.</param>
-/// <param name="Empty">Slots of which one has to be empty.</param>
-public sealed record GameActorCall(int Slot, string Function, uint Without, uint Only, int[] Needs, int[] Empty)
+/// <param name="Empty">Of each of these groups of slots, one has to be empty.</param>
+public sealed record GameActorCall(int Slot, string Function, uint Without, uint Only, int[] Needs, int[][] Empty)
 {
-    internal bool Counts(ActorBase a) => (a.PauseMask & Without) == 0 && (Only == 0 || (a.PauseMask & Only) != 0) && Array.TrueForAll(Needs, s => a.GetComponent(s) != null) && (Empty.Length == 0 || Array.Exists(Empty, s => a.GetComponent(s) == null));
+    internal bool Counts(ActorBase a) => (a.PauseMask & Without) == 0 && (Only == 0 || (a.PauseMask & Only) != 0) && Array.TrueForAll(Needs, s => a.GetComponent(s) != null) && Array.TrueForAll(Empty, any => Array.Exists(any, s => a.GetComponent(s) == null));
 }
 
 /// <summary>
@@ -78,7 +84,7 @@ public static class GameActorCalls
         while (r.ReadLine() is { } line)
         {
             if (line.Length == 0 || line[0] == '#') continue; var v = line.Split('\t');
-            if (!all.TryGetValue(v[0], out var l)) all[v[0]] = l = []; l.Add(new(int.Parse(v[1]), v[3], Hex(v[4]), Hex(v[5]), Slots(v[6]), Slots(v[7])));
+            if (!all.TryGetValue(v[0], out var l)) all[v[0]] = l = []; l.Add(new(int.Parse(v[1]), v[3], Hex(v[4]), Hex(v[5]), Slots(v[6]), v[7] == "-" ? [] : [.. v[7].Split(';').Select(Slots)]));
         }
         return all;
     }

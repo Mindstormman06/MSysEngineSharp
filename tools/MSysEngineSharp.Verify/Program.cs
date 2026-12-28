@@ -27,6 +27,8 @@ if (args.Length > 1 && args[0] == "--actors") return ActorCheck.Run(args);
 if (args.Length > 1 && args[0] is "--gameactors" or "--sleepingactors") return ActorCheck.Run(args);
 if (args.Length > 1 && args[0] is "--placement" or "--bancmodule") return PlacementCheck.Run(args);
 if (args.Length > 1 && args[0] == "--beginnings") return BeginCheck.Run(args);
+if (args.Length > 1 && args[0] == "--rules") return RuleCheck.Run(args);
+if (args.Length > 1 && args[0] == "--calls") return RuleCheck.RunCalls(args);
 if (args.Length > 1 && args[0] == "--requests") return RequestCheck.Run(args);
 if (args.Length > 1 && args[0] == "--presence") return JudgeCheck.Run(args);
 if (args.Length > 1 && args[0] == "--maps") return MapCheck.Run(args);

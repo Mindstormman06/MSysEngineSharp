@@ -383,6 +383,13 @@ public sealed class ActorPresenceJudge(ActorMgr actors) : ITraverseJudge, IActor
 
     bool IGameActorPlacement.IsWithinCalcRange(PreActor actor) => IsWithinRange(actor, actor.Transform.Position, 0, true);
     int IGameActorPlacement.GetPlacementFlag(PreActor actor) => (int)(Maps?.GetFlag(actor) ?? PlacementFlag.None).Value;
+    /// <summary>The loader of the maps that are there now, for whether a body has ground.</summary>
+    internal Maps.BancLoadMgr? Loader { get; set; }
+    /// <summary>+0x28 of the BancModule: the settings of the map.</summary>
+    internal Func<MSysROMSharp.Banc.BancScene?>? MapSettings { get; set; }
+    bool IGameActorPlacement.RecreatesAttached => MapSettings?.Invoke()?.Param.MergedWithDefaults["IsEnableRecreateAttachedActor"]?.Value is true;
+    Maps.BodyPause? IGameActorPlacement.GetBodyPause(ActorBase actor) => Loader?.GetBodyPause(actor.PreActor!, actor.Transform.Position, false);
+    Vector3? IGameActorPlacement.PlayerPosition => GetPosition(0);
     bool IGameActorPlacement.KeepsActors => ShowsAll;
     bool IGameActorPlacement.IsWatched(Vector3 at, float margin) => Watches?.Invoke(at, margin) == true;
     bool IGameActorPlacement.HasStandInModel(PreActor actor) => StandInModel?.Invoke(actor) == true;

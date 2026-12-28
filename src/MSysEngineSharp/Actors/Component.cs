@@ -65,6 +65,8 @@ public class ModelComponent(ActorBase actor, ActorComponent? data) : Component(a
     protected internal virtual bool HasModel => false;
     /// <summary>0x7100a06a84: how far the model itself goes.</summary>
     protected internal virtual (global::System.Numerics.Vector3 Min, global::System.Numerics.Vector3 Max) GetBox() => default;
+    /// <summary>0x710085c520, option 14 of all its materials: the body of the actor waits for the ground.</summary>
+    protected internal virtual void SetBodyPaused(bool on) { }
     /// <summary>gsys::Model::applyAnimation_.</summary>
     protected internal virtual void ApplyAnimation() { }
     /// <summary>The model gets its place, without calculating it.</summary>
@@ -120,6 +122,12 @@ public class PhysicsComponent(ActorBase actor, ActorComponent? data) : Component
 {
     /// <summary>Where its main body is going (if that was asked for in this step) or is. Null: it has none.</summary>
     protected internal virtual Transform? BodyTransform => null;
+    /// <summary>Neither bit 6 nor bit 7 at +0x68 of the main body: it can move by itself.</summary>
+    protected internal virtual bool IsMainBodyFree => false;
+    /// <summary>+0x140 of the controllers, by its number at +0xc: something that moves and carries the actor along. Null: there is none.</summary>
+    protected internal virtual Transform? Carrier => null;
+    /// <summary>In sleepCalc of a paused actor (setStaticCompoundBodyByHandle): a body that is in the collision of the map gets its place there again.</summary>
+    protected internal virtual void PauseCalc() { }
     /// <summary>RigidBodyEntity::getConstraintGroup (0x7100756374) of its main body.</summary>
     protected internal virtual ConstraintGroup? ConstraintGroup => null;
     protected internal virtual void Pause(bool on) { }
@@ -182,6 +190,8 @@ public class ReactionComponent(ActorBase actor, ActorComponent? data) : Componen
 
 public class EventMemberComponent(ActorBase actor, ActorComponent? data) : Component(actor, data)
 {
+    /// <summary>One of the four links at +0x18 is there: it is in an event.</summary>
+    public virtual bool IsInEvent => false;
     /// <summary>+0x20, bit 4: an event moves the actor, even while it is paused.</summary>
     public bool IsAnimatedByEvent { get; set; }
 }

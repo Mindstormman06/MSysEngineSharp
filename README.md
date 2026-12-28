@@ -174,6 +174,8 @@ Where the exe does something that is not built yet, the library notes it in `Mod
 | "maps: the dragons, which have a manager of their own" | `DragonMgr`. The dragons are marked as in the exe, but nobody moves them |
 | "maps: the AI that groups of actors share" | What an `ActorAIGroup` thinks. When it thinks is built |
 | "maps: weather, camera and what hides actors, ..." | Nobody supplied `Weather`, `Culling` or `Save` of the judge. Without them no rule about them refuses an actor |
+| The members of `MapWorld` | What the map loader asks of others: physics bodies, whether models, the forest and the graphics are ready, how thick the mist is, how high the camera is, and drawing the far sky. A program that has these derives from it |
+| `IGameActorPlacement.HasEvent` | Whether an event is running (+0x58 of the event manager). No, until somebody says so |
 | "actors: the models that stand in for actors" | `PreActorRenderer` |
 | "actors: the collision and the nav mesh of a PreActor" | What stays in the world while the actor is not there |
 | "AI: the node ...", "AI: the attachment ..." | A node or attachment with a name that no factory makes. The node says at once that it succeeded; this answer is made up |
@@ -208,7 +210,7 @@ Where the exe does something that is not built yet, the library notes it in `Mod
 - **Memory of processes.** Each has a heap in the exe. If there is no memory for it, the process is not made. Here that never happens by itself.
 - **Threads that create processes.** On the console they work at the same time as the frame. Here they do all that waits at the end of `RunFrame`.
 - **Loading a scene** takes no time by itself: it is done at the end of the same `RunFrame`. On the console it takes many frames.
-- **What `GameActor` leaves to its components.** At the end of its initialization it also writes into some of them: the level of detail, the animation, the size of what it wears, fear, and which actor the bodies of the physics belong to. What they answer is asked of them: `AttentionKinds`, `IsWeaponLeftOut`, `GetBool`, `GetBox`.
+- **What `GameActor` leaves to its components.** At the end of its initialization it also writes into some of them: the level of detail, the animation, the size of what it wears, fear, and which actor the bodies of the physics belong to. What they answer is asked of them: `AttentionKinds`, `IsWeaponLeftOut`, `GetBool`, `GetBox`, `GetStartPlace`, `StopCharacter`, `HasLinkedActor`. How far away an actor counts as simple, and in which frames its jobs run then, is the work of the LOD component (0x7100dde8e0, 0x7100d39708); what the actor makes of it is here. Putting an actor away as an event wants it (`goOffstage`) belongs to a component too.
 - **AI.** The runner writes values at once, as the exe does for everything but one component: the `ActorLogic` of actors has a node creator of its own (0x71008c1918, 0x71027f05b4), which asks for outputs that are held back until the component hands them out, and for another version of the module caller. Both belong to that component; `IAINodeFactory` is the place for its nodes. The exe also marks what changed, for its tools, which makes no difference to what runs. Eight commands of the game's files name a second start node. The exe has a switch for it, and `AIModule` always sets it so that the first one counts (0x71011b69e0).
 - **Shared values of AIs.** Of the 21,391 blackboard entries in the AI files of the game, 11,335 take their value from outside: from a value of the same name in the actor's blackboard, or from its game parameters (`.gdyml`). The runner asks `AIControllerArg.Shared` for them, at the same time and with the same outcome as the exe. The actor's blackboard component itself (`bb::Blackboard`) is a stand-in here, so the program has to give those values. Without `Shared` an entry keeps the value of its file.
 - **The main sequence.** How long an event lasts, what is pressed and whether there is a save come from the program. Loading takes no time, so the waits for it end at once. A step that is a stand-in answers its question with no, 0 or an empty text.
@@ -228,25 +230,30 @@ Against the exe's own code in an emulator, all without a difference:
 | Job graphs with random calls and little room | 3,000 |
 | Runs of 40 whole frames: each job with its core and time, and the whole state after each frame. With random pauses and time rates, also from inside modules, both job orders, fixed and changing present interval, the game's tables, made-up ones and the file that the exe takes if the pause table is missing | 80 |
 | Long random series of requests to processes: every call, state and list after each step. In part of them, whole frames with the exe's own `ActorModule::calc` in between | 1,400 |
-| The same for actors of the class `ActorBase`: every call to a component, and the state of actor and place after each step | 800 |
-| The same for `GameActor`, with every call it makes to the game's components | 630 (390 are kept here) |
-| The same with `GameActor`'s own rules for sleeping, waking and going | 805 (565 are kept here) |
+| The same for actors of the class `ActorBase`: every call to a component, and the state of actor, place and level of detail after each step | 800 |
+| The same for `GameActor`, with every call it makes to the game's components | 450 |
+| The same with `GameActor`'s own rules for sleeping, waking and going | 565 |
+| Single rules of `GameActor` on made-up actors: whether the body waits for the ground, what a sleeping actor does, whether it is ready and can begin, how it is prepared, and how it leaves its place in the map | 14,000 |
+| Which components `GameActor` calls in each of its methods, in which order, with components, pause masks and simplified frames made by chance: 70,799 calls | 12,000 |
+| What an actor finds out about itself once it is made, its box, where it begins, and the actors of prefabs | 4,000 + 400 + 1,000 + 1,000 |
+| Asking for an actor that the map does not have: every way in which the game does it, and what comes of it | 4,000 |
 | AI files of the game, each root file and part of the others, with commands, changed blackboard values and frames of different length: every value that a node reads, the order of all calls, and the state of all nodes after each frame. In part of them the settings of the built-in nodes are changed. In half of them some values are shared with other AIs, and change from outside. Expressions that ask the blackboard by name or number are called by themselves in between | 6,619 |
 | Small AI files made by chance, with 1 to 4 nodes that run at once: `Fork`, `Join`, `Alert`, transitions, children. In a longer run 8,000 more. (Six cases in all are left out: the exe itself reads a bad address in them) | 2,771 |
 | Changes of scenes, with components that answer at random, scenes that take a random time to load, pauses and requests at any time. In one of ten the sequence component by itself | 1,500 |
-| Long random series of what the game does with flags, on the game's own list: every getter, setter, struct, expression, reset and frame, for every kind of flag that the list has, and the values that wait for the next frame | 1,500 |
+| Long random series of what the game does with flags, on the game's own list: every getter, setter, struct, expression, reset and frame, for every kind of flag that the list has, the values that wait for the next frame, and what has changed. Also a list asked for as a single value and the other way round | 1,500 |
 | The same on 150 small made-up lists: every step of the expressions, broken expressions, arrays in the structs of an array, two flags with one hash, and the start values of all arrays | 1,950 |
 | How many new values each kind of flag takes until the game stops | 2 |
-| Save files on 450 small made-up lists with all 33 kinds of flags. New values, resets and frames before, while and after a file is written; loading it into the same list and into others, whole and with numbers in it that were changed; how many changes are noted. Every byte of 1,533 files, and what 1,849 loads change. In longer runs 636 cases more | 150 |
-| The same on the game's own list with its seven files, 100 steps each: every byte of 140 files, and what 100 loads change. In a longer run 60 | 30 |
+| Save files on 450 small made-up lists with all 33 kinds of flags, and on the game's own list with its seven files. New values, resets and frames before, while and after a file is written; loading it into the same list and into others, whole and with numbers in it that were changed; how many changes are noted. Every byte of 1,673 files, and what 1,949 loads change. In longer runs 700 cases more | 181 |
 | The places around a position: a made-up map with random links and groups, positions that jump and walk, actors that fail, all states of the search. Every call and state after each frame | 1,500 |
-| TotK's rules for a place, each asked by itself, with random rows, flags, weather, time and heights. In longer runs 100,000 more | 6,000 |
+| TotK's rules for a place, each asked by itself, with random rows, flags, weather, time and heights: 101,418 answers. In longer runs 100,000 cases more | 6,000 |
 | The distances of all actors from the game's tables | 15,369 |
-| Walks over the maps of the game's scenes: which map loads and goes when, and what `BancLoadMgr` tells the others. In longer runs 5,300 | 200 |
-| What a map puts into its actors: whole maps of the game with random game data, in random places of the list. Hash, all flags, place, groups and links of each of 94,181 actors. The maps with rare actors (dragons, those that also calculate while the game loads) are in it on purpose. In a longer run 5,115 maps with 437,035 actors | 583 |
+| Walks over the maps of the game's scenes: which map loads and goes when, what `BancLoadMgr` tells the others, its questions, the far sky, prefabs, lists of files, and which actors are judged. They begin as the main sequence does, and some have maps without actors. In longer runs 5,300 | 400 |
+| Whether a point is in a place that the game data knows of, on 4,000 made-up places | 32,000 |
+| Loading maps, making their places, and giving them back over several frames, with calls in any order | 800 |
+| What a map puts into its actors: whole maps of the game with random game data, in random places of the list. Hash, all flags, place, groups and links of each of 140,679 actors. The maps with rare actors (dragons, those that also calculate while the game loads) are in it on purpose. In a longer run 5,115 maps with 437,035 actors | 601 |
 | The numbers of each way into the depths and each island: how steep and wide the view into it is, how far below it still counts | 4,109 |
 | What becomes of an actor when the player goes into the depths or comes back: whether it stays, goes, sleeps or is taken over. What components and managers say about it is made up | 20,000 |
-| Steps of the main sequence: one node or a menu or the selector by itself, for many frames, with random parameters, flags, buttons and requests. Every output, flag and state after each frame. 72 kinds of nodes, those that really do something | 12,000 |
+| Steps of the main sequence: one node or a menu or the selector by itself, for many frames, with random parameters, flags, buttons and requests. Every output, flag and state after each frame. 107 kinds of nodes, those that really do something | 14,000 |
 | What each of the 442 kinds of nodes asks its file for: name, type and place of every parameter, input and output | 442 |
 | Each expression function that does not need the blackboard or an actor, with random and odd numbers. The math functions are the console's own on both sides. In a longer run 51 x 3,000 | 51 x 200 |
 | Random job graphs on three cores that take turns at random. In 1,000 of them jobs often leave the middle of the queue | 5,000 |
@@ -256,7 +263,7 @@ Against the exe's own code in an emulator, all without a difference:
 
 The processes of those cases are made up: the exe's own class, whose methods answer at random and send requests themselves. The managers of places at the end of `ActorModule::calc` were left out of them.
 
-The answers of what is not built are made up in those cases, for the exe and the library alike: whether an actor is in view or watched, whether its place is within reach, whether something stands in for it. Three things do not show in them. They were read in the exe but not compared: changing into another actor when that succeeds, calls to physics that the compiler wrote into `GameActor` itself, and what the game's own components do.
+The answers of what is not built are made up in those cases, for the exe and the library alike: whether an actor is in view or watched, whether its place is within reach, whether something stands in for it. What the game's own components do does not show in them; that is not part of this library.
 
 `--romactors` makes every one of the 15,369 actors of the romfs with all its components, runs it for some frames and deletes it. The result: 15,180 actors have 258,662 components, and every one comes, runs and goes as it should. The other 189 do not come, and must not: they have no files, or files that the exe refuses too (four doors, whose shape list has an empty path). This shows that nothing breaks. What the 155 kinds of components without a library would do is not part of it.
 
@@ -283,13 +290,13 @@ No file of the game has a `Fork` or `Join` node or an expression that asks the b
 
 For the hashes and masks there is another check, `tools/ModuleTables/constants.py`: each of the 205 long constants in the library is also in the exe's code or data. Two masks are written there in another way and were looked up by hand.
 
-Of the placement, these were only read in the exe: `BancModule` by itself (its calculation, its thread and giving maps back; what it puts into the actors is compared), the steps of the main sequence for the placement, and that a change into another actor or a wait for others can fail.
+Of the maps, two things were only read in the exe: what the scene does when an event changes the map (`OnEventMapChange`), and the end of the map loader with its scene (`FinalizeScene`).
 
 The components are made up in the scene cases, and so are the managers of `FormalScene`; which of them is called when is compared.
 
 The nodes with a name are made up in the AI cases, for the exe and the library alike: they answer at random. What the real ones do is not part of this library.
 
-Of the main sequence, these were read in the exe but not compared: the nodes of events, those of the map and its parameters, the queue of menus to unload, the nodes of pause, save and stopping modules, `SeqExecuteWaitScreenButtonInput`, the questions of single menus about closing them, and four menus that wait for parts inside them. The way from boot to the field as a whole is not compared with the game either: that needs the real game.
+Of the main sequence, these were read in the exe but not compared: the queue of menus to unload, the nodes that save or stop modules, four menus that wait for parts inside them, and how the manager of events picks one if several are asked for. The way from boot to the field as a whole is not compared with the game either: that needs the real game.
 
 `--sequence` goes that way with made-up inputs. Every event lasts 30 frames, and one made-up event leads out of the opening. A new game is in the main field in frame 341 after 5,469 nodes, a save in frame 255 after 3,339. With `walk` it moves the position then and prints which actors came and went. This runs all parts together, and there is nothing of the exe to compare it with.
 

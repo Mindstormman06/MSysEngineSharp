@@ -1,5 +1,5 @@
 # game::actor::GameActor of the 1.2.1 exe: what each of its methods calls, in order, with empty components in all slots (tools/ModuleTables/gameactor.py).
-# method, slot (-1: the actor itself), offset in the component, function (v and a number: the entry of its method table), bits of the pause mask of which one is enough to leave it out, bits of which one has to be set, slots that have to be filled as well, slots of which one has to be empty
+# method, slot (-1: the actor itself), offset in the component, function (v and a number: the entry of its method table), bits of the pause mask of which one is enough to leave it out, bits of which one has to be set, slots that have to be filled as well, slots of which one has to be empty (with ; between them: all)
 finishInitialization	35	0	game::component::ArmyManager::onRequestDelete	0	0	-	-
 finishInitialization	70	0	game::component::EquipmentUser::onRequestDelete	0	0	-	-
 finishInitialization	65	0	game::component::DynamicEquipment::onRequestDelete	0	0	-	-
@@ -61,6 +61,9 @@ frameStartCalc	36	2f0	shaft::baseproc::BaseProcLinkBase::getProc_	0	0	-	-
 frameStartCalc	69	0	game::component::EquipmentBase::isCreatedByPouch	0	0	-	-
 frameStartCalc	36	0	game::component::Attachment::getEquipmentUserType	0	0	-	-
 frameStartCalc	36	0	game::component::Attachment::isCreatedByPouch	0	0	-	-
+frameStartCalc	69	0	game::component::EquipmentBase::isCreatedByPouch	0	0	-	117;118
+frameStartCalc	36	0	game::component::Attachment::getEquipmentUserType	0	0	-	117;118
+frameStartCalc	36	0	game::component::Attachment::isCreatedByPouch	0	0	-	117;118
 preCalc	160	0	game::component::WeakPointUser::preCalc	0	0	-	-
 preCalc	95	0	game::component::Life::preCalc	0	0	-	-
 preCalc	57	0	game::component::Death::preCalc	0	0	-	-
@@ -138,7 +141,7 @@ preCalc	144	0	game::component::SpecialPowerReceiver::preCalc	c4	0	-	-
 preCalc	36	0	game::component::Attachment::preCalc	0	0	-	-
 preCalc	145	0	FUN_71006b5914	0	0	-	-
 preCalc	116	0	game::component::PlacementMotion::preCalc	0	0	-	-
-preCalc	130	0	game::component::Rider::getRidableActor	0	0	-	73
+preCalc	130	0	game::component::Rider::getRidableActor	0	0	10	73
 preCalc	1	0	ve8	0	0	10,73	-
 preCalc	10	0	engine::component::PhysicsComponent::calcGraphics	0	0	-	-
 preCalc	81	0	game::component::GamePhysics::preCalc	c4	0	-	-
@@ -178,9 +181,9 @@ postCalc	64	0	FUN_7100862690	c4	0	-	-
 postCalc	-1	0	postCalcAI	c4	0	-	-
 postCalc	53	0	game::component::Condition::postCalc	c4	0	-	-
 postCalc	27	0	game::component::ActorMerge::updateTransform	c4	0	-	-
-postCalc	1	0	ve8	0	0	10	-
-postCalc	130	0	game::component::Rider::getRidableActor	0	0	-	73
-postCalc	1	0	ve8	0	0	73	-
+postCalc	1	0	ve8	0	0	-	-
+postCalc	130	0	game::component::Rider::getRidableActor	0	0	10	73
+postCalc	1	0	ve8	0	0	10,73	-
 postCalc	0	0	vf8	0	0	-	-
 postCalc	-1	0	fix	0	0	-	-
 postCalc	73	0	FUN_710084a08c	0	0	-	-
@@ -189,6 +192,7 @@ postCalc	136	0	game::component::Shootable::postUpdateMatrix	c4	0	-	-
 postCalc	117	0	FUN_710082d524	c4	0	-	-
 postCalc	1	0	ve8	c4	0	10,73	-
 postCalc	10	0	engine::component::PhysicsComponent::updateCharacterController	c4	0	73	-
+postCalc	130	0	game::component::Rider::getRidableActor	c4	0	10	73
 postCalc	124	0	FUN_710084c6d0	c4	0	-	-
 postCalc	117	0	FUN_710082c0ec	c4	0	-	-
 postCalc	1	8000	gsys::Model::updateWorldMatrix	0	0	-	-
@@ -196,13 +200,14 @@ postCalc	137	0	game::component::Shooter::updateShootables	c4	0	-	-
 postCalc	122	0	FUN_710082ad8c	c4	0	-	-
 postCalc	70	0	FUN_710082b1ac	0	0	1	-
 postCalc	3	70	shaft::baseproc::BaseProcLinkBase::getProc_	0	0	-	-
+postCalc	130	0	game::component::Rider::getRidableActor	0	0	10	73
 postCalc	1	0	ve8	0	0	10,73	-
 postCalc	156	0	FUN_7100832114	0	0	-	-
 postCalc	28	0	FUN_7100823808	0	0	-	-
 postCalc	129	0	FUN_710082a580	0	0	-	-
 postCalc	38	0	FUN_710082355c	0	0	-	-
 postCalc	117	0	FUN_7100830770	0	0	-	-
-postCalc	162	0	FUN_710085cce4	0	84	-	-
+postCalc	162	0	FUN_710085cce4	40	84	-	-
 postCalc	90	0	FUN_7100837d50	c4	0	-	-
 postCalc	147	0	FUN_710085f65c	c4	0	-	-
 postCalc	162	0	FUN_7100849060	c4	0	-	-
@@ -242,8 +247,8 @@ postCalc	101	0	FUN_71014049fc	c4	0	-	-
 postCalc	44	0	game::buff::GetBuffs	c4	0	-	-
 postCalc	50	0	FUN_7100842dfc	c4	0	-	-
 postCalc	87	0	FUN_71008382a0	0	0	-	-
-postCalc	83	0	FUN_71014046fc	0	c4	-	-
-postCalc	13	0	engine::component::XLinkComponent::updateTransformAndScale	0	c4	-	-
+postCalc	83	0	FUN_71014046fc	400	c4	-	-
+postCalc	13	0	engine::component::XLinkComponent::updateTransformAndScale	400	c4	-	-
 postCalc	86	0	FUN_7101404a38	c4	0	-	-
 postCalc	82	0	FUN_710081c61c	c4	0	-	-
 postCalc	16	0	engine::component::ReactionComponent::postCalc	c4	0	-	-
@@ -310,17 +315,20 @@ sleepCalc	36	2f0	shaft::baseproc::BaseProcLinkBase::getProc_	0	0	-	-
 sleepCalc	136	70	game::actor::ActorLinkBase::getReference	0	0	-	-
 makeupCalc	-1	0	getDeleteReason	0	0	-	-
 makeupCalc	-1	0	wantsSleep	0	0	-	-
-makeupCalc	133	0	game::component::SensorHit::updateSensorHits	0	0	-	-
-makeupCalc	160	0	game::component::WeakPointUser::updateSensorHits	0	0	-	-
-makeupCalc	58	0	game::component::Destructible::isContactExplosion	0	0	-	-
-makeupCalc	58	0	game::component::Destructible::isContactHugeCharacter	0	0	-	-
-makeupCalc	95	98	shaft::baseproc::BaseProcLinkBase::disconnect	0	0	133	-
-makeupCalc	95	b0	shaft::baseproc::BaseProcLinkBase::disconnect	0	0	133	-
-makeupCalc	95	c8	shaft::baseproc::BaseProcLinkBase::disconnect	0	0	133	-
-makeupCalc	95	1218	0	0	0	133	-
-makeupCalc	95	190	0	0	0	133	-
-makeupCalc	95	17a0	0	0	0	133	-
+makeupCalc	133	0	game::component::SensorHit::updateSensorHits	2	0	-	-
+makeupCalc	144	0	game::component::SpecialPowerReceiver::checkZonauGearLapse	c6	1	-	-
+makeupCalc	72	0	FUN_71014055d8	c6	1	-	-
+makeupCalc	160	0	game::component::WeakPointUser::updateSensorHits	2	0	-	-
+makeupCalc	58	0	game::component::Destructible::isContactExplosion	2	0	-	-
+makeupCalc	58	0	game::component::Destructible::isContactHugeCharacter	2	0	-	-
+makeupCalc	95	98	shaft::baseproc::BaseProcLinkBase::disconnect	2	0	133	-
+makeupCalc	95	b0	shaft::baseproc::BaseProcLinkBase::disconnect	2	0	133	-
+makeupCalc	95	c8	shaft::baseproc::BaseProcLinkBase::disconnect	2	0	133	-
+makeupCalc	95	1218	0	2	0	133	-
+makeupCalc	95	190	0	2	0	133	-
+makeupCalc	95	17a0	0	2	0	133	-
 leaveAI	43	0	game::component::BSA::leaveAI	0	0	-	-
+requestDraw	1	0	ve8	0	0	-	29;147
 isReady	137	0	FUN_7100d37ec8	0	0	-	-
 isReady	35	0	game::component::ArmyManager::areEnemiesReady	0	0	-	-
 isReady	25	0	FUN_7100d37c20	0	0	-	-
@@ -341,10 +349,11 @@ onDelete	128	0	ve8	0	0	-	-
 onDelete	29	0	FUN_71011b8b3c	0	0	-	-
 onDelete	54	0	FUN_71011b9060	0	0	-	-
 onDelete	57	0	game::component::Death::isTurnToPreActorOnDelete	0	0	-	-
-onSleep	101	1fff8	0	0	0	-	101
-onSleep	101	1fff8	0	0	0	102	-
+onSleep	102	fffffff8	v48	0	0	-	-
 onSleep	57	0	v78	0	0	-	-
 onPause	57	0	v80	0	0	-	-
+onPause	40	0	game::component::BattlePresentation::clearBattlePresentation	0	0	-	31;131
+onCancelPause	40	0	FUN_71013ff9e8	0	0	-	31;131
 onCancelPause	80	c0	shaft::baseproc::BaseProcLinkBase::getProc_	0	0	-	-
 onRequestDelete	35	0	game::component::ArmyManager::onRequestDelete	0	0	-	-
 onRequestDelete	70	0	game::component::EquipmentUser::onRequestDelete	0	0	-	-

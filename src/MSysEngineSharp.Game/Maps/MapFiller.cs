@@ -23,7 +23,7 @@ public sealed class MapFiller(ActorMgr actors, ActorPresenceJudge judge) : IMapG
     /// <summary>The game data. Null: nothing in it counts.</summary>
     public Func<GameDataMgr?>? Data { get; init; }
     /// <summary>The loader of the scene that is there now.</summary>
-    public BancLoadMgr? Maps { get => _maps; set { _maps = value; judge.Maps = value?.Maps; } }
+    public BancLoadMgr? Maps { get => _maps; set { _maps = value; judge.Maps = value?.Maps; judge.Loader = value; } }
 
     private bool HasTag(ActorInfo info, string tag) => actors.Infos?.HasTag(info.Name, tag) == true;
     private void Missing(string what) => actors.System.StandIns.Report("maps: " + what);

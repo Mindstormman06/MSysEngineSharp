@@ -25,7 +25,7 @@ sealed class BeginCheck : IGameActorPlacement
     static ByamlNode Dict(params (string, ByamlNode)[] v) { var d = ByamlNode.Dictionary(); foreach (var (k, n) in v) d.AsDictionary[k] = n; return d; }
     static ByamlNode I(int v) => new(ByamlNodeType.Int, v); static ByamlNode B(bool v) => new(ByamlNodeType.Bool, v); static ByamlNode S(string v) => new(ByamlNodeType.String, v); static ByamlNode F(float v) => new(ByamlNodeType.Float, v);
     static ActorGameParameter Param(uint hash, params (string, ByamlNode)[] v) => new() { Key = "", Reference = "", FilePath = "", Hash = hash, Document = JudgeCheck.Put(JudgeCheck.New<GeneralFormatDocument>(), "_full", Dict(v)) };
-    static ActorInfoTable Table(string actor, string[] tags)
+    internal static ActorInfoTable Table(string actor, string[] tags)
     {
         var all = tags.Order(StringComparer.Ordinal).ToArray(); var bits = new byte[(all.Length + 7) / 8 + 1]; for (int i = 0; i < all.Length; i++) bits[i >> 3] |= (byte)(1 << (i & 7));
         var t = JudgeCheck.New<ActorInfoTable>(); JudgeCheck.Put(t, "_tags", all); JudgeCheck.Put(t, "_paths", new[] { $"Work/Actor/{actor}.engine__actor__ActorParam.gyml" }); return JudgeCheck.Put(t, "_bits", new ReadOnlyMemory<byte>(bits));

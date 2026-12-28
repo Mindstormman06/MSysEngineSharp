@@ -1,5 +1,6 @@
 using MSysROMSharp.Banc;
 using System.Numerics;
+using MSysEngineSharp.Frame;
 
 namespace MSysEngineSharp.Actors;
 
@@ -29,6 +30,26 @@ public record struct Transform(float R00, float R01, float R02, float R10, float
         if (!(w > x) && x > y && x > z) { r = MathF.Sqrt(x); f = 0.25f / r; return (f * (R21 - R12), r, f * (R01 + R10), f * (R02 + R20)); }
         if ((w > x ? !(w > y) : !(x > y)) && y > z) { r = MathF.Sqrt(y); f = 0.25f / r; return (f * (R02 - R20), f * (R10 + R01), r, f * (R12 + R21)); }
         r = MathF.Sqrt(z); f = 0.25f / r; return (f * (R10 - R01), f * (R20 + R02), f * (R21 + R12), r);
+    }
+
+    /// <summary>Matrix34CalcCommon::multiply (0x7100837ce0): the second one, seen from the first.</summary>
+    public static Transform operator *(in Transform a, in Transform b)
+    {
+        static float S(float x, float bx, float y, float by, float z, float bz, float t) => Fz.Add(t, Fz.F(MathF.FusedMultiplyAdd(bz, z, Fz.F(MathF.FusedMultiplyAdd(by, y, Fz.Mul(bx, x))))));
+        var p = b.Position; var t = a.Position;
+        return new(S(a.R00, b.R00, a.R01, b.R10, a.R02, b.R20, 0), S(a.R00, b.R01, a.R01, b.R11, a.R02, b.R21, 0), S(a.R00, b.R02, a.R01, b.R12, a.R02, b.R22, 0),
+            S(a.R10, b.R00, a.R11, b.R10, a.R12, b.R20, 0), S(a.R10, b.R01, a.R11, b.R11, a.R12, b.R21, 0), S(a.R10, b.R02, a.R11, b.R12, a.R12, b.R22, 0),
+            S(a.R20, b.R00, a.R21, b.R10, a.R22, b.R20, 0), S(a.R20, b.R01, a.R21, b.R11, a.R22, b.R21, 0), S(a.R20, b.R02, a.R21, b.R12, a.R22, b.R22, 0),
+            new(S(a.R00, p.X, a.R01, p.Y, a.R02, p.Z, t.X), S(a.R10, p.X, a.R11, p.Y, a.R12, p.Z, t.Y), S(a.R20, p.X, a.R21, p.Y, a.R22, p.Z, t.Z)));
+    }
+    /// <summary>The way back, as updatePhysicsPause (0x7100e49e1c) has it written out: only for a matrix that turns and moves.</summary>
+    public readonly Transform Inverse
+    {
+        get
+        {
+            var t = Position; float S(float x, float y, float z) => -Fz.Add(Fz.Add(Fz.Mul(t.X, x), Fz.Mul(t.Y, y)), Fz.Mul(t.Z, z));
+            return new(R00, R10, R20, R01, R11, R21, R02, R12, R22, new(S(R00, R10, R20), S(R01, R11, R21), S(R02, R12, R22)));
+        }
     }
 
     /// <summary>

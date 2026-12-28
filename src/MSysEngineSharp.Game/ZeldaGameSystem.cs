@@ -64,7 +64,7 @@ public class ZeldaGameSystem : GameSystem
     // the functions and classes in the settings of the modules 9 and 11
     private void PreparePlacement(ActorMgr actors)
     {
-        var data = new ActorGameData(() => GameData); actors.GameData ??= data; PresenceJudge = new(actors) { Save = data }; actors.SetPlacement(PresenceJudge); ActorPlacement ??= PresenceJudge; actors.PreActors.Groups.Interval = 4;
+        var data = new ActorGameData(() => GameData); actors.GameData ??= data; PresenceJudge = new(actors) { Save = data, MapSettings = () => MainSequence?.Map }; actors.SetPlacement(PresenceJudge); ActorPlacement ??= PresenceJudge; actors.PreActors.Groups.Interval = 4;
         MapFiller = new(actors, PresenceJudge) { Data = () => GameData }; if (System.Modules[SceneModule.Slot].Module is SceneModule scenes) scenes.ComponentFactories.TryAdd("BancLoadMgr", (s, i, p) => new BancLoadComponent(s, i, p, this));
         if (System.Modules[BancModule.Slot].Module is BancModule { Maps: { } maps }) { maps.Game = MapFiller; maps.SetPosition = at => PresenceJudge.SetPosition(0, at); }
         Missing("weather, camera and what hides actors, for the rules of the placement");

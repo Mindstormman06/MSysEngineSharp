@@ -13,7 +13,7 @@ Needs Python with `unicorn` and `zstandard`, a decompressed image of the 1.2.1 e
 | `ModuleTables/processreference.py` | Writes the cases for processes, about 6 minutes |
 | `ModuleTables/actorexe.py` | Runs the exe's `ActorBase`, `ActorMgr` and `PreActor` with made-up components |
 | `ModuleTables/actorreference.py` | Writes the cases for actors |
-| `ModuleTables/gameactor.py` | Follows the code of `GameActor` and writes the table of its calls to the game's components |
+| `ModuleTables/gameactor.py` | Runs the methods of `GameActor` in the exe with empty components, writes the table of its calls to them, and cases with components and pause masks made by chance (`--calls`) |
 | `ModuleTables/gameexe.py` | Runs the exe's `GameActor` and writes its cases. With `sleep` at the end: the cases with its own rules for sleeping, waking and going |
 | `ModuleTables/runnerexe.py` | Runs the exe's AI runner on AI files, with made-up nodes in place of those with a name |
 | `ModuleTables/runnerreference.py` | Writes the cases for the AI runner, about 6 minutes. It needs the AI files in a folder: `--aifiles` |
@@ -28,6 +28,12 @@ Needs Python with `unicorn` and `zstandard`, a decompressed image of the 1.2.1 e
 | `ModuleTables/leavereference.py` | Records what the exe does with one actor when the player changes between the ground and the depths. Also checks the names of the five tags that the library uses |
 | `ModuleTables/maptables.py` | Asks the exe for its numbers of each way into the depths and each island |
 | `ModuleTables/fillreference.py` | Has the exe load maps of the game and writes what is in each `PreActor` then. Uses `MSysROMSharp/tools/BancFiles`, whose README says where `sdk121.bin` and `infos.pickle` come from |
+| `ModuleTables/beginreference.py` | Has the exe finish actors, and records what they know about themselves then, their boxes and where they begin |
+| `ModuleTables/rulereference.py` | Has the exe run single methods of `GameActor` on made-up actors: whether the body waits for the ground, what a sleeping actor does, whether it is ready and can begin, how it is prepared, and how it leaves its place in the map (`--rules`) |
+| `ModuleTables/requestreference.py` | Asks the exe for actors in every way that the game has |
+| `ModuleTables/bancreference.py` | Runs the exe's `BancModule` on made-up maps: loading, the places, giving back |
+| `ModuleTables/madeai.py` | Makes the small AI files for the runner |
+| `ModuleTables/coverage.py` | Notes which instructions of the exe a recorder has reached. What it never reached is not compared, so this shows where cases are missing |
 | `ModuleTables/constants.py` | Looks for each long constant of the library in the exe |
 | `MSysEngineSharp.Verify` | Compares the library with those cases, a few seconds |
 
@@ -53,6 +59,8 @@ dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --processes <rom
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --actors <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --gameactors <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --sleepingactors <romfs>
+dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --rules <romfs>
+dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --calls <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --runner <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --scenes <romfs>
 dotnet run -c Release --project tools/MSysEngineSharp.Verify -- --gamedata <romfs>
