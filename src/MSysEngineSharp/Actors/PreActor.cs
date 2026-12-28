@@ -134,6 +134,8 @@ public class PreActor(ActorInfo info)
     public string InstanceName { get; set; } = "";
     /// <summary>+0xd0 (PreActorOverwriteParam): parameters of this one alone. The components know what is in it; the engine only passes it on, and lets it go with the request that comes to nothing.</summary>
     public object? Overwrite { get; set; }
+    /// <summary>+0xb0: the values that its map gives this one alone ("Dynamic"). Not valid if there are none.</summary>
+    public MSysROMSharp.Byml.ByamlIter Dynamic { get; set; }
     /// <summary>+0x80.</summary>
     public IActorPresence? Presence { get; set; }
     /// <summary>+0x98.</summary>
