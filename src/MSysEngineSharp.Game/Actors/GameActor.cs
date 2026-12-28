@@ -389,14 +389,16 @@ public class GameActor : ActorBase
     /// <summary>preCalc_ (0x710062da0c).</summary>
     protected override void PreCalc(ActorCalcArg raw)
     {
-        UpdatePause(raw.Pause); if (Is(GameActorFlags.Paused)) return; var a = Time(raw);
+        UpdatePause(raw.Pause); if (Is(GameActorFlags.Paused)) { EndEarly(); return; } var a = Time(raw);
         if ((PauseMask & Simple) != 0) { SimplePreCalc(raw); EndEarly(); return; }
         if (Is(GameActorFlags.PlaceNotChecked) && !PreActor!.Has(PreActorFlags.IsDynamic) && _place?.IsPlaceKnown(PreActor, Transform) == true) { if (_place.IsInvalid(PreActor, Transform)) RequestDelete(0); GameFlags &= ~GameActorFlags.PlaceNotChecked; }
-        var w = Calls("preCalc", a); bool animates = (PauseMask & Animation) == 0;
+        var w = Calls("preCalc", a); bool animates = (PauseMask & Animation) == 0, stands = (HasSlot(65) || Game(AttachmentSlot)?.PausesWithEquipment == true) && a.Pause.IsPaused(ExceptPlayerEquipment);
+        if (stands) { w.Before(57, "game::component::Death::preCalc"); w.Skip(57, "game::component::Death::preCalc"); }
         // An event can animate it while it is paused, but not against the bit 18. (In ActorBase the event wins, and it brings the retargeting along.)
         bool poses = (PauseMask & 0x40000) == 0 && ((PauseMask & AI) == 0 || Get<EventMemberComponent>(ComponentSlots.EventMember)?.IsAnimatedByEvent == true);
         w.Until(8, "as::Controller::calc"); if (poses && AS is { } anim) anim.Calc(Fz.Mul(a.Frames, anim.Speed));
         if ((PauseMask & AI) == 0) { w.Before(ShootableSlot, "FUN_71006ab694"); if (RunsAI) AIController?.Calc(0, a.Frames, a.Seconds); } else w.Before(90, "FUN_7100641f14");
+        if (stands) { w.Before(57, "game::component::Death::updateDeathState"); w.Skip(57, "game::component::Death::updateDeathState"); }
         Perform(0, a);
         w.Until(1, "ve8"); if (poses) Model?.ApplyAnimation();
         w.Until(8, "as::Controller::calcRetarget"); if (animates) AS?.CalcRetarget();
@@ -450,8 +452,8 @@ public class GameActor : ActorBase
     /// <summary>postCalc_ (0x7100819f34).</summary>
     protected override void PostCalc(ActorCalcArg raw)
     {
-        UpdatePause(raw.Pause); var a = Time(raw);
-        if (Is(GameActorFlags.Paused)) StayNear();
+        if (raw.Pause.IsPaused(ReverseRecorder)) Game(144)?.Call("pauseReverseRecorder", "game::component::SpecialPowerReceiver::pauseReverseRecorder", raw); UpdatePause(raw.Pause); var a = Time(raw);
+        if (Is(GameActorFlags.Paused)) { StayNear(); if (HasSlot(PlayerSlot) && raw.Pause.IsPaused(ExceptPlayerEquipment)) Game(70)?.Call("postCalc", "FUN_710082b1ac", raw); }
         else if ((PauseMask & Simple) != 0) SimplePostCalc(raw, false);
         else
         {

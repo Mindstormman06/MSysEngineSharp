@@ -16,6 +16,8 @@ PAUSES = dict(calc=0x9f0b75e7, exceptFar=0x5de8c4a1, pouch=0x7bf055fc, builder=0
 words = lambda *v: ' '.join('%08x' % x for x in struct.unpack('<%dI' % len(v), struct.pack('<%df' % len(v), *v)))
 NAN = float('nan')
 
+WANTS, FAR, DISABLE, JUDGE_NOW, IN_VIEW, STAND_IN, IN_RANGE = A(0x7ece00), A(0x1408c8c), A(0x126fbcc), A(0x7ecfd0), A(0x1408510), A(0xb223c4), A(0xa17ba4)
+
 def turn(r):
     k = r.randrange(5)
     if k == 0: return [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
@@ -40,6 +42,7 @@ class RuleExe(BeginExe):
         stub(A(0xc12d70), lambda: s.ret(0)); stub(A(0x86a170), lambda: s.held()); stub(A(0x9ee828), lambda: (s.asked.append(97), s.ret(int(97 not in s.no)))); stub(A(0xfc128c), lambda: s.ret(0)); stub(A(0x809ecc), lambda: s.ret(1)); stub(A(0x2b17c60), lambda: None)
         stub(A(0x9bb2c0), lambda: s.ret(s.flag)); stub(A(0xabab98), lambda: s.ret(s.made())); stub(A(0x1407218), lambda: None); stub(A(0xabcb5c), lambda: None); stub(A(0x12acebc), lambda: say('makes', 'old' if s.x(0) == s.pre else 'new')); stub(A(0x1407294), lambda: say('logic'))
         stub(A(0x1407358), lambda: say('home')); stub(A(0x634aa8), lambda: say('lets go')); stub(A(0x1407404), lambda: say('presence')); u.mem_write(REFERENCE, RETURN); s.refs = True; s.pool0 = s.pool
+        stub(JUDGE_NOW, s.judged); stub(IN_VIEW, lambda: (say('view?', words(*s.f32(1))), s.ret(s.view_))); stub(STAND_IN, lambda: (say('stands in?'), u.mem_write(s.x(8), bytes([0, s.stand])))); stub(IN_RANGE, lambda: (say('range?'), s.ret(s.within))); stub(A(0xb94088), lambda: s.ret(s.stays)); stub(A(0x757b24), lambda: s.ret(s.put(struct.pack('<Q', s.side)))); stub(A(0x1408240), lambda: s.ret(0))
         for a, f in ((WORLD, lambda: say('world')), (BODIES, lambda: say('bodies')), (BODIES_ASK, lambda: (say('bodies?'), s.ret(0))), (OWN_PLACE, lambda: None), (SHOT, lambda: s.shot()), (ALONE, lambda: s.ret(s.alone)), (TIED, lambda: None), (MOTION, lambda: s.ret(0)), (A(0x84c6d0), lambda: None)): stub(a, f)
     def f32(s, n): return [struct.unpack('<f', struct.pack('<I', s.u.reg_read(UC_ARM64_REG_S0 + i) & 0xffffffff))[0] for i in range(n)]
     def m34(s, a): return struct.unpack('<12f', s.u.mem_read(a, 48))
@@ -49,6 +52,7 @@ class RuleExe(BeginExe):
         a -= T
         if a == 0xf08: s.ret(s.scene); return
         if a == 0xe08 + 0x90 - 8: s.ret(s.view if s.player else 0); return     # the placement: who looks for actors
+        if a == 0xe00 + 0x78: s.said.append('far?'); s.ret(s.far); return
         if a == 0xe00 + 0x70: s.said.append('near?'); s.ret(s.near); return
         if a == 0x900: s.ret(1); return            # isCreate
         if a == 0xc00 + 0x30: s.u.mem_write(s.x(8), struct.pack('<3f', *s.player)); return
@@ -162,6 +166,37 @@ class RuleExe(BeginExe):
         o = s.begin(); W = s.W; s.flag = r.choice([0, 1, 6, 7, 7, 0x106, 0x107]) if r.random() < .8 else None; s.map_scene(s.flag is not None); scenes = s.zero(0x500); s.w(s.q(A(0x462e180)), scenes); s.w(scenes + 0x1e8, s.scene); pf = sum(1 << b for b in (5, 6, 22) if r.random() < .5); judge = r.choice([0, 0x20000, 0x20004, 4]); W(s.pre + 0x98, 'I', pf); W(s.pre + 0x14, 'I', judge)
         game, on, state = r.choice([0, 0, 3, 0xfffff000]), r.randrange(4) << 20, r.randrange(4) << 10; W(o + 0x5ac, 'I', game); W(o + 0x440, 'I', on); W(o + 0x444, 'I', state); a = s.zero(0x100); maker = r.randrange(3); m = s.q(G_SHOOTER + 8); s.w(a + 0x78, s.zero(16) if maker == 1 else m if maker == 2 else 0); W(o + 0x3e0, 'i', -1); W(o + 0x3e4, 'B', 1)
         out.append('prepare flag=%s pre=%x judge=%x game=%x on=%x state=%x' % ('-' if s.flag is None else '%x' % s.flag, pf, judge, game, on, state)); s.loader = s.zero(0x40); v = s.call(PREPARE, o, a) & 1; out.append('= %d game %x on %x state %x' % (v, s.i(o + 0x5ac), s.i(o + 0x440), s.i(o + 0x444)))
+    def wants(s, r, out):
+        """wantsSleep, isFarDelete or isDisable."""
+        what = r.choice(['sleep', 'sleep', 'far', 'far', 'disable']); o = s.begin(); W = s.W; there = what == 'far' or r.random() < .95; view = s.tables(0); q = lambda p: int(r.random() < p); mostly = r.choice([0, .15])     # mostly as it is needed for a yes
+        if not there: s.w(s.q(s.q(G_ACTORS)), 0)
+        judge = r.choice([0, 0, 4]) | q(.1) << 9; asks = q(.6); s.absent = q(.3); pf = 1 << 6 if not q(mostly) else 0; pf |= q(mostly) << 22 | q(.1) << 1 | q(.1) << 4; more = q(mostly) << 9 | r.choice([0, 0x100, 0x400]); info = (0 if q(mostly) else 2 << 16) | r.choice([0, 1 << 16, 4 << 16]); game = (0 if q(mostly) else 1 << 26) | q(.3) << 10 | q(.2) << 25 | q(.2) << 27
+        on = q(.4) << 26 | q(.3) << 29 | q(.8) << 21 | q(.2) << 28; state = r.choice([0, 0, 0, 0x40, 0x200, 0x400, 0x20]); timer = r.choice([0.0, 0.0, 0.0, -1.0, .5]); keeps = q(mostly); group = r.choice([None, None, 0, 1, 2, 3]); ai = r.choice([None, None, 0, 1]); s.far = q(.7); view_, s.stand, s.within = q(mostly), int(not q(mostly)), q(.2 if q(.5) else mostly)
+        stay = r.choice([0.0, 0.0, -1.0, 2.0]) if q(mostly * 2) else 0.0; hm = turn(r); home = spot(r); away = r.choice([None, None, None, 'near', 'moved', 'turned', 'little']); at = list(home); m = list(hm)
+        if away == 'near': at[0] += .06; at[2] -= .07
+        if away == 'moved': at[1] += .11
+        if away in ('turned', 'little'): a = .19 if away == 'turned' else .16; m = [hm[3 * i + j] if j == 1 else (hm[3 * i] * math.cos(a) - hm[3 * i + 2] * math.sin(a) if j == 0 else hm[3 * i] * math.sin(a) + hm[3 * i + 2] * math.cos(a)) for i in range(3) for j in range(3)]
+        d = r.choice([[3.9, 0, 0], [0, 4.0, 0], [0, 0, -4.1], [2.3, 2.3, 2.3], [2.4, 2.4, 2.2]]) if q(mostly * 2) else None; W(view + 0xb8, 'f', stay); W(view + 0xbc, '3f', *([a + b for a, b in zip(at, d)] if d else [NAN, 0.0, 0.0])); sp = list(struct.unpack('<3f', s.u.mem_read(view + 0xbc, 12))); W(view + 0xd0, 'B', keeps)
+        s.place(m, at); W(o + 0x284, '12f', *home, *hm); W(o + 0x24, 'I', 4); W(o + 0x440, 'II', on, state); W(o + 0x5ac, 'I', game); W(o + 0x5b0, 'f', timer); W(s.pre + 0x14, 'I', judge); W(s.pre + 0x98, 'II', pf, more); W(s.pre + 0xc, 'I', 0x1234 if asks else 0); i = s.q(s.pre + 0x18); W(i + 0xbc, 'I', info)
+        if group is not None: g = s.zero(0x40); s.w(s.pre + 0xe0, g); W(g + 0x2c, 'B', group)
+        if ai is not None: g = s.zero(0xc0); s.w(s.pre + 0xd8, g); W(g + 0xba, 'B', ai)
+        watch = q(.7); g = s.zero(0x60); s.w(s.q(G_WATCH), g); s.w(g + 0x48, g if watch else 0); s.watched = q(mostly); s.view_ = view_
+        n = r.choice([0, 0, 1, 2]) if q(.5) else 0; others = [(sum(1 << b for b in (0, 1, 7, 8, 9, 10, 21, 23, 4, 22) if q(.04)), 0x200 if q(.1) else 0) for _ in range(n)]
+        for j, (a, b) in enumerate(others): p = s.zero(0x200); W(p + 0x98, 'I', a); W(p + 0x14, 'I', b); s.w(o + 0x628 + 8 * j, p)
+        W(o + 0x668, 'I', (1 << n) - 1); many = r.choice([.08, .4]) if what != 'disable' else .3; slots = {c for c in (10, 22, 30, 31, 43, 89, 93, 95) if q(many)}; lod = r.randrange(4) if q(.5) else 0; hurt = q(.3); own = spot(r, 5); extra = r.choice([0.0, 0.0, -1.0, 2.0, NAN]); s.stays = q(.4); s.side = r.randrange(1, 14); inner = q(.8); W(s.pre + 0x10, 'f', extra)
+        W(o + 0x4b1, 'B', (presence := r.choice([0, 2, 2])))
+        if 10 in slots: k = s.zero(0x200); b = s.zero(0x40); s.w(s.slot(10) + 0x20, k); s.w(k + 0x140, b); own = [x + y for x, y in zip(at, own)] if q(.5) else at; W(b + 0x10, '3f', *own); own = list(struct.unpack('<3f', s.u.mem_read(b + 0x10, 12)))
+        if 22 in slots: l = s.slot(22); W(l + 0xb4, 'B', (lod & 1) << 7); W(l + 0x5e, 'B', (lod >> 1) << 1)
+        if 95 in slots: l = s.slot(95, 0x1900); a, b = s.zero(16), s.zero(16); s.w(l + 0x1830, a); s.w(l + 0x1838, b); W(a + 8, 'i', 30); W(b + 8, 'i', 20 if hurt else 30)
+        for c in slots & {31, 43, 89, 93}: s.slot(c)
+        if 30 in slots: s.w(s.slot(30) + 0x20, o if inner else 0)
+        tag = q(.2); W(i + 0xd0, 'i', 0); mt = s.q(G_TAGS); [W(mt + 4 * j, 'i', -1) for j in range(128)]; W(mt + 0x164, 'i', 5); tb = s.zero(0x40); ta = s.zero(0x100); s.w(tb + 0x30, ta); s.w(s.q(G_TABLES), tb); s.w(ta + 0x68, 1); W(ta + 0x60, 'I', 128); s.w(ta + 0x70, s.put(bytes([tag << 5]) + bytes(31)))
+        reason = r.choice([3, 3, 3, 10, 2, 5, 0]); fl = lambda *v: words(*v).replace(' ', ',')
+        out.append('wants %s placement=%d judge=%x asks=%d absent=%d pre=%x more=%x info=%x game=%x on=%x state=%x timer=%s keeps=%d group=%s ai=%s far=%d view=%d stand=%d within=%d stay=%s place=%s home=%s at=%s watch=%s others=%s slots=%s lod=%d hurt=%d own=%s bits=%d extra=%s stays=%d side=%d tag=%d reason=%d' % (what, there, judge, asks, s.absent, pf, more, info, game, on, state, words(timer), keeps, '-' if group is None else group,
+            '-' if ai is None else ai, s.far, view_, s.stand, s.within, words(stay), fl(*sp) if d else '-', fl(*home, *hm), fl(*at, *m), s.watched if watch else '-', ','.join('%x.%x' % x for x in others) or '-', ','.join(map(str, sorted(slots))) or '-', lod, hurt, fl(*own), presence, words(extra), s.stays, s.side if inner else 0, tag, reason))
+        res = s.zero(16); W(res, 'i', -5); v = s.call(WANTS, o, res) & 1 if what == 'sleep' else s.call(FAR, o) & 1 if what == 'far' else s.call(DISABLE, o, reason) & 1
+        out.append('= %d %s on %x pre %x %s' % (v, struct.unpack('<i', s.u.mem_read(res, 4))[0] if v and what == 'sleep' else '-', s.i(o + 0x440), s.i(s.pre + 0x98), '; '.join(s.said) or '-'))
+    def judged(s): s.said.append('judge'); f = s.i(s.pre + 0x98); s.W(s.pre + 0x98, 'I', f | 2 if s.absent else f & ~2)
     def leave(s, r, out):
         o = s.begin(); W = s.W; bits = 0
         while not bits: bits = sum(1 << b for b in range(27, 32) if r.random() < .25)
@@ -201,13 +236,13 @@ class RuleExe(BeginExe):
 if __name__ == '__main__':
     P.load_image(sys.argv[1]); n, r = int(sys.argv[3]), random.Random(int(sys.argv[4])); e = RuleExe(); out = []; bad = 0
     e.refs = None; e.u.hook_add(UC_HOOK_CODE, lambda *_: e.reference(), begin=REFERENCE, end=REFERENCE)
-    for f, part in ((e.ground, 3), (e.asleep, 3), (e.ready, 1), (e.can_begin, 3), (e.prepare, .5), (e.leave, 1.5), (e.moves, 4)):
+    for f, part in ((e.ground, 3), (e.asleep, 3), (e.ready, 1), (e.can_begin, 3), (e.prepare, .5), (e.leave, 1.5), (e.moves, 4), (e.wants, 6)):
         for k in range(int(n * part / 12)):
             at = len(out)
             try: f(r, out)
             except Exception as x:
                 bad += 1
-                if bad < 6: print(f.__name__, x, (out[at:] or ['-'])[0][:400], 'at %x lr %x' % (e.u.reg_read(UC_ARM64_REG_PC), e.u.reg_read(X[30])))
+                if bad < 6: print(f.__name__, x, (out[at:] or ['-'])[0][:400], 'at %x lr %x' % (e.u.reg_read(UC_ARM64_REG_PC), e.u.reg_read(UC_ARM64_REG_X30)))
                 del out[at:]
     with gzip.GzipFile(sys.argv[2], 'wb', 9, mtime=0) as z: z.write(('\n'.join(out) + '\n').encode())
     print(len(out) // 2, 'cases,', bad, 'stopped')

@@ -30,6 +30,8 @@ public abstract class GameComponent(ActorBase actor, MSysROMSharp.Actor.ActorCom
     protected internal virtual bool IsIgnitable() => true;
     /// <summary>The player carries the actor, or has it in the pouch.</summary>
     protected internal virtual bool IsOfPlayer => false;
+    /// <summary>For the slot 36: +0x420 of the attachment is 4. In the pause that leaves the player's equipment out it stands still like an actor with the slot 65.</summary>
+    protected internal virtual bool PausesWithEquipment => false;
     /// <summary>For the slot 95: +8 of what it has at +0x1830 and +0x1838, the life there is and the life there can be, are not the same.</summary>
     protected internal virtual bool IsHurt => false;
     /// <summary>For the slot 163, WorldInfo: bit 12 at +0x30. In a simplified frame it is updated once in 30 frames then, and not once in 150.</summary>

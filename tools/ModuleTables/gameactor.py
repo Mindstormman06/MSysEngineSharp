@@ -89,7 +89,7 @@ class Tracer:
             u.mem_write(RIDE + 0x228, struct.pack('<Q', RIDE + 0x1000)); u.mem_write(RIDE + 0x1408, struct.pack('<Q', RIDE + 0x2000)); u.mem_write(RIDE + 0x24, struct.pack('<I', 4))
             for a, v in ((o + 0x2b4, 5), (COMP + SIZE + 0x8204, 7), (RIDE + 0x2b4, 9)): u.mem_write(a, struct.pack('<f', v))
         arg = HEAP + 0x9000; u.mem_write(arg, struct.pack('<ffQQ', 1 / 30, 1, HEAP + 0xa000, 0)); u.mem_write(HEAP + 0xb000, bytes(0x100))
-        t = struct.unpack_from('<Q', s.image, ACTOR_VT - BASE + method)[0]; order = sorted(s.names); import bisect; s.start = t; s.stop = order[bisect.bisect_right(order, t)]
+        t = method if method >= BASE else struct.unpack_from('<Q', s.image, ACTOR_VT - BASE + method)[0]; order = sorted(s.names); import bisect; s.start = t; s.stop = order[bisect.bisect_right(order, t)]
         for r in X[1:29]: u.reg_write(r, 0)
         u.reg_write(X[0], o); u.reg_write(X[1], arg if method in range(0x180, 0x1c8) else HEAP + 0xb000); u.reg_write(X[30], END); u.reg_write(UC_ARM64_REG_SP, STACK + 0x100000); u.reg_write(UC_ARM64_REG_TPIDRRO_EL0, HEAP + 0x20000)
         if hasattr(s, 'begin'): s.begin()        # turnreference.py makes an actor that is not empty
