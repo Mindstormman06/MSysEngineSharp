@@ -34,6 +34,10 @@ public enum ActorFlags : uint
     SkipsEffects = 1 << 24, EffectsNeedCalc = 1 << 25,
     /// <summary>The map that it is from was left. It sleeps, and is deleted once that map is given up for good.</summary>
     KeptAsleep = 1 << 27,
+    /// <summary>It sleeps so that the model of its PreActor can take its place.</summary>
+    LeavesToModel = 1 << 28,
+    /// <summary>It did not move with the bodies for a while (bit 31), or something set it down anew (bit 30): the next updateMatrix has the bodies start over.</summary>
+    BodiesRestart = 1 << 30, BodiesResume = 1u << 31,
 }
 
 /// <summary>What getEventParticipateAbility tells.</summary>

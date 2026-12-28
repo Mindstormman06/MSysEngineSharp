@@ -32,6 +32,8 @@ public enum GameActorFlags : uint
     /// <summary>One of the later jobs is off: the end of the frame comes at the end of postCalc, or of postSensor.</summary>
     EndsInPostCalc = 1 << 14, EndsInPostSensor = 1 << 15,
     LodPause = 1 << 16, LodPauseLong = 1 << 17,
+    /// <summary>It calculates only the least. The other one: since this frame.</summary>
+    IsSimple = 1 << 18, SimpleBegins = 1 << 30,
     /// <summary>Something that a Shooter made ready. The first: nobody holds that one, so it does not have to look at anything while it is asleep. The second: somebody does.</summary>
     IsLooseAmmo = 1 << 21, IsHeldAmmo = 1 << 22,
     /// <summary>It came along into the depths, and is deleted on the way back.</summary>
@@ -91,7 +93,7 @@ public class GameActor : ActorBase
     // names of the pause table, by their hash
     private const uint ExceptPouchActor = 0x7bf055fc, ExceptAutoBuilderActor = 0xe2c8d2ec, ExceptPlayer = 0xb95e7d6d, ExceptOpeningEventActor = 0xeb7181da, ExceptPlayerEquipment = 0x0778e566, ReverseRecorder = 0x4fe69c14;
     // names of pause masks; the exe has only the hashes
-    private const uint FadeMask = 0xb0225ef5, LodCalcMask = 0x248e9a85, PhysicsMask = 0x992ea573;
+    private const uint FadeMask = 0xb0225ef5, LodCalcMask = 0x248e9a85, PhysicsMask = 0x992ea573, EquipmentMask = 0x063b5147;
     private const int PlayerSlot = 117, NpcPlayerSlot = 118, EquipmentSlot = 69, AttachmentSlot = 36, ShootableSlot = 136, ModelControllerSlot = 80, OwnMatrixSlot = 73, CombinedSlot = 52, DynamicActorsSlot = 64, SensorHitSlot = 133;
     private uint? _pauseFrame; private int _rate; private bool _fadeMasked;
     private readonly IGameActorPlacement? _place;
@@ -233,22 +235,80 @@ public class GameActor : ActorBase
     private static bool IsReplaced(PreActor p) => (p.Info.Flags & ActorInfoFlags.UsePreActorRenderer) != 0 && (p.MoreFlags & 0x200) == 0 && p.Has(PreActorFlags.UsesPlacement) && !p.Has(PreActorFlags.IsDynamic);
     private void Judge(PreActor p) { if (p.PresenceFlag != 0) p.JudgePresence(Actors); }
 
-    /// <summary>The time rate (0x1b8): that of the actor to which it is attached, or its own.</summary>
-    protected override int TimeRateIndex => Is(GameActorFlags.IsPouchActor) ? (int)MSysEngineSharp.Game.TimeRateTarget.PouchActor : _rate;
+    /// <summary>+0x530, the time rate (getSpStepRateIndex, 0x71026b5a14). It is looked up in reset and in every frameStartCalc.</summary>
+    public int TimeRateNow { get; protected internal set; }
+    protected override int TimeRateIndex => TimeRateNow;
+    // that of the actor that has it, the one of the shot, that of the actor on which it hangs, or its own
+    // The time of another actor is taken only if that one cannot run at the same moment (see CanReach).
+    private int? TimeOf(int slot) => Game(slot)?.TimeFrom is GameActor a && Actors.Processes.CanReach(a) ? a.TimeRateNow : null;
+    private void UpdateTimeRate() => TimeRateNow = TimeOf(EquipmentSlot) ?? Game(ShootableSlot)?.TimeRate ?? TimeOf(AttachmentSlot) ?? (Is(GameActorFlags.IsPouchActor) ? (int)MSysEngineSharp.Game.TimeRateTarget.PouchActor : _rate);
 
     /// <summary>onReset (0x7100eb6cd4).</summary>
     protected internal override void OnReset() { if (PreActor is { } p) p.Judge &= ~PreActorJudge.IsAway; base.OnReset(); }
-    protected override void Reset() => CallAll("reset");
-    protected override void Reinitialize() => CallAll("reinitialize");
-    protected override void OnDeleteActor() => CallAll("onDelete");
-    protected override void OnSleepActor() => CallAll("onSleep");
-    protected override void OnPauseActor() => CallAll("onPause");
-    protected override void OnCancelPauseActor() => CallAll("onCancelPause");
-    protected override void OnRequestDeleteActor(int reason) => CallAll("onRequestDelete");
-    protected override void OnRequestSleepActor(int reason) => CallAll("onRequestSleep");
-    protected override void OnRequestCancelSleepActor(int reason, ActorStart? start) => CallAll("onRequestCancelSleep");
-    protected override void OnRequestPauseActor(int reason) => CallAll("onRequestPause");
-    protected override void OnRequestCancelPauseActor(int reason) => CallAll("onRequestCancelPause");
+    /// <summary>reset_ (0x7100e45354).</summary>
+    protected override void Reset()
+    {
+        if (PreActor is { } p) { uint old = (uint)p.Flags; p.Flags &= ~PreActorFlags.HeldBack; if ((old & (uint)PreActorFlags.OffReasons) == 1) Actors.Enable(p); }
+        CallAll("reset"); GameFlags &= ~(GameActorFlags.ModelPlaced | GameActorFlags.PhysicsPaused); UpdateTimeRate();
+    }
+    /// <summary>reinitialize_ (0x7100e48704). What it does with drops (DropMgr, LimiterActorCountMgr) is left to who makes them.</summary>
+    protected override void Reinitialize()
+    {
+        var w = Calls("reinitialize", default); if (_fadeMasked) { Game(ModelControllerSlot)?.Call("reinitialize", "game::component::GameModelController::setAlphaFade", default); _fadeMasked = false; }
+        if (Is(GameActorFlags.IsPouchActor)) Game(75)?.Call("reinitialize", "game::component::ForceNoHit::setNoHitAllRigidBodies", default);
+        w.Until(3, "shaft::baseproc::BaseProcLinkBase::getProc_"); var scale = new Vector3(float.NaN);
+        if (ModelBind?.GetTransformSimple(3, ref scale) is { } to) { Transform = to; OnApplyModelBindRotation(false); if (!float.IsNaN(scale.X)) SetScale(scale); }
+        w.Before(54, "FUN_7100e4d384"); UpdatePhysicsPause(); if (Has(ActorFlags.KeptByActor)) XLink?.Emit("Logic_Appear"); w.Rest();
+    }
+    /// <summary>onDelete_ (0x71011b85dc).</summary>
+    protected override void OnDeleteActor()
+    {
+        var w = Calls("onDelete", default); var p = PreActor!; w.Before(49, "FUN_71011b8b40"); if (p.Has(PreActorFlags.OffReasons)) w.Skip(49, "FUN_71011b8b40"); w.Rest();
+        if (Game(57)?.TurnsToPreActor == true) { p.ShowModel(Actors); if (!p.Has(PreActorFlags.OffReasons)) { Physics?.OnActorHidden(); if (XLink is { } x) { x.Flags |= XLinkComponent.XLinkFlags.ActorGoes; p.Flags &= ~PreActorFlags.EffectsAtEnd; } } }
+        p.Judge &= ~PreActorJudge.IsAway;
+    }
+    /// <summary>onSleep_ (0x71012ca270).</summary>
+    protected override void OnSleepActor()
+    {
+        if (Has(ActorFlags.LeavesToModel) && PreActor is { } p) { p.Flags |= PreActorFlags.ShowsModel; if (p.Has(PreActorFlags.HasRenderer)) Actors.UpdateVisibility(p); Physics?.LeaveStaticCompound(); }
+        CallAll("onSleep"); SetSleepInterval();
+    }
+    /// <summary>onPause_ (0x7100efb3a4).</summary>
+    protected override void OnPauseActor()
+    {
+        if (!Is(GameActorFlags.NoRemoveRigidBodyOnAreaCulling) && Game(31)?.KeepsBodiesInPause != true && !HasSlot(131)) _bodiesOut |= Physics?.LeaveWorld() ?? 0;
+        CallAll("onPause"); SetSleepInterval(); if (_fadeMasked) ResetFade("onPause", default);
+    }
+    /// <summary>onCancelPause_ (0x7101407748).</summary>
+    protected override void OnCancelPauseActor() { ReturnBodies(); CallAll("onCancelPause"); if (Game(ModelControllerSlot) is ModelController { HasLinkedActor: true } m) m.OnDrawnAgain(); GameFlags &= ~GameActorFlags.ModelPlaced; }
+    // +0x5b8: those of its bodies that it took out of the world
+    private uint _bodiesOut;
+    private void ReturnBodies() { if (Is(GameActorFlags.NoRemoveRigidBodyOnAreaCulling) || _bodiesOut == 0) return; Physics?.ReturnToWorld(_bodiesOut); _bodiesOut = 0; }
+    // How often it is looked at while it sleeps or is paused: in every frame if others could depend on it, or once in 16.
+    private void SetSleepInterval()
+    {
+        if (SleepJob is not { } job) return; var p = PreActor!; bool often = HasSlot(60) || HasSlot(25) || HasSlot(ShootableSlot) || ((uint)Flags & (1u << ActorSleepReasons.Absent | 1u << ActorSleepReasons.Far)) != 0 || p.Presence != null || p.Simultaneous != null || p.AIGroup != null || Has(ActorFlags.InConstraintGroup | ActorFlags.Paired);
+        job.Job.Interval = often ? (byte)1 : (byte)16;
+    }
+    /// <summary>onResetFadeOut (0x7100848bec).</summary>
+    private void ResetFade(string method, in ActorCalcArg a) { if (ErasePauseMask(FadeMask)) Game(ModelControllerSlot)?.Call(method, "game::component::GameModelController::setAlphaFade", a); _fadeMasked = false; }
+    private void Requested(string method, int reason, ActorStart? start = null) => new GameActorCalls.Walk(this, method, default, reason, start).Rest();
+    /// <summary>onRequestDelete_ (0x7101217a54). What waits for the end of the actor (+0x5f0) is the affair of who made it.</summary>
+    protected override void OnRequestDeleteActor(int reason)
+    {
+        var w = new GameActorCalls.Walk(this, "onRequestDelete", default, reason); w.Before(97, "game::component::Lifter::onRequestDelete"); if (reason == 6) XLink?.StopEmit(); else if (reason == 5) XLink?.Emit("Logic_Disappear");
+        w.Before(25, "game::component::ActorHolder::setRequestedDeleteReason");
+        if (HasSlot(121) && reason is 4 or 6) Game(121)?.CallRequest("onRequestDelete", "game::component::PointLight::onRequestDelete", reason, null); else if (reason == 0) Game(ModelControllerSlot)?.CallRequest("onRequestDelete", "game::component::GameModelController::onRequestDelete", reason, null);
+        w.Rest();
+    }
+    /// <summary>onRequestCancelDelete_ (0x710140799c): somebody holds it, so it goes on without its map.</summary>
+    protected override void OnRequestCancelDeleteActor(int reason) { if (reason is 4 or 6 && PreActor?.Has(PreActorFlags.IsDynamic) == false) PushStateRequest((ProcessFlags)(1u << 28)); }
+    /// <summary>onRequestSleep_ (0x7101131238).</summary>
+    protected override void OnRequestSleepActor(int reason) { if (State == ProcessState.Calc && reason == 3) XLink?.Emit("Logic_Disappear"); Requested("onRequestSleep", reason); }
+    /// <summary>onRequestCancelSleep_ (0x7101263d00).</summary>
+    protected override void OnRequestCancelSleepActor(int reason, ActorStart? start) { if (reason != 11) Requested("onRequestCancelSleep", reason, start); }
+    protected override void OnRequestPauseActor(int reason) => Requested("onRequestPause", reason);
+    protected override void OnRequestCancelPauseActor(int reason) => Requested("onRequestCancelPause", reason);
     protected override void LeaveAI() { CallAll("leaveAI"); if (!Is(GameActorFlags.NoAI)) AIController?.Leave(); }
     /// <summary>onCancelFadePause (0x71014094b4).</summary>
     protected override void OnCancelFadePause() => Game(ModelControllerSlot)?.Call("onCancelFadePause", "game::component::GameModelController::setAlphaFade", default);
@@ -290,8 +350,14 @@ public class GameActor : ActorBase
     // ---- the frame ----
     protected AIComponent? AIController => Get<AIComponent>(ComponentSlots.AI);
     private bool RunsAI => (PauseMask & AI) == 0 && !Is(GameActorFlags.NoAI);
-    // the AI of its own, and that of an event that plays with it
-    private void CalcAI(int part, in ActorCalcArg a) { if (RunsAI) AIController?.Calc(part, a.Frames, a.Seconds); Get<EventPerformerComponent>(ComponentSlots.EventPerformer)?.CalcAI(part, a.Frames, a.Seconds); }
+    // of an event that plays with it
+    private void Perform(int part, in ActorCalcArg a) => Get<EventPerformerComponent>(ComponentSlots.EventPerformer)?.CalcAI(part, a.Frames, a.Seconds);
+    // The body goes by the actor, by the model if that has a place of its own, or by what the actor rides.
+    private BodyArg Body(float seconds, float frames)
+    {
+        var a = new BodyArg(seconds, frames); if (HasSlot(OwnMatrixSlot)) return a with { From = Model?.GetTransform() };
+        return Game(130)?.CarriedBy is { } by ? a with { From = by.Transform, Own = Transform } : a;
+    }
     // things of the pouch have the time of the game, whatever the rate of the actor
     private ActorCalcArg Time(in ActorCalcArg a) { if (!Is(GameActorFlags.IsPouchActor)) return a; var t = Actors.System.Time; return a with { Seconds = t.DeltaTime, Frames = t.DeltaFrame }; }
     private const uint Simple = 3;          // pause mask: only the least
@@ -299,32 +365,44 @@ public class GameActor : ActorBase
     /// <summary>frameStartCalc_ (0x71008a6dc4).</summary>
     protected override void FrameStartCalc(in ActorCalcArg a)
     {
-        uint lod = LOD?.SimplePause ?? 0;
+        uint lod = Game(31)?.KeepsCalculating == true || Game(125)?.KeepsCalculating == true ? 0 : LOD?.SimplePause ?? 0;
         if (lod != 0)
         {
             bool longer = (lod & 0x100) != 0; if (!Is(GameActorFlags.LodPause) || longer != Is(GameActorFlags.LodPauseLong)) PushPauseMask(LodCalcMask, lod);
             Put(GameActorFlags.LodPause, true); Put(GameActorFlags.LodPauseLong, longer);
         }
-        else if (Is(GameActorFlags.LodPause)) { ErasePauseMask(LodCalcMask); GameFlags &= ~(GameActorFlags.LodPause | GameActorFlags.LodPauseLong); }
-        var w = Calls("frameStartCalc", a); base.FrameStartCalc(a); w.Rest(); UpdatePause(a.Pause);
+        else if (LOD != null && Is(GameActorFlags.LodPause)) { ErasePauseMask(LodCalcMask); GameFlags &= ~(GameActorFlags.LodPause | GameActorFlags.LodPauseLong); }
+        // what the player wears and carries stands still in some pauses, but not before it has calculated once
+        if (IsPlayerEquipment)
+        {
+            if (!a.Pause.IsPaused(ExceptPlayerEquipment)) ErasePauseMask(EquipmentMask); else if ((Calculated & 1) != 0) PushPauseMask(EquipmentMask, 0x51000);
+            else { ActorFlags |= ActorFlags.BodiesResume; ErasePauseMask(EquipmentMask); }
+        }
+        bool hidden = (PauseMask & 0x20) != 0; var w = Calls("frameStartCalc", a); base.FrameStartCalc(a); UpdateTimeRate(); w.Rest(); UpdatePause(a.Pause);
+        if (LOD?.SkipsCalc != true && (PauseMask & AI) == 0 && !a.Pause.IsPaused(CalcPauseExceptFarDelete) && !a.Pause.IsPaused(CalcPause) && !IsPausedExcept(a.Pause, true)) Physics?.FrameStartCalc(BodiesCalc);
         if (LOD is not { FixesPostCalcInterval: true, RunsEveryFrame: false } l) { bool simple = lod != 0 && LOD?.KeepsPostCalc != true; SetJobInterval(1, simple ? (byte)0 : (byte)1); SimpleJob.Job.Interval = simple ? (byte)1 : (byte)0; }
+        if (lod != 0 && !Is(GameActorFlags.IsSimple)) { Game(40)?.Call("frameStartCalc", "game::component::BattlePresentation::clearBattlePresentation", a); GameFlags |= GameActorFlags.IsSimple | GameActorFlags.SimpleBegins; Game(43)?.Call("frameStartCalc", "game::component::BSA::invokeModelOnlyLOD", a); }
+        else if (lod == 0 && Is(GameActorFlags.IsSimple)) { ReturnBodies(); Game(40)?.Call("frameStartCalc", "FUN_71013ff9e8", a); GameFlags &= ~GameActorFlags.IsSimple; }
+        if (hidden && (PauseMask & 0x20) == 0 && Game(ModelControllerSlot) is ModelController { HasLinkedActor: true } m) m.OnDrawnAgain();
     }
 
     /// <summary>preCalc_ (0x710062da0c).</summary>
     protected override void PreCalc(ActorCalcArg raw)
     {
         UpdatePause(raw.Pause); if (Is(GameActorFlags.Paused)) return; var a = Time(raw);
-        if ((PauseMask & Simple) != 0) { SimplePreCalc(a); EndEarly(); return; }
+        if ((PauseMask & Simple) != 0) { SimplePreCalc(raw); EndEarly(); return; }
         if (Is(GameActorFlags.PlaceNotChecked) && !PreActor!.Has(PreActorFlags.IsDynamic) && _place?.IsPlaceKnown(PreActor, Transform) == true) { if (_place.IsInvalid(PreActor, Transform)) RequestDelete(0); GameFlags &= ~GameActorFlags.PlaceNotChecked; }
         var w = Calls("preCalc", a); bool animates = (PauseMask & Animation) == 0;
         // An event can animate it while it is paused, but not against the bit 18. (In ActorBase the event wins, and it brings the retargeting along.)
         bool poses = (PauseMask & 0x40000) == 0 && ((PauseMask & AI) == 0 || Get<EventMemberComponent>(ComponentSlots.EventMember)?.IsAnimatedByEvent == true);
         w.Until(8, "as::Controller::calc"); if (poses && AS is { } anim) anim.Calc(Fz.Mul(a.Frames, anim.Speed));
-        CalcAI(0, a);
+        if ((PauseMask & AI) == 0) { w.Before(ShootableSlot, "FUN_71006ab694"); if (RunsAI) AIController?.Calc(0, a.Frames, a.Seconds); } else w.Before(90, "FUN_7100641f14");
+        Perform(0, a);
         w.Until(1, "ve8"); if (poses) Model?.ApplyAnimation();
         w.Until(8, "as::Controller::calcRetarget"); if (animates) AS?.CalcRetarget();
         w.Until(8, "FUN_7100632e48"); if (animates) AS?.AfterRetarget();
-        w.Until(10, "engine::component::PhysicsComponent::calcGraphics"); Physics?.CalcGraphics(a.Seconds, a.Frames);
+        w.Until(10, "engine::component::PhysicsComponent::calcGraphics"); bool posed = poses && Model?.HasModel == true;
+        Physics?.CalcGraphics(Body(raw.Seconds, a.Frames) with { Calc = BodiesCalc, NotPosed = !posed && !HasSlot(OwnMatrixSlot), OnlyDrawing = !posed && HasSlot(OwnMatrixSlot), Commits = true });
         w.Until(19, "ve8"); Get<BeforehandLoadEventComponent>(ComponentSlots.BeforehandLoadEvent)?.Calc(a.Frames);
         w.Until(ShootableSlot, "game::actor::ActorLinkBase::getReference"); if (ModelBind is { } bound) bound.PreCalc(a.Seconds); Physics?.PreUpdateMatrix(Transform, NextRotation.At(NextPosition));
         w.Until(AttachmentSlot, "game::component::Attachment::disconnectAvoidDeleteActorLink"); UpdateKeeper(); w.Rest(); EndEarly();
@@ -374,22 +452,23 @@ public class GameActor : ActorBase
     {
         UpdatePause(raw.Pause); var a = Time(raw);
         if (Is(GameActorFlags.Paused)) StayNear();
-        else if ((PauseMask & Simple) != 0) SimplePostCalc(a, false);
+        else if ((PauseMask & Simple) != 0) SimplePostCalc(raw, false);
         else
         {
-            var before = Transform; bool stopped = (PauseMask & AI) != 0, moves = !stopped || (PauseMask & 0x40) == 0 || (PauseMask & 0x300) == 0; var w = Calls("postCalc", a);
-            w.Until(-1, "postCalcAI"); if (!stopped) CalcAI(1, a);
-            if (moves) UpdateMatrix(ref w, a, stopped); else w.Skip(PlayerSlot, "FUN_7100830770");
-            if (Blackboard is { NeedsPostCalc: true } b) b.PostCalc(a.Frames, this, Transform); bool effects = (PauseMask >> 10 & 1) == 0 && !Has(ActorFlags.SkipsEffects) && (!stopped || HasSlot(83));
+            var before = Transform; bool stopped = (PauseMask & AI) != 0, moves = !stopped || (PauseMask & 0x40) == 0 || (PauseMask & 0x300) == 0; var to = Transform; if (stopped) a = raw; var w = Calls("postCalc", a);
+            w.Until(-1, "postCalcAI"); if (!stopped) { if (RunsAI) AIController?.Calc(1, a.Frames, a.Seconds); w.Before(27, "game::component::ActorMerge::updateTransform"); Perform(1, raw); }
+            if (moves) to = UpdateMatrix(ref w, a, stopped); else w.Skip(PlayerSlot, "FUN_7100830770");
+            if (!stopped) { Perform(3, raw); if (Blackboard is { NeedsPostCalc: true } b) b.PostCalc(raw.Frames, this, to); }
+            bool effects = (PauseMask >> 10 & 1) == 0 && !Has(ActorFlags.SkipsEffects) && (!stopped || HasSlot(83));
             if (stopped) { w.Until(13, "engine::component::XLinkComponent::updateTransformAndScale"); if (effects) XLink?.SetTransform(Transform, Scale); }
-            w.Until(16, "engine::component::ReactionComponent::postCalc"); if (!stopped) Get<ReactionComponent>(ComponentSlots.Reaction)?.PostCalc(a.Frames);
-            w.Until(13, "engine::component::XLinkComponent::postCalc"); if (effects && XLink is { } x) { if (!stopped && x.Flags.HasFlag(XLinkComponent.XLinkFlags.Follows)) x.SetTransform(Transform, Scale); x.PostCalc(); }
+            w.Until(16, "engine::component::ReactionComponent::postCalc"); if (!stopped) Get<ReactionComponent>(ComponentSlots.Reaction)?.PostCalc(raw.Frames);
+            w.Until(13, "engine::component::XLinkComponent::postCalc"); if (effects && XLink is { } x) { if (!stopped) x.SetTransform(to, Scale); x.PostCalc(); }
             w.Until(-1, "getDeleteReason");
             if (stopped) GameFlags |= GameActorFlags.WasSimple;
             else
             {
                 UpdatePhysicsPause();
-                Physics?.UpdateRigidBodyMatrix(before, Transform); HomeTimer = MathF.Max(0, HomeTimer - a.Frames); if (!CheckRequestDelete()) CheckSleepActor(); CheckWantsDelete();
+                Physics?.UpdateRigidBodyMatrix(before, Transform); HomeTimer = MathF.Max(0, HomeTimer - raw.Frames); if (!CheckRequestDelete()) CheckSleepActor(); CheckWantsDelete();
             }
         }
         if (Is(GameActorFlags.EndsInPostCalc) && (PauseMask & 0x20) == 0) { FrameEndCalc(raw); Calculated |= 8; }
@@ -409,9 +488,12 @@ public class GameActor : ActorBase
                 anim.SimpleCalc(Fz.Mul(a.Frames, anim.Speed)); Do(114, "FUN_7100833008"); Do(114, "FUN_7100832e44"); Do(114, "FUN_7100833e60"); Do(156, "game::component::PersonalityParam::getRace");
                 m.ApplyAnimation(); Do(114, "v100"); anim.AfterRetarget();
             }
-            if ((ModelBind?.GetTransformSimple(StateBits) ?? ((PauseMask & 1) == 0 && !own ? Physics?.GetTransform()?.To : null)) is { } to) { m.SetTransform(to); XLink?.SetTransform(to, Scale); }
-            ClearVelocities(); Do(162, "FUN_710085f740"); Physics?.CalcGraphics(a.Seconds, a.Frames); Do(156, "FUN_71009b7d34"); if (!stopped) Do(144, "FUN_7100f51394"); Do(85, "game::component::GeneralCounter::updateCountersLODDisable");
-            m.UpdateWorldMatrix(); Physics?.UpdateGraphicsMatrix(a.Seconds, a.Frames, false, (PauseMask >> 16 & 1) == 0 && (!stopped || (PauseMask & 0x300) == 0));
+            var scale = new Vector3(float.NaN); if ((ModelBind?.GetTransformSimple(StateBits, ref scale) ?? ((PauseMask & 1) == 0 && !own ? Physics?.GetTransform()?.To : null)) is { } to)
+            {
+                m.SetTransform(to); if (float.IsNaN(scale.X)) scale = Scale; else m.SetScale(scale); XLink?.SetTransform(to, scale);
+            }
+            ClearVelocities(); Do(162, "FUN_710085f740"); Physics?.CalcGraphics(new(a.Seconds, a.Frames) { Calc = (PauseMask & 0x100c4) == 0, OnlyDrawing = true, NotPosed = stopped || AS == null, Rough = true, Commits = !own }); Do(156, "FUN_71009b7d34"); if (!stopped) Do(144, "FUN_7100f51394"); Do(85, "game::component::GeneralCounter::updateCountersLODDisable");
+            m.UpdateWorldMatrix(); Physics?.UpdateGraphicsMatrix(new(a.Seconds, a.Frames) { Calc = BodiesCalc, OnlyDrawing = true, PausesCloth = (PauseMask >> 12 & 1) != 0, Rough = own, Moved = true });
             if (!stopped) Do(165, "FUN_7101404bac"); Do(156, "FUN_7100832114"); if (HasSlot(83) && XLink is { } x) { x.PostCalc(); Do(83, "FUN_7100831f4c"); } if (!stopped) Do(108, "FUN_7101404bb0");
         }
         Do(31, "FUN_710083334c"); Do(94, "FUN_710085e4d4"); if (Is(GameActorFlags.PhysicsPaused) && (Actors.CalcFrame % 60 == (uint)Id % 60 || _fieldChanges)) UpdatePhysicsPause(); GameFlags |= GameActorFlags.WasSimple;
@@ -437,19 +519,24 @@ public class GameActor : ActorBase
     }
 
     /// <summary>updateMatrix (0x710082133c): where the actor is now, for all that hangs on it.</summary>
-    private void UpdateMatrix(ref GameActorCalls.Walk w, in ActorCalcArg a, bool stopped)
+    /// <returns>The place that all that follows goes by. It can be another one than that of the actor.</returns>
+    private Transform UpdateMatrix(ref GameActorCalls.Walk w, in ActorCalcArg a, bool stopped)
     {
-        GameFlags &= ~GameActorFlags.ModelUpdated; bool own = HasSlot(OwnMatrixSlot), changed = false; if (!own) Physics?.UpdateMatrixSensor(a.Seconds, a.Frames);
+        bool changed = false, placed = Is(GameActorFlags.ModelPlaced), before = Has(ActorFlags.TransformChanged), updated = Is(GameActorFlags.ModelUpdated); Physics?.UpdateMatrixSensor(Body(a.Seconds, a.Frames) with { Calc = true });
         w.Until(0, "vf8"); w.Until(-1, "fix"); var to = Transform; if (!Is(GameActorFlags.WantsDelete)) changed = UpdateTransform(a.Frames, out to);
-        w.Until(1, "ve8"); if (!to.Equals(Transform) && own) { to = Transform; changed = true; }
-        Set(ActorFlags.TransformChanged, changed); if (changed || !Is(GameActorFlags.ModelPlaced)) Model?.SetTransform(to);
+        w.Until(OwnMatrixSlot, "sead::Matrix34CalcCommon<float>::isWithin"); if (Game(OwnMatrixSlot)?.OwnTransform is { } mine) { changed |= !mine.IsNear(to); to = mine; }
+        if (Game(124)?.Sinks is { } sinks) { if (Physics?.BodyTransform != null) to = to.At(to.Position with { Y = Fz.Add(to.Position.Y, -sinks.DepthAt(Transform.Position.Y)) }); changed = true; }
+        w.Until(ShootableSlot, "game::component::Shootable::postUpdateMatrix"); if (!stopped && Game(ShootableSlot)?.PostUpdateMatrix(a) == true) { to = Transform; changed = true; }
+        Set(ActorFlags.TransformChanged, changed);
+        if (Game(162)?.ModelMovesItself == true) to = Model?.GetTransform() ?? to; else if (changed || !placed || Game(127)?.PlacesModel == true) Model?.SetTransform(to);
         if (changed && (PreActor!.Judge & PreActorJudge.IsAway) == 0 && IsAway(HomeNow)) PreActor.Judge |= PreActorJudge.IsAway;
-        ActorFlags &= (ActorFlags)0x3fffffff;
-        w.Until(10, "engine::component::PhysicsComponent::updateCharacterController"); if (!stopped) Physics?.UpdateCharacterController(a.Seconds, a.Frames);
-        w.Until(1, "gsys::Model::updateWorldMatrix"); if (Model is { } m && (!Is(GameActorFlags.ModelPlaced) || m.NeedsWorldMatrix(changed))) { m.UpdateWorldMatrix(); GameFlags |= GameActorFlags.ModelUpdated; }
-        CalcAI(3, a);
-        w.Until(3, "shaft::baseproc::BaseProcLinkBase::getProc_"); ModelBind?.UpdateMatrix(); Physics?.UpdateGraphicsMatrix(a.Seconds, a.Frames, (PauseMask >> 12 & 1) != 0, (PauseMask >> 16 & 1) == 0 && (!stopped || (PauseMask & 0x300) == 0));
-        GameFlags |= GameActorFlags.ModelPlaced;
+        bool restarts = Has(ActorFlags.BodiesRestart | ActorFlags.BodiesResume); ActorFlags &= ~(ActorFlags.BodiesRestart | ActorFlags.BodiesResume);
+        w.Until(10, "engine::component::PhysicsComponent::updateCharacterController"); if (!stopped) Physics?.UpdateCharacterController(Body(a.Seconds, a.Frames) with { Calc = (PauseMask >> 16 & 1) == 0, Restarts = restarts });
+        w.Until(1, "gsys::Model::updateWorldMatrix"); bool moved = Physics?.MovesOtherThanModel == true; if (Model is { } m && (!placed || m.NeedsWorldMatrix(changed))) { m.UpdateWorldMatrix(); moved = true; } if (moved) GameFlags |= GameActorFlags.ModelUpdated; else GameFlags &= ~GameActorFlags.ModelUpdated;
+        if (!stopped) AIController?.Calc(3, a.Frames, a.Seconds);
+        w.Before(70, "FUN_710082b1ac"); if (!moved) w.Skip(70, "FUN_710082b1ac"); w.Until(3, "shaft::baseproc::BaseProcLinkBase::getProc_"); ModelBind?.UpdateMatrix(); Physics?.UpdateGraphicsMatrix(Body(a.Seconds, a.Frames) with { Calc = BodiesCalc, PausesCloth = (PauseMask >> 12 & 1) != 0, Moved = changed || moved || !placed || before || updated, Restarts = restarts });
+        w.Before(28, "FUN_7100823808"); if (!changed && !moved) w.Skip(28, "FUN_7100823808");
+        GameFlags |= GameActorFlags.ModelPlaced; return to;
     }
     // more than 0.1 from there, or turned by more than 10 degrees
     private bool IsAway(in Transform home)
@@ -462,7 +549,8 @@ public class GameActor : ActorBase
     protected override void PostSensor(ActorCalcArg raw)
     {
         UpdatePause(raw.Pause); if (Is(GameActorFlags.Paused)) return; var a = Time(raw);
-        if ((PauseMask & Simple) == 0) { Physics?.PostSensor(a.Seconds, a.Frames); CallAll("postSensor", a); CalcAI(2, a); }
+        if ((PauseMask & Simple) == 0) { if ((PauseMask & AI) == 0) { if (RunsAI) AIController?.Calc(2, raw.Frames, raw.Seconds); Perform(2, raw); } CallAll("postSensor", a); }
+        else if (Is(GameActorFlags.SimpleBegins)) { Game(111)?.Call("postSensor", "game::component::PerceptionEmitter::clearPerceptionInfo", a); GameFlags &= ~GameActorFlags.SimpleBegins; }
         if (Is(GameActorFlags.EndsInPostSensor) && (PauseMask & 0x20) == 0) { FrameEndCalc(raw); Calculated |= 8; }
     }
 
@@ -474,7 +562,7 @@ public class GameActor : ActorBase
         if (whole) { w.Until(145, "game::component::SpFigure::updateModels"); }
         else { if ((PauseMask & AI) == 0) Game(CombinedSlot)?.Call("simpleFrameEndCalc", "combine::CombinedActorIntegrator::frameEndCalc", a); Game(24)?.Call("simpleFrameEndCalc", "game::component::ActiveCameraAlpha::frameEndCalc", a); Game(ModelControllerSlot)?.Call("simpleFrameEndCalc", "game::component::GameModelController::calc", a); }
         // while it fades out, it does not calculate
-        if ((StateBits & 3) == 0 && _fadeMasked) { ErasePauseMask(FadeMask); _fadeMasked = false; Game(ModelControllerSlot)?.Call("onResetFadeOut", "", a); }
+        if ((StateBits & 3) == 0 && _fadeMasked) ResetFade("frameEndCalc", a);
         base.FrameEndCalc(raw);
         if ((StateBits & 3) != 0 && !_fadeMasked) { PushPauseMask(FadeMask, 2); _fadeMasked = true; }
         if (Is(GameActorFlags.WasSimple) && (whole || !Is(GameActorFlags.Paused)))
@@ -535,7 +623,7 @@ public class GameActor : ActorBase
         if (!Is(GameActorFlags.SleepsWhenFar) || HomeTimer > 0 || !Actors.HasPlacement || _place is not { } at || IsAway(HomeNow)) return false;
         if (Game(95)?.IsHurt == true || LOD is { } l && (l.IsKeptAwake || l.KeepsNear)) return false;
         if (StaysForView(at) || !at.HasStandInModel(p)) return false;
-        ActorFlags |= (ActorFlags)(1u << 28); reason = ActorSleepReasons.Far; RequestSleep(reason); return true;
+        ActorFlags |= ActorFlags.LeavesToModel; reason = ActorSleepReasons.Far; RequestSleep(reason); return true;
     }
     // somebody could see it go or come
     private bool StaysForView(IGameActorPlacement at) => IsHeldInPlace(at) || at.IsInView(this, 10) || at.IsWatched(Transform.Position, 2) || HasKeeper;

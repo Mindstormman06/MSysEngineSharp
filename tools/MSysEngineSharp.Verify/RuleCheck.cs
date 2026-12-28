@@ -19,7 +19,8 @@ sealed class RuleCheck : IActorPlacement, IGameActorPlacement
 {
     readonly Dictionary<string, string> _v; readonly List<string> _said = [];
     readonly Mgr _actors; readonly Test _a; readonly PreActor _pre; readonly Dictionary<int, Component> _slots = [];
-    sealed class Mgr(ModuleSystem s, BaseProcMgr p) : ActorMgr(s, p, () => (_now, _now)) { static uint _now; public uint Now { set => _now = value; } public RuleCheck? Check; protected internal override void RequestActor(PreActor p) => Check!._said.Add($"makes {(p == Check._pre ? "old" : "new")}"); }
+    sealed class Mgr(ModuleSystem s, BaseProcMgr p) : ActorMgr(s, p, () => (_now, _now)) { static uint _now; public uint Now { set => _now = value; } public RuleCheck? Check; protected internal override void RequestActor(PreActor p) => Check!._said.Add($"makes {(p == Check._pre ? "old" : "new")}");
+        protected internal override void Enable(PreActor p) => Check?._said.Add("enable"); protected internal override void UpdateVisibility(PreActor p) => Check?._said.Add("visible"); }
 
     // ---- what is asked ----
     bool Say(string t, bool v) { _said.Add(t); return v; } int N(string n) => int.Parse(_v[n]); uint X(string n) => uint.Parse(_v[n], NumberStyles.HexNumber); bool On(string n) => _v[n] == "1";
@@ -29,11 +30,11 @@ sealed class RuleCheck : IActorPlacement, IGameActorPlacement
     static string Words(Transform t) => B(t.Position.X, t.Position.Y, t.Position.Z, t.R00, t.R01, t.R02, t.R10, t.R11, t.R12, t.R20, t.R21, t.R22);
     static string Matrix(Transform t) => B(t.R00, t.R01, t.R02, t.Position.X, t.R10, t.R11, t.R12, t.Position.Y, t.R20, t.R21, t.R22, t.Position.Z);
 
-    bool _maps; int _status, _flag; bool _near, _recreates, _keeps; Vector3? _player, _stayPlace; float _stay; bool? _watched;
+    bool _turns, _maps; int _status, _flag; bool _near, _recreates, _keeps; Vector3? _player, _stayPlace; float _stay; bool? _watched;
     bool IActorPlacement.IsWanted(PreActor p) => true; int IActorPlacement.GetPriority(PreActor p) => 0; bool IActorPlacement.IsPresent(ActorBase a) => Say("near?", _near); bool IActorPlacement.IsFar(PreActor p, ActorBase a) => false;
     bool IGameActorPlacement.IsInvalid(PreActor p, in Transform at) => false; bool IGameActorPlacement.IsPlaceKnown(PreActor p, in Transform at) => true; bool IGameActorPlacement.IsWithinCalcRange(PreActor p) => true; bool IGameActorPlacement.HasStandInModel(PreActor p) => false;
     bool IGameActorPlacement.IsInView(ActorBase a, float margin) => true; int IGameActorPlacement.GetPlacementFlag(PreActor p) => _flag;
-    BodyPause? IGameActorPlacement.GetBodyPause(ActorBase a) { if (!_maps) return null; _said.Add("ground?"); return (BodyPause)_status; }
+    BodyPause? IGameActorPlacement.GetBodyPause(ActorBase a) { if (_turns) { _said.Add("ground"); return null; } if (!_maps) return null; _said.Add("ground?"); return (BodyPause)_status; }
     Vector3? IGameActorPlacement.PlayerPosition => _player; bool IGameActorPlacement.RecreatesAttached => _recreates; bool IGameActorPlacement.KeepsActors => _keeps;
     float IGameActorPlacement.StayTime => _stay; Vector3? IGameActorPlacement.StayPlace => _stayPlace; bool IGameActorPlacement.IsWatched(Vector3 at, float margin) => _watched is { } w && Say("watched? " + B(margin), w);
 
@@ -47,6 +48,7 @@ sealed class RuleCheck : IActorPlacement, IGameActorPlacement
             c._said.Add($"wake {1u << reason:x} {bits:x}" + (bits == 3 ? " " + Words(s.Rotation!.Value.At(s.Position!.Value)) : ""));
         }
         protected override void CalcAreaCulling(bool alone) => c._said.Add($"culling {(alone ? 1 : 0)}");
+        protected internal override void OnApplyModelBindRotation(bool moves) { if (c._turns) c._said.Add($"turned {(moves ? 1 : 0)}"); else base.OnApplyModelBindRotation(moves); }
         public void SetPresence(int bits) => ActorFlags = (ActorFlags)bits;
     }
     sealed class Part(RuleCheck c, int slot, ActorBase a, bool on, bool checks = false) : GameComponent(a, null)
@@ -66,7 +68,7 @@ sealed class RuleCheck : IActorPlacement, IGameActorPlacement
         protected internal override bool ForceSetTransform(in Transform to, bool teleports) { c._said.Add($"moves {(teleports ? 1 : 0)} {Matrix(to)}"); return false; }
         protected internal override void ResetToHome() => c._said.Add("home"); protected internal override void PauseCalc() { if (InMap) c._said.Add("body"); }
     }
-    sealed class Shape(RuleCheck c, ActorBase a, bool has) : ModelComponent(a, null) { protected internal override bool HasModel => has; protected internal override void SetBodyPaused(bool on) => c._said.Add($"model {(on ? 1 : 0)}"); }
+    sealed class Shape(RuleCheck c, ActorBase a, bool has) : ModelComponent(a, null) { protected internal override bool HasModel => has; protected internal override bool NeedsWorldMatrix(bool moved) => false; protected internal override void SetBodyPaused(bool on) => c._said.Add($"model {(on ? 1 : 0)}"); }
     sealed class Member(ActorBase a, bool busy) : EventMemberComponent(a, null) { public override bool IsInEvent => busy; }
 
     static object? Call(object o, string method, params object?[] args) { for (var t = o.GetType(); t != null; t = t.BaseType) if (t.GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly) is { } m) return m.Invoke(o, args); throw new MissingMethodException(method); }
@@ -87,6 +89,34 @@ sealed class RuleCheck : IActorPlacement, IGameActorPlacement
         Call(_a, "UpdatePhysicsPause"); bool now = (_a.GameFlags & GameActorFlags.PhysicsPaused) != 0; if (now != On("paused")) _said.Insert(_said.FindIndex(x => x.StartsWith("model")) is >= 0 and var at ? at : _said.Count, now ? $"push {((SortedDictionary<uint, uint>)typeof(ActorBase).GetField("_pauseMasks", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_a)!).GetValueOrDefault(0x992ea573u):x}" : "erase");
         var on = (Transform?)typeof(GameActor).GetField("_onCarrier", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_a); bool field = (bool)typeof(GameActor).GetField("_fieldChanges", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_a)!;
         return $"= {(now ? 1 : 0)} {(field ? 1 : 0)} {(uint)(_a.ActorFlags & ~ActorFlags.PauseMaskChanged):x} {Done} at {Words(_a.Transform)} local {(on is { } w ? Matrix(w) : "-")}";
+    }
+
+    // updateMatrix, with the components that have a say in it
+    sealed class Says(RuleCheck c, ActorBase a, int slot) : GameComponent(a, null)
+    {
+        protected internal override Transform? OwnTransform => slot == 73 && c._v["own"] != "none" ? T(c.Floats("own")!) : null;
+        protected internal override Sinking? Sinks { get { if (slot != 124) return null; var v = c._v["sink"].Split(',', 2); var f = v[1].Split(',').Select(F).ToArray(); uint bits = uint.Parse(v[0], NumberStyles.HexNumber); return (bits & 0x200) == 0 ? null : new Sinking(f[0], f[1], f[2], (bits & 0x400) != 0); } }
+        protected internal override bool PostUpdateMatrix(in ActorCalcArg arg) { if (c._v["shot"] == "0") return false; JudgeCheck.Put(c._a, "Transform", c._a.Transform.At(V(c.Floats("shot")!))); return true; }
+        protected internal override bool PlacesModel => slot == 127 && (c.X("kind") & 0x180) != 0; protected internal override bool ModelMovesItself => slot == 162 && c._v["alone"] == "1";
+    }
+    sealed class Moving(RuleCheck c, ActorBase a) : ModelComponent(a, null)
+    {
+        public Transform At = T(c.Floats("model")!); protected internal override bool HasModel => true; protected internal override Transform? GetTransform() => At; bool _set; protected internal override void SetTransform(in Transform t) { At = t; _set = true; }
+        protected internal override bool NeedsWorldMatrix(bool moved) => _set && c.On("unit"); protected internal override void UpdateWorldMatrix() => c._said.Add("world");
+    }
+    sealed class Bodies(RuleCheck c, ActorBase a) : PhysicsComponent(a, null)
+    {
+        protected internal override Transform? BodyTransform => c.N("body") == 2 ? Transform.Identity : null; protected internal override bool MovesOtherThanModel => c.On("other");
+        protected internal override Transform? Home => c.Floats("carrier") is { } f ? Transform.Identity.At(V(f)) : null; protected internal override void UpdateGraphicsMatrix(in BodyArg b) { if (c.N("body") == 2) c._said.Add(b.Moved ? "bodies" : "bodies?"); }
+    }
+    string Moves()
+    {
+        JudgeCheck.Put(_a, "Transform", T(Floats("at")!)); JudgeCheck.Put(_a, "Home", T(Floats("home")!)); JudgeCheck.Put(_a, "PauseMask", X("mask")); _a.SetPresence((int)X("on")); _a.GameFlags = (GameActorFlags)X("game"); _pre.Judge = (PreActorJudge)X("judge"); JudgeCheck.Put(_a, "Presence", (byte)(On("by") ? 2 : 0));
+        JudgeCheck.Put(_a, "_nextPosition", Floats("next") is { } p ? V(p) : new Vector3(float.NaN, 0, 0)); JudgeCheck.Put(_a, "_nextRotation", Floats("turn") is { } q ? T([0, 0, 0, .. q]) : default(Transform) with { R00 = float.NaN }); _slots.Clear();
+        foreach (var (slot, name) in new[] { (73, "own"), (124, "sink"), (136, "shot"), (127, "kind"), (162, "alone") }) if (_v[name] != "-") _slots[slot] = new Says(this, _a, slot);
+        Moving? m = _v["model"] == "-" ? null : new(this, _a); if (m != null) _slots[1] = m; if (N("body") > 0) _slots[10] = new Bodies(this, _a);
+        var arg = new ActorCalcArg { Seconds = 1 / 30f, Frames = 1 }; var w = new GameActorCalls.Walk(_a, "postCalc", arg); w.Skip(27, "game::component::ActorMerge::updateTransform"); var to = (Transform)Call(_a, "UpdateMatrix", w, arg, (_a.PauseMask & 0xc4) != 0)!;
+        return $"= to {Matrix(to)} on {(uint)_a.ActorFlags:x} game {(uint)_a.GameFlags:x} judge {(uint)_pre.Judge:x} at {Words(_a.Transform)} model {(m == null ? "-" : Matrix(m.At))} {Done}";
     }
 
     string Asleep()
@@ -133,35 +163,119 @@ sealed class RuleCheck : IActorPlacement, IGameActorPlacement
         return $"= {(n == null ? "none" : n == _pre ? "old" : "new")} on {(uint)_a.ActorFlags:x} game {(uint)_a.GameFlags:x} down {(_a.UnloadsGoingDown ? 1 : 0)} old judge {(uint)_pre.Judge:x} off {(_pre.Has(PreActorFlags.IsTakenOver) ? 1 : 0)} new {(n == null || n == _pre ? "-" : ((uint)n.Flags & 0x400070).ToString("x"))} {Done}";
     }
 
+    // ---- tools/ModuleTables/turnreference.py: an actor starts over, sleeps, is paused, is asked for something, or begins a frame ----
+    int[] L(string n) => [.. _v[n].Split(',').Select(int.Parse)]; int? Rate(int slot) => _v["by"].Split(',')[slot switch { 69 => 0, 36 => 1, _ => 2 }] is "-" or "n" ? null : int.Parse(_v["by"].Split(',')[slot switch { 69 => 0, 36 => 1, _ => 2 }]);
+    readonly GameActor?[] _others = new GameActor?[2];
+    GameActor Other(int i, int rate)
+    {
+        var n = _v["near"].Split(',')[i].Split('.').Select(int.Parse).ToArray(); var at = L("phase"); var by = new Test(_actors, new ActorArg { Name = "A" }, this); by.TimeRateNow = rate; JudgeCheck.Put(by, "State", (ProcessState)n[0]); Array.Clear(by.Jobs); if (at[0] != 0xfe && n[1] == 1) by.Jobs[at[0], at[1]] = new(by, new ProcessJob("", _ => { }), 0, default);
+        if (n[2] != 0) Call(_actors.Processes, "AddDependency", n[2] == 1 ? [by, _a] : [_a, by]); return by;
+    }
+    sealed class Turned(RuleCheck c, ActorBase a, int slot) : Attachable(a, null)
+    {
+        protected internal override void Call(string method, string function, in ActorCalcArg arg) => c._said.Add($"{slot}:{function}"); protected internal override bool IsOfPlayer => slot is 69 or 36 or 136 && c.L("of")[slot switch { 69 => 0, 36 => 1, _ => 2 }] == 1;
+        protected internal override bool KeepsCalculating => slot is 31 or 125 && c.L("held")[slot == 31 ? 0 : 1] == 1; protected internal override bool KeepsBodiesInPause => slot == 31 && c._slots.ContainsKey(10) && c.L("held")[2] == 1; protected internal override bool TurnsToPreActor => slot == 57 && c.On("turns");
+        protected internal override ActorBase? TimeFrom { get { if (slot is not (69 or 36) || c.Rate(slot) is not { } v) return null; return c._others[slot == 69 ? 0 : 1] ??= c.Other(slot == 69 ? 0 : 1, v); } } protected internal override int? TimeRate => slot == 136 ? c.Rate(136) : null;
+    }
+    sealed class Shown(RuleCheck c, ActorBase a) : ModelController(a, null) { public bool Again; protected internal override bool HasLinkedActor => c.On("linked"); protected internal override void OnDrawnAgain() => Again = true; protected internal override void Call(string method, string function, in ActorCalcArg arg) => c._said.Add($"80:{function}"); }
+    sealed class Distance(RuleCheck c, ActorBase a) : LODComponent(a, null)
+    {
+        protected internal override uint SimplePause => (c.L("far")[0] & 6) != 6 ? 0 : c.L("far")[1] == 1 || c._slots.ContainsKey(3) && c._v["bind"] != "-" ? 0x101u : 1; protected internal override bool SkipsCalc => c.L("far")[2] == 1; protected internal override bool KeepsPostCalc => c.L("far")[3] == 1;
+        protected internal override bool FixesPostCalcInterval => c.L("far")[4] == 1; protected internal override bool RunsEveryFrame => c.L("far")[5] == 1 && c.L("far")[6] == 0;
+    }
+    sealed class Bound(RuleCheck c, ActorBase a) : ModelBindComponent(a, null) { protected internal override Transform? GetTransformSimple(uint state, ref Vector3 scale) { if (c.Floats("bind") is not { } f) return null; scale = new(f[3], f[4], f[5]); return new(0, 0, 1, 0, 1, 0, -1, 0, 0, V(f)); } }
+    sealed class World(RuleCheck c, ActorBase a) : PhysicsComponent(a, null)
+    {
+        public int[] Asked = [0, 0]; protected internal override Transform? BodyTransform => Transform.Identity; protected internal override void FrameStartCalc(bool calculates) { if (calculates && c.On("char")) c._said.Add("character"); c._said.Add("placement"); }
+        protected internal override uint LeaveWorld() { uint on = (uint)c.N("bodies"); for (int i = 0; i < 2; i++) if ((on >> i & 1) != 0) Asked[i] = 2; return on; } protected internal override void ReturnToWorld(uint bodies) { for (int i = 0; i < 2; i++) if ((bodies >> i & 1) != 0) Asked[i] = 1; }
+        protected internal override void LeaveStaticCompound() => c._said.Add("compound"); protected internal override void OnActorHidden() => c._said.Add("hidden");
+    }
+    sealed class Sounds(RuleCheck c, ActorBase a) : XLinkComponent(a, null) { protected internal override void Emit(string name) => c._said.Add("emit " + name); protected internal override void StopEmit() => c._said.Add("stop"); }
+    sealed class Around : IActorPresence { public bool IsPresent => true; public bool WantsSleep => false; public void SetCalculating(bool on) { } public bool IsKeptByActor => false; }
+    static readonly string[] Questions = ["isCreatedByPouch", "getEquipmentUserType", "::getProc", "::getProc_", "getReference", "isCreatedAsAttachment", "isCreatedByPlayer", "isTurnToPreActorOnDelete", "FUN_7100e4d0cc"];
+    string Turns(string head, ref string want)
+    {
+        _turns = true; _actors.Check = this; string method = head.Split(' ')[1]; var masks = (System.Collections.IDictionary)typeof(ActorBase).GetField("_pauseMasks", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_a)!; masks.Clear();
+        if (_v["masks"] != "-") foreach (var m in _v["masks"].Split(',')) { var x = m.Split('.'); masks[uint.Parse(x[0], NumberStyles.HexNumber)] = uint.Parse(x[1], NumberStyles.HexNumber); }
+        _a.State = (ProcessState)N("state"); _a.Flags = (ProcessFlags)X("flags"); _pre.Flags = (PreActorFlags)X("pre"); _pre.Judge = (PreActorJudge)X("judge"); _a.SetPresence((int)X("on")); _a.GameFlags = (GameActorFlags)X("game"); JudgeCheck.Put(_a, "PauseMask", X("mask")); JudgeCheck.Put(_a, "Calculated", (byte)X("done")); _a.TimeRateNow = L("rate")[0]; JudgeCheck.Put(_a, "_rate", L("rate")[1]);
+        JudgeCheck.Put(_a, "_fadeMasked", masks.Contains(0xb0225ef5u)); JudgeCheck.Put(_a, "_bodiesOut", X("out")); _a.SleepJob = new(new("", _ => { }) { Interval = 77 }); _a.SimpleJob.Job.Interval = (byte)N("job"); var one = new ProcessJob("", _ => { }) { Interval = (byte)N("job") }; ((ProcessJobLink?[])typeof(ActorBase).GetField("_jobs", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_a)!)[1] = new(_a, one, 0, default);
+        if (_v["with"][0] == '1') _pre.Presence = new Around(); if (_v["with"][1] == '1') _pre.Simultaneous = JudgeCheck.New<SimultaneousGroup>(); if (_v["with"][2] == '1') _pre.AIGroup = JudgeCheck.New<ActorAIGroup>();
+        int[] slots = _v["slots"] == "-" ? [] : L("slots"); foreach (int x in slots) { Component? n = x switch { 3 => new Bound(this, _a), 10 => new World(this, _a), 13 => new Sounds(this, _a), 22 => new Distance(this, _a), 80 => new Shown(this, _a), >= ComponentSlots.FirstOfGame => new Turned(this, _a, x), _ => null }; if (n != null) _slots[x] = n; }
+        var p = _actors.System.Pause; var old = p.Targets.ToArray(); var bits = p.Bits.ToArray(); p.Targets.Clear(); Array.Clear(p.Bits); byte at = 0; foreach (var (k, h) in Pauses) { p.Targets[k == "exceptFar" ? 0x0dd5a812 : h] = at; if (_v["paused"].Split(',').Contains(k)) p.Bits[at >> 5] |= 1u << (at & 31); at += 5; }
+        _a.CalcPause = Pauses["calc"]; _a.CalcPauseExceptFarDelete = 0x0dd5a812; var scale = _a.Scale;
+        var all = _actors.Processes; JudgeCheck.Put(all, "JobsRun", method == "frameStartCalc"); JudgeCheck.Put(all, "CurrentStage", L("phase")[0]); JudgeCheck.Put(all, "CurrentPriority", L("phase")[1]); JudgeCheck.Put(all, "CurrentProcess", _a);
+        try { string m = method switch { "onRequestCancelDelete" => "OnRequestCancelDeleteActor", _ => Methods[method] }; Call(_a, m, method is "frameStartCalc" or "postSensor" ? [new ActorCalcArg { Seconds = 1 / 30f, Frames = 1, Pause = p }] : m == "OnRequestCancelSleepActor" ? [N("reason"), null] : m.StartsWith("OnRequest") ? [N("reason")] : []); }
+        finally { p.Targets.Clear(); foreach (var (k, b) in old) p.Targets[k] = b; bits.CopyTo(p.Bits, 0); JudgeCheck.Put(all, "JobsRun", false); JudgeCheck.Put(all, "CurrentStage", 0xfe); JudgeCheck.Put(all, "CurrentPriority", 0xfe); JudgeCheck.Put(all, "CurrentProcess", null); foreach (var n in _others) if (n != null) { Call(all, "RemoveDependency", n, _a); Call(all, "RemoveDependency", _a, n); } }
+        bool Kept(string x) => x != "frame" && x != "-" && !Array.Exists(Questions, x.EndsWith) && !(x == "ground" && !slots.Contains(10)) && !(x.IndexOf(':') is > 0 and var i && int.Parse(x[..i]) < ComponentSlots.FirstOfGame);
+        if (_a.Scale != scale) _said.Insert(_said.IndexOf("turned 0") + 1, "scale " + B(_a.Scale.X, _a.Scale.Y, _a.Scale.Z).Replace(' ', ',')); if (((uint)_a.Flags >> 28 & 1) != 0) _said.Add("asks"); int cut = want.IndexOf(": "); string Join(IEnumerable<string> l) => l.Where(Kept).ToList() is { Count: > 0 } k ? string.Join("; ", k) : "-"; want = want[..(cut + 2)] + Join(want[(cut + 2)..].Split("; "));
+        var world = _slots.GetValueOrDefault(10) as World; List<string> left = []; foreach (System.Collections.DictionaryEntry m in masks) left.Add($"{m.Key:x}.{m.Value:x}"); T Get<T>(string f) => (T)typeof(GameActor).GetField(f, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_a)!;
+        return $"= on {(uint)_a.ActorFlags:x} game {(uint)_a.GameFlags & 0x7f77ffff:x} pre {(uint)_pre.Flags:x} judge {(uint)_pre.Judge:x} mask {_a.PauseMask:x} masks {(left.Count == 0 ? "-" : string.Join(',', left))} rate {_a.TimeRateNow} sleep {_a.SleepJob.Job.Interval} jobs {one.Interval} {_a.SimpleJob.Job.Interval} out {Get<uint>("_bodiesOut"):x} bodies {(world == null ? "-" : string.Concat(world.Asked))} "
+            + $"again {((_slots.GetValueOrDefault(80) as Shown)?.Again == true ? 1 : 0)} fade {(Get<bool>("_fadeMasked") ? 1 : 0)} at {B(_a.Transform.Position.X, _a.Transform.Position.Y, _a.Transform.Position.Z).Replace(' ', ',')}: {Join(_said)}";
+    }
+
     // ---- --calls: which components it calls ----
-    sealed class Named(ActorBase a, int slot, List<string> to, bool often) : GameComponent(a, null) { protected internal override bool IsUpdatedOften => often; protected internal override void Call(string method, string function, in ActorCalcArg arg) { if (function.Length != 0) to.Add($"{slot}:{function}"); } }       // without a name: it goes through something that the component has, which is empty in the exe's run
+    sealed class Named(ActorBase a, int slot, List<string> to, bool often, ActorBase? by = null, Transform? own = null) : GameComponent(a, null)
+    {
+        protected internal override bool IsUpdatedOften => often; protected internal override Transform? OwnTransform => own; protected internal override ActorBase? CarriedBy => by;
+        protected internal override void Call(string method, string function, in ActorCalcArg arg) { if (function.Length != 0) to.Add($"{slot}:{function} {When(arg.Seconds, arg.Frames)[0]}"); }
+        protected internal override bool PostUpdateMatrix(in ActorCalcArg arg) { Call("", "game::component::Shootable::postUpdateMatrix", arg); return false; }
+    }       // without a name: it goes through something that the component has, which is empty in the exe's run
     sealed class Anim(ActorBase a) : ASComponent(a, null) { }  sealed class Links(ActorBase a) : XLinkComponent(a, null) { }
+    // r: the time of the frame, s: the system's
+    static string When(float seconds, float frames) => (seconds == 1 / 30f ? "r" : seconds == .05f ? "s" : "-") + (frames == 1 ? "r" : frames == 1.5f ? "s" : "-");
+    // what the AI and the body are told in a frame
+    sealed class Mind(ActorBase a, List<string> to) : AIComponent(a, null) { protected internal override void Calc(int part, float frames, float seconds) => to.Add($"ai{part}{When(seconds, frames)}"); }
+    sealed class Plays(ActorBase a, List<string> to, int at) : EventPerformerComponent(a, null) { protected internal override void CalcAI(int part, float frames, float seconds) { if (part == at) to.Add($"ev{When(seconds, frames)}"); } }
+    sealed class Drawn(ActorBase a) : ModelComponent(a, null)
+    {
+        Transform _at = Transform.Identity.At(new(7, 0, 0)); protected internal override bool HasModel => true; protected internal override Transform? GetTransform() => _at; protected internal override void SetTransform(in Transform t) => _at = t;
+        protected internal override bool NeedsWorldMatrix(bool moved) => false;
+    }
+    sealed class Told(ActorBase a, List<string> to) : PhysicsComponent(a, null)
+    {
+        protected internal override Transform? BodyTransform => Transform.Identity;
+        static char At(Transform? t, char none) => t is not { } v ? none : v.Position.X switch { 5 => 'a', 7 => 'm', 9 => 'c', 3 => 'o', _ => '?' };
+        void Say(string what, in BodyArg b, bool graphics = false) { int N(bool on) => on ? 1 : 0; to.Add($"{what}{When(b.Seconds, b.Frames)}{N(b.Calc)}{N(b.OnlyDrawing)}{N(b.PausesCloth)}{N(b.NotPosed)}{N(b.Rough)}{(graphics ? $"{N(b.Commits)}" : "-")}{At(b.From, 'a')}{At(b.Own, '0')}"); }
+        protected internal override void CalcGraphics(in BodyArg b) => Say("graphics", b, true); protected internal override void UpdateMatrixSensor(in BodyArg b) => Say("sensor", b);
+        protected internal override void UpdateCharacterController(in BodyArg b) => Say("controller", b); protected internal override void UpdateGraphicsMatrix(in BodyArg b) { if (b.Moved) Say("matrix", b); }
+    }
     // these calls are asked of the component by a method with a name of its own, or (the second row) the exe looks into the component first
-    static readonly HashSet<string> Asked = ["136:game::actor::ActorLinkBase::getReference", "36:game::component::Attachment::disconnectAvoidDeleteActorLink",
+    static readonly HashSet<string> Asked = ["130:game::component::Rider::getRidableActor", "73:sead::Matrix34CalcCommon<float>::isWithin", "136:game::actor::ActorLinkBase::getReference", "36:game::component::Attachment::disconnectAvoidDeleteActorLink",
         "112:FUN_71006346e4", "103:game::component::MiasmConversion::updateMiasmaEffect", "156:FUN_71009b7d34", "156:game::component::PersonalityParam::getRace", "144:FUN_7100f51394", "85:game::component::GeneralCounter::updateCountersLODDisable", "52:combine::CombinedActorIntegrator::frameEndCalc", "31:game::component::AISchedule::isSimplifyActor", "31:FUN_710083334c"];
     static readonly Dictionary<string, string> Methods = new() { ["frameStartCalc"] = "FrameStartCalc", ["preCalc"] = "PreCalc", ["postCalc"] = "PostCalc", ["postSensor"] = "PostSensor", ["frameEndCalc"] = "FrameEndCalc", ["makeupCalc"] = "MakeupCalc", ["reset"] = "Reset", ["reinitialize"] = "Reinitialize", ["onReset"] = "OnReset", ["leaveAI"] = "LeaveAI",
         ["onDelete"] = "OnDeleteActor", ["onSleep"] = "OnSleepActor", ["onPause"] = "OnPauseActor", ["onCancelPause"] = "OnCancelPauseActor", ["onRequestDelete"] = "OnRequestDeleteActor", ["onRequestSleep"] = "OnRequestSleepActor", ["onRequestPause"] = "OnRequestPauseActor", ["onRequestCancelPause"] = "OnRequestCancelPauseActor", ["onRequestCancelSleep"] = "OnRequestCancelSleepActor" };
     /// <summary>--calls: which components GameActor calls in each of its methods, for components and pause masks made by chance (the last two arguments of tools/ModuleTables/gameactor.py). The table, and what the methods do with it.</summary>
     public static int RunCalls(string[] args)
     {
-        var s = Start(args[1]); int all = 0, calls = 0, run = 0, bad = 0, no = 0;
+        var s = Start(args[1]); int all = 0, calls = 0, run = 0, bad = 0, no = 0, told = 0, timed = 0;
         using var r = new StreamReader(new GZipStream(File.OpenRead(args.Length > 2 ? args[2] : Path.Combine(JudgeCheck.Folder(), "ActorCalls-1.2.1.txt.gz")), CompressionMode.Decompress));
         while (r.ReadLine() is { } line)
         {
             var v = line.Split('\t'); all++; uint mask = uint.Parse(v[1], NumberStyles.HexNumber); int[] slots = [.. v[2].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse)];
-            var want = v[3].Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split(':', 3)).Select(x => $"{x[0]}:{x[2]}").ToList(); calls += want.Count; List<string> got = []; int[] turn = v.Length > 4 ? [.. v[4].Split(' ').Select(int.Parse)] : [0, 0, 0];
+            var want = v[3].Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split(':', 3)).Select((x, i) => $"{x[0]}:{x[2]} {v[7][i]}").ToList(); calls += want.Count; timed += want.Count(x => x[^1] != '-'); List<string> got = []; int[] turn = v.Length > 4 ? [.. v[4].Split(' ').Select(int.Parse)] : [0, 0, 0];
             var c = new RuleCheck(s, "calls no=" + no++); var a = c._a; foreach (int x in slots) c._slots[x] = x switch { 1 => new Shape(c, a, true), 10 => new Body(c, a, true, true, null), 8 => new Anim(a), 13 => new Links(a), _ => new Named(a, x, got, turn[2] == 1) }; c._actors.Now = (uint)turn[0]; JudgeCheck.Put(a, "Id", turn[1]);
+            var time = c._actors.System.Time; JudgeCheck.Put(time, "DeltaTime", .05f); JudgeCheck.Put(time, "DeltaFrame", 1.5f); var way = v[6].Split(' '); uint game = uint.Parse(way[0], NumberStyles.HexNumber); a.GameFlags = (GameActorFlags)game; JudgeCheck.Put(a, "_pauseFrame", (uint)turn[0]);
             JudgeCheck.Put(a, "PauseMask", mask); JudgeCheck.Put(a, "_place", null);
             if (Methods.TryGetValue(v[0], out var method))
             {
-                run++; want = [.. want.Where(x => x[0] != '-' && int.Parse(x[..x.IndexOf(':')]) >= ComponentSlots.FirstOfGame && !Asked.Contains(x))]; var arg = new ActorCalcArg { Seconds = 1 / 30f, Frames = 1, Pause = s.Pause };
+                run++; want = [.. want.Where(x => x[0] != '-' && int.Parse(x[..x.IndexOf(':')]) >= ComponentSlots.FirstOfGame && !Asked.Contains(x[..^2]))]; var arg = new ActorCalcArg { Seconds = 1 / 30f, Frames = 1, Pause = s.Pause };
                 foreach (int x in slots) if (x < ComponentSlots.FirstOfGame && x is not (1 or 8 or 10 or 13)) c._slots.Remove(x);
-                try { if (method == "OnReset") a.OnReset(); else Call(a, method, method.EndsWith("Calc") || method == "PostSensor" ? [arg] : method == "OnRequestCancelSleepActor" ? [0, null] : method.StartsWith("OnRequest") ? [0] : []); } catch (Exception e) { got.Add(string.Join(' ', (e.InnerException ?? e).ToString().Split('\n').Take(3))); }
+                try { if (method == "OnReset") a.OnReset(); else Call(a, method, method.EndsWith("Calc") || method == "PostSensor" ? [arg] : method == "OnRequestCancelSleepActor" ? [0, null] : method.StartsWith("OnRequest") ? [99] : []); } catch (Exception e) { got.Add(string.Join(' ', (e.InnerException ?? e).ToString().Split('\n').Take(3))); }
             }
-            else got = [.. GameActorCalls.Of(v[0]).Where(x => (x.Slot < 0 || slots.Contains(x.Slot)) && x.Counts(a)).Select(x => $"{x.Slot}:{x.Function}")];
-            if (method != null) got.RemoveAll(Asked.Contains); if (got.SequenceEqual(want) || !(bad++ < 5 || Environment.GetEnvironmentVariable("ALL") == "1")) continue; Console.WriteLine($"{v[0]} mask {v[1]} slots {v[2]}\n  only the exe: {string.Join(' ', want.Except(got))}\n  only the library: {string.Join(' ', got.Except(want))}\n  {want.Count} and {got.Count}");
+            else got = [.. GameActorCalls.Of(v[0]).Where(x => (x.Slot < 0 || slots.Contains(x.Slot)) && x.Counts(a)).Select(x => $"{x.Slot}:{x.Function} -")];
+            if (method != null) got.RemoveAll(x => Asked.Contains(x[..^2])); else want = [.. want.Select(x => x[..^1] + "-")];
+            for (int i = 0; i < want.Count && want.Count == got.Count; i++) if (want[i][^1] == '-') got[i] = got[i][..^1] + "-";      // the exe does not hand over a time here
+            if (method != null && v[5] != "-" | v[0] is "preCalc" or "postCalc" or "postSensor" or "frameStartCalc" or "frameEndCalc" or "makeupCalc")
+            {
+                var tell = new List<string>(); c = new RuleCheck(s, "calls no=" + no); a = c._a; var by = new RuleCheck(s, "calls no=by" + no)._a; by.Transform = Transform.Identity.At(new(9, 0, 0)); a.Transform = Transform.Identity.At(new(5, 0, 0));
+                foreach (int x in slots) if (x is 1 or 8 or 9 or 10 or 13 or 18 or >= ComponentSlots.FirstOfGame) c._slots[x] = x switch { 1 => new Drawn(a), 9 => new Mind(a, tell), 10 => new Told(a, tell), 18 => new Plays(a, tell, int.Parse(way[2])), 8 => new Anim(a), 13 => new Links(a), _ => new Named(a, x, [], turn[2] == 1, x == 130 && way[1] == "1" ? by : null, x == 73 ? Transform.Identity.At(new(3, 0, 0)) : null) };
+                c._actors.Now = (uint)turn[0]; JudgeCheck.Put(a, "Id", turn[1]); a.GameFlags = (GameActorFlags)game; JudgeCheck.Put(a, "_pauseFrame", (uint)turn[0]); JudgeCheck.Put(a, "PauseMask", mask); JudgeCheck.Put(a, "_place", null);
+                try { Call(a, method, new ActorCalcArg { Seconds = 1 / 30f, Frames = 1, Pause = s.Pause }); } catch (Exception e) { tell.Add((e.InnerException ?? e).Message); }
+                string said = tell.Count == 0 ? "-" : string.Join(' ', tell); told += tell.Count; if (said != v[5] && (bad++ < 5 || Environment.GetEnvironmentVariable("ALL") == "1")) Console.WriteLine($"{v[0]} mask {v[1]} game {v[6]} turn {v[4]} slots {v[2]}\n  exe told {v[5]}\n  library  {said}");
+            }
+            if (got.SequenceEqual(want) || !(bad++ < 5 || Environment.GetEnvironmentVariable("ALL") == "1")) continue; Console.WriteLine($"{v[0]} mask {v[1]} game {v[6]} turn {v[4]} slots {v[2]}\n  only the exe: {string.Join(' ', want.Except(got))}\n  only the library: {string.Join(' ', got.Except(want))}\n  {want.Count} and {got.Count}");
         }
-        Console.WriteLine($"{all} frames and events of actors ({run} with the methods themselves), {calls} calls, {bad} different"); return bad == 0 && run > 0 ? 0 : 1;
+        Console.WriteLine($"{all} frames and events of actors ({run} with the methods themselves), {calls} calls ({timed} with a time), {told} things told to the body and the AI, {bad} different"); return bad == 0 && run > 0 ? 0 : 1;
     }
     static ModuleSystem Start(string romfs)
     {
@@ -169,14 +283,14 @@ sealed class RuleCheck : IActorPlacement, IGameActorPlacement
         ((ActorModule)s.Modules[ActorModule.Slot].Module!).StartProcesses(new() { Links = 100, Jobs = 100, Dependencies = 10, DependencyQueue = 10, Units = 10, Requests = 10, DeleteQueue = 10, WorkersOnly = true }, 0x200, 0x80); return s;
     }
 
+    static IEnumerable<string> Pairs(string file) { using var r = new StreamReader(new GZipStream(File.OpenRead(file), CompressionMode.Decompress)); while (r.ReadLine() is { } head) yield return head + '\n' + r.ReadLine(); }
     public static int Run(string[] args)
     {
-        var s = Start(args[1]);
-        using var r = new StreamReader(new GZipStream(File.OpenRead(args.Length > 2 ? args[2] : Path.Combine(JudgeCheck.Folder(), "Rules-1.2.1.txt.gz")), CompressionMode.Decompress)); int bad = 0; var count = new SortedDictionary<string, int>();
-        while (r.ReadLine() is { } head)
+        var s = Start(args[1]); string[] files = args.Length > 2 ? args[2..] : [Path.Combine(JudgeCheck.Folder(), "Rules-1.2.1.txt.gz"), Path.Combine(JudgeCheck.Folder(), "Turns-1.2.1.txt.gz")]; int bad = 0; var count = new SortedDictionary<string, int>();
+        foreach (string line in files.SelectMany(Pairs))
         {
-            string want = r.ReadLine()!, got, kind = head[..head.IndexOf(' ')]; count[kind] = count.GetValueOrDefault(kind) + 1;
-            try { var c = new RuleCheck(s, head); got = kind switch { "ground" => c.Ground(), "asleep" => c.Asleep(), "ready" => c.Ready(head), "begin" => c.Begins(), "prepare" => c.Made(), "leave" => c.Leaves(), _ => throw new InvalidDataException(kind) }; }
+            int cut = line.IndexOf('\n'); string head = line[..cut], want = line[(cut + 1)..], got, kind = head[..head.IndexOf(' ')]; count[kind] = count.GetValueOrDefault(kind) + 1;
+            try { var c = new RuleCheck(s, head); got = kind switch { "ground" => c.Ground(), "asleep" => c.Asleep(), "ready" => c.Ready(head), "begin" => c.Begins(), "prepare" => c.Made(), "leave" => c.Leaves(), "moves" => c.Moves(), "turn" => c.Turns(head, ref want), _ => throw new InvalidDataException(kind) }; }
             catch (Exception e) { got = string.Join(' ', (e.InnerException ?? e).ToString().Split('\n').Take(4)); }
             if (got != want && bad++ < 5) Console.WriteLine($"{head}\n  exe     {want}\n  library {got}");
         }

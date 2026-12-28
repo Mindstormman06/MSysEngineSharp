@@ -15,7 +15,7 @@ METHODS = {0x58: 'finishInitialization', 0x70: 'onFinalize', 0x80: 'onReset', 0x
 
 class Tracer:
     def __init__(s, image, names):
-        s.image, s.names = image, names; s.u = u = Uc(UC_ARCH_ARM64, UC_MODE_ARM); u.mem_map(BASE, len(image) + 0xfff & ~0xfff); u.mem_write(BASE, image)
+        s.image, s.names = image, names; s.tells = False; s.u = u = Uc(UC_ARCH_ARM64, UC_MODE_ARM); u.mem_map(BASE, len(image) + 0xfff & ~0xfff); u.mem_write(BASE, image)
         for a, n in ((0, 0x100000), (HEAP, 0x1000000), (COMP - 0x10000, SLOTS * SIZE + 0x10000), (STACK, 0x200000), (END, 0x1000)): u.mem_map(a, n + 0xffff & ~0xffff)
         u.reg_write(UC_ARM64_REG_CPACR_EL1, 3 << 20); u.hook_add(UC_HOOK_CODE, s._code); u.hook_add(UC_HOOK_MEM_UNMAPPED, s._unmapped)
     def q(s, a): return struct.unpack('<Q', s.u.mem_read(a, 8))[0]
@@ -38,16 +38,38 @@ class Tracer:
         else: return
         if s._call(u, pc, t, x0): u.reg_write(UC_ARM64_REG_PC, pc + 4)
     def _call(s, u, pc, t, x0):
+        if s.still:
+            if t == MOVE:       # that one has a check of its own (actorexe.py); here nothing moves
+                f = struct.unpack('<9f', u.mem_read(x0 + 0x2c0, 36)); p = struct.unpack('<3f', u.mem_read(x0 + 0x2b4, 12)); u.mem_write(u.reg_read(X[1]), struct.pack('<12f', *f[:3], p[0], *f[3:6], p[1], *f[6:], p[2])); u.reg_write(X[0], 0); return True
+            if t == WITHIN and not s.tells: s.out.append((73, 0x20, s.names[t])); s.when.append('-'); u.reg_write(X[0], 1); return True
+        if s.tells:
+            if t in STEPS: return False
+            f0, f1 = struct.unpack('<ff', b''.join(struct.pack('<I', u.reg_read(r) & 0xffffffff) for r in (UC_ARM64_REG_S0, UC_ARM64_REG_S1))); w = lambda n: str(u.reg_read(X[n]) & 1); at = lambda a: struct.unpack('<f', u.mem_read(a, 4))[0]; place = lambda a, none: none if at(a) != at(a) else PLACE.get(at(a + 12), '?')
+            if t == AI_CALC: s.told.append(('ev' if x0 == EVENT else 'ai%d' % ((x0 - AIS - 0x9000) >> 8)) + when(f1, f0)); u.reg_write(X[0], 0); return True
+            # seconds and frames, then: calculates, only drawing, cloth waits, not posed, rough, commits; where from (the actor, its model, what it rides), and whether the own place comes along
+            if t in (UPDATE_BODY, UPDATE_SENSOR) or x0 == CONTROLS:
+                a = u.reg_read(X[1]) - (12 if t == UPDATE_SENSOR else 0); b = u.mem_read(a, 0x80); s.told.append(('matrix' if t == UPDATE_BODY else 'sensor' if t == UPDATE_SENSOR else 'controller') + when(at(a), at(a + 4)) + ''.join(map(str, b[0x79:0x7e])) + '-' + place(a + 12, '?') + place(a + 0x3c, '0')); u.reg_write(X[0], 0); return True
+            if t == CALC_GRAPHICS: s.told.append('graphics' + when(f0, f1) + w(1) + w(3) + '0' + w(7) + w(4) + w(5) + place(u.reg_read(X[2]), 'a') + place(u.reg_read(X[6]), '0')); u.reg_write(X[0], 0); return True
+            if t == CONTROLLER: s.told.append('controller' + when(f0, f1) + w(5) + w(2) + '00' + w(3) + '-' + place(u.reg_read(X[1]), 'a') + place(u.reg_read(X[4]), '0')); u.reg_write(X[0], 0); return True
+            if t == SENSOR: s.told.append('sensor' + when(f0, f1) + '1' + w(2) + '00' + w(3) + '-' + place(u.reg_read(X[1]), 'a') + place(u.reg_read(X[4]), '0')); u.reg_write(X[0], 0); return True
+            if t == GRAPHICS: s.told.append('matrix' + when(f0, f1) + w(6) + w(2) + w(4) + '0' + w(3) + '-' + place(u.reg_read(X[1]), 'a') + place(u.reg_read(X[5]), '0')); u.reg_write(X[0], 0); return True
+            if x0 == RIDE: return False
+            if s.rides and t in RIDING: u.reg_write(X[0], RIDING[t]); return True
         if x0 == s.actor and BASE <= t < BASE + 0x3000000:
             v = LEAF.get(t)
             if v is None: return False
-            s.out.append((-1, 0, v)); u.reg_write(X[0], s.answer); return True
+            s.out.append((-1, 0, v)); s.when.append('-'); u.reg_write(X[0], s.answer); return True
         if s.names.get(t, '').endswith('LinkBase::getReference'): u.mem_write(u.reg_read(UC_ARM64_REG_X8), bytes(16))         # there is nobody
         if COMP - 8 <= x0 < COMP + SLOTS * SIZE - 8:       # a component can have a second class before it, at -8
-            slot, off = divmod(x0 - COMP + 8, SIZE); off -= 8; name = 'v%x' % (t - BASE - 0x5000000) if t >= BASE + 0x5000000 else s.names.get(t, '%x' % t); s.out.append((slot, off & 0xffffffff, name)); u.reg_write(X[0], x0 + 0x8000 if slot == 1 and name == 've8' else s.answer); u.reg_write(UC_ARM64_REG_S0, 0); return True
+            slot, off = divmod(x0 - COMP + 8, SIZE); off -= 8; name = 'v%x' % (t - BASE - 0x5000000) if t >= BASE + 0x5000000 else s.names.get(t, '%x' % t); s.out.append((slot, off & 0xffffffff, name)); s.when.append('-' if t in TIMELESS else s._when()); u.reg_write(X[0], x0 + 0x8000 if slot == 1 and name == 've8' else s.answer); u.reg_write(UC_ARM64_REG_S0, 0); return True
         u.reg_write(X[0], 0); u.reg_write(UC_ARM64_REG_S0, 0); return True
-    def run(s, method, mask=0, answer=0, slots=None, flags=0, turn=(0, 0, 0)):
-        u = s.u; s.extra = []; s.out = []; s.steps = 0; s.why = None; s.answer = answer; u.mem_write(0, bytes(0x100000)); u.mem_write(HEAP, bytes(0x40000)); u.mem_write(COMP - 0x10000, bytes(0x10000)); u.mem_write(COMP, bytes(SLOTS * SIZE)); u.mem_write(BASE, s.image[0x4600000:0x4600000]); s._data()
+    # which time a call gets: that of the frame (r), or the system's, which things of the pouch have (s)
+    def _when(s):
+        x = s.u.reg_read(X[1])
+        if HEAP <= x < HEAP + 0x40000 or STACK <= x < STACK + 0x200000: p, q = struct.unpack('<ff', s.u.mem_read(x, 8)); return next((w[0] for w in (when(p, q), when(q, p)) if w in ('rr', 'ss')), '-')
+        return '-'
+    def run(s, method, mask=0, answer=0, slots=None, flags=0, turn=(0, 0, 0), tells=False, game=0, rides=False, event=0, still=False):
+        u = s.u; s.extra = []; s.when = []; s.rides = rides; s.still = still; s.out = []; s.steps = 0; s.why = None; s.answer = answer; u.mem_write(0, bytes(0x100000)); u.mem_write(HEAP, bytes(0x40000)); u.mem_write(COMP - 0x10000, bytes(0x10000)); u.mem_write(COMP, bytes(SLOTS * SIZE)); u.mem_write(BASE, s.image[0x4600000:0x4600000]); s._data()
         s.actor = o = HEAP + 0x1000; arr = HEAP + 0x3000; pre = HEAP + 0x5000; info = HEAP + 0x6000; vt = HEAP + 0x8000
         u.mem_write(o, s.image[0:0]); u.mem_write(o, struct.pack('<Q', ACTOR_VT)); u.mem_write(o + 0x24, struct.pack('<II', 4, flags)); u.mem_write(o + 0x3fc, struct.pack('<I', mask)); u.mem_write(o + 0x220, struct.pack('<QQ', SLOTS, arr)); u.mem_write(o + 0x370, struct.pack('<Q', pre)); u.mem_write(pre + 0x18, struct.pack('<Q', info))
         u.mem_write(o + 0x280, struct.pack('<f', 1)); u.mem_write(vt, b''.join(struct.pack('<Q', BASE + 0x5000000 + 8 * i) for i in range(0x200)))
@@ -55,10 +77,22 @@ class Tracer:
             if slots is None or i in slots: u.mem_write(arr + 8 * i, struct.pack('<Q', COMP + i * SIZE)); u.mem_write(COMP + i * SIZE - 8, struct.pack('<QQ', vt, vt)); u.mem_write(COMP + i * SIZE + 0x10, struct.pack('<Q', o))
         # the number of the frame, the number of the actor, and that WorldInfo is updated more often: what is done only now and then in a simplified frame
         u.mem_write(0x154, struct.pack('<I', turn[0])); u.mem_write(o + 0x10, struct.pack('<I', turn[1])); u.mem_write(o + 0x5b4, struct.pack('<I', turn[0])); u.mem_write(COMP + 163 * SIZE + 0x30, struct.pack('<I', turn[2] << 12)); c = COMP + 8 * SIZE; u.mem_write(c + 0x18, struct.pack('<Q', c + 0x9000)); u.mem_write(c + 0x9018, struct.pack('<Q', c + 0x8000))
+        u.mem_write(o + 0x5ac, struct.pack('<I', game)); u.mem_write(VFR, struct.pack('<Q', HEAP + 0xc000)); u.mem_write(HEAP + 0xc008, struct.pack('<ff', *SYSTEM[::-1])); u.mem_write(EVENTS, bytes(8))
+        s.tells = tells; s.told = []
+        if tells:       # four controllers of AIs for the parts of the frame (0 pre, 1 post, 3 after the matrix, 2 after the sensors), and a body
+            u.mem_write(AIS + 0x10, struct.pack('<4I', 0, 1, 3, 2)); u.mem_write(AIS + 0x28, struct.pack('<Q', AIS + 0x8800)); u.mem_write(AIS + 0x8800, struct.pack('<QQ4Q', 4, AIS + 0x8810, *[AIS + 0x8a00 + 0x100 * i for i in range(4)]))
+            for i in range(4): u.mem_write(AIS + 0x8a18 + 0x100 * i, struct.pack('<Q', AIS + 0x9000 + 0x100 * i))
+            b = COMP + 10 * SIZE; u.mem_write(b + 0x20, struct.pack('<Q', b + 0x9000)); u.mem_write(b + 0x38, struct.pack('<Q', o)); u.mem_write(b + 0x9160, struct.pack('<Q', b + 0xa000)); u.mem_write(b + 0xa010, struct.pack('<Q', b + 0xb000)); u.mem_write(b + 0x9128, struct.pack('<Q', CONTROLS)); u.mem_write(CONTROLS, struct.pack('<Q', vt))
+            u.mem_write(COMP + 73 * SIZE + 0x2c, struct.pack('<f', 3))
+            # the event that it plays in, in one of the parts of the frame, what it rides, and three places that can be told apart
+            e = COMP + 18 * SIZE; u.mem_write(e + 0x48, struct.pack('<QQQ', EVENT, 1, 1)); u.mem_write(e + 0x84, bytes([2, 0, event])); u.mem_write(EVENTS, struct.pack('<Q', HEAP + 0xd000)); u.mem_write(HEAP + 0xd058, struct.pack('<Q', 1))
+            u.mem_write(RIDE + 0x228, struct.pack('<Q', RIDE + 0x1000)); u.mem_write(RIDE + 0x1408, struct.pack('<Q', RIDE + 0x2000)); u.mem_write(RIDE + 0x24, struct.pack('<I', 4))
+            for a, v in ((o + 0x2b4, 5), (COMP + SIZE + 0x8204, 7), (RIDE + 0x2b4, 9)): u.mem_write(a, struct.pack('<f', v))
         arg = HEAP + 0x9000; u.mem_write(arg, struct.pack('<ffQQ', 1 / 30, 1, HEAP + 0xa000, 0)); u.mem_write(HEAP + 0xb000, bytes(0x100))
         t = struct.unpack_from('<Q', s.image, ACTOR_VT - BASE + method)[0]; order = sorted(s.names); import bisect; s.start = t; s.stop = order[bisect.bisect_right(order, t)]
         for r in X[1:29]: u.reg_write(r, 0)
         u.reg_write(X[0], o); u.reg_write(X[1], arg if method in range(0x180, 0x1c8) else HEAP + 0xb000); u.reg_write(X[30], END); u.reg_write(UC_ARM64_REG_SP, STACK + 0x100000); u.reg_write(UC_ARM64_REG_TPIDRRO_EL0, HEAP + 0x20000)
+        if hasattr(s, 'begin'): s.begin()        # turnreference.py makes an actor that is not empty
         try: u.emu_start(t, END)
         except UcError as e: s.why = '%s at %x' % (e, u.reg_read(UC_ARM64_REG_PC))
         for a in s.extra: u.mem_unmap(a, 0x10000)
@@ -66,6 +100,11 @@ class Tracer:
     def _data(s): s.u.mem_write(BASE + 0x4600000, s.image[0x4600000:0x4640000])
 
 LEAF = {}
+SYSTEM = (.05, 1.5); VFR, EVENTS, RIDE, EVENT = 0x7104725bb8, 0x71047258c8, HEAP + 0x20000, COMP + 18 * SIZE + 0x9000; CONTROLS = COMP + 10 * SIZE + 0xc000; PLACE = {5: 'a', 7: 'm', 9: 'c', 3: 'o'}
+UPDATE_SENSOR, CALC_GRAPHICS, CONTROLLER, SENSOR, GRAPHICS, MOVE, WITHIN = 0x7100812e24, 0x7100639c98, 0x7100843160, 0x710140506c, 0x710089822c, 0x7100823fd8, 0x7100837ecc; RIDING = {0x7100822f3c: RIDE, 0x7100c504d0: 1, 0x7101370680: 6}      # getRidableActor, getRiderType, getRidableType
+TIMELESS = {0x71009de72c, 0x7100652210, 0x7100661c7c, 0x71009dd938, 0x71009def88, 0x7100666e24, 0x710083066c, 0x7100f25514}       # these take no time: what is left in the register is of the call before
+def when(seconds, frames): return ''.join('r' if abs(v - r) < 1e-6 else 's' if abs(v - s) < 1e-6 else '-' for v, r, s in ((seconds, 1 / 30, SYSTEM[0]), (frames, 1, SYSTEM[1])))
+AIS, AI_CALC, UPDATE_BODY, STEPS = COMP + 9 * SIZE, 0x71007ddab8, 0x71008983c8, {0x7102455dd0, 0x71014049bc, 0x7102455e10, 0x7102455e50}      # ai::AIControllerActor::calc, what PhysicsComponent::updateGraphicsMatrix does, and the actor's own four steps
 LEAF_METHODS = {0x1c8: 'preCalcAI', 0x1d0: 'postCalcAI', 0x1d8: 'postSensorCalcAI', 0x1e0: 'frameEndCalcAI', 0x1e8: 'afterAnimation', 0x2a0: 'fix', 0x1c0: 'frameStartLOD', 0x118: 'getDeleteReason', 0x2b8: 'updateFarDeleteGroup', 0x2b0: 'isFarDelete', 0x128: 'wantsSleep'}
 
 def merge(t, m, mask=0, answer=0, slots=None):
@@ -139,9 +178,13 @@ if __name__ == '__main__':
     open(sys.argv[3], 'w', encoding='utf8', newline='\n').write('\n'.join(out) + '\n'); print(len(out) - 2, 'calls,', sorted(ALL_LOOPS))
     FRAME = {'frameStartCalc', 'preCalc', 'postCalc', 'postSensor', 'frameEndCalc', 'makeupCalc'}; r = random.Random(1); bad = {c for _, c in ALL_LOOPS}; ref = []
     for i in range(int(sys.argv[5])):
-        m = r.choice(list(METHODS) + [m for m in METHODS if METHODS[m] in FRAME]); p = r.choice([.05, .3, .7, 1]); slots = {c for c in range(SLOTS) if r.random() < p} - bad; mask = r.choice([0, 0, sum(1 << b for b in range(2, 21) if r.random() < r.choice([.1, .3]))])
+        m = r.choice(list(METHODS) + [m for m in METHODS if METHODS[m] in FRAME]); p = r.choice([.05, .3, .7, 1]); slots = {c for c in range(SLOTS) if r.random() < p} - bad; slots |= {1} & {1 if 73 in slots else 0} | ({1, 8, 9, 10, 18} if r.random() < .5 else set()); mask = r.choice([0, 0, sum(1 << b for b in range(2, 21) if r.random() < r.choice([.1, .3]))])
         simple = r.choice([0, 0, 0, 1, 2, 3]) if METHODS[m] in FRAME else 0; mask |= simple; turn = (r.choice([0, 30, 60, 77, 150, 300, r.randrange(1000)]), r.choice([0, 0, 17, 30, r.randrange(1000)]), r.randrange(2)) if simple else (0, 0, 0)
-        c = t.run(m, mask, int(METHODS[m] in ASKS), slots, 0, turn); assert t.why is None, (METHODS[m], t.why, slots)
-        ref.append('%s\t%x\t%s\t%s' % (METHODS[m], mask, ','.join(map(str, sorted(slots))), ' '.join('%d:%x:%s' % x for x in c)) + ('\t%d %d %d' % turn if simple else ''))
+        # of the pouch or not, a model that has a place, paused, paused with its picture, a model that was updated, and no AI
+        game = sum(1 << b for b in (0, 5, 6, 7, 8, 25) if r.random() < (.08 if b in (6, 7) else .4)) if METHODS[m] in FRAME else 0
+        c = t.run(m, mask, int(METHODS[m] in ASKS), slots, 0, turn, False, game, still=METHODS[m] in FRAME); assert t.why is None, (METHODS[m], t.why, slots); time = ''.join(t.when)
+        told = '-'; rides, event = r.random() < .3, r.randrange(4)
+        if METHODS[m] in FRAME: t.run(m, mask, 0, slots, 0, turn, True, game, rides, event, True); assert t.why is None, (METHODS[m], t.why, slots); told = ' '.join(t.told) or '-'
+        ref.append('%s\t%x\t%s\t%s' % (METHODS[m], mask, ','.join(map(str, sorted(slots))), ' '.join('%d:%x:%s' % x for x in c)) + '\t%d %d %d\t%s\t%x %d %d\t%s' % (*turn, told, game, rides, event, time or '-'))
     with gzip.open(sys.argv[4], 'wt', encoding='utf8', newline='\n', compresslevel=9) as z: z.write('\n'.join(ref) + '\n')
     print(len(ref), 'cases')

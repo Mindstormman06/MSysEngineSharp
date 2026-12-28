@@ -7,6 +7,7 @@ import beginreference as BR
 A = lambda x: 0x7100000000 + x
 GROUND, ASLEEP, READY, START, PREPARE, LEAVE = A(0xe49e1c), A(0xaecbf4), A(0xd3762c), A(0xd36898), A(0x1408288), A(0x1406cf8)
 SCENE_NOW, STATUS, FORCE, OPTION, CARRIER, PUSH, ERASE = A(0xcdc904), A(0x826de0), A(0x8ae878), A(0x85c520), A(0x84e8f4), A(0x8aa77c), A(0x7fc9e0)
+UPDATE, WORLD, BODIES, BODIES_ASK, OWN_PLACE, SHOT, ALONE, TIED, MOTION = A(0x82133c), A(0x823060), A(0x8983c8), A(0x8236d0), A(0x84a08c), A(0x85df50), A(0x140528c), A(0x82da10), A(0x8250f8)
 CANCEL, WATCHED, SAFE, PROC, CULLING, TO_LIST, HOLD, SETTING, SETTING_ON, NO_SETTING, HANDLE = A(0xaedc50), A(0xaee2bc), A(0x74adbc), A(0x74ad6c), A(0xaed5f0), A(0x7fdb48), A(0x14043a0), A(0x1404244), A(0x1404318), A(0x8f323c), A(0x83b064)
 SLEEP, POUCH_E, USER_A, POUCH_A, REFERENCE_2, IGNITABLE = A(0x83ac04), A(0x8a8eec), A(0x8a9a9c), A(0x8a912c), A(0x6cb510), A(0xd3730c)
 ASKED = {A(0xd37ec8): 137, A(0xd3876c): 35, A(0xd37ae4): 25, A(0xd38af0): 64, A(0xd38664): 160, A(0xd38128): 105, A(0xcdb09c): 70, A(0xd37de4): 130, A(0xd384b4): 56}
@@ -39,6 +40,7 @@ class RuleExe(BeginExe):
         stub(A(0xc12d70), lambda: s.ret(0)); stub(A(0x86a170), lambda: s.held()); stub(A(0x9ee828), lambda: (s.asked.append(97), s.ret(int(97 not in s.no)))); stub(A(0xfc128c), lambda: s.ret(0)); stub(A(0x809ecc), lambda: s.ret(1)); stub(A(0x2b17c60), lambda: None)
         stub(A(0x9bb2c0), lambda: s.ret(s.flag)); stub(A(0xabab98), lambda: s.ret(s.made())); stub(A(0x1407218), lambda: None); stub(A(0xabcb5c), lambda: None); stub(A(0x12acebc), lambda: say('makes', 'old' if s.x(0) == s.pre else 'new')); stub(A(0x1407294), lambda: say('logic'))
         stub(A(0x1407358), lambda: say('home')); stub(A(0x634aa8), lambda: say('lets go')); stub(A(0x1407404), lambda: say('presence')); u.mem_write(REFERENCE, RETURN); s.refs = True; s.pool0 = s.pool
+        for a, f in ((WORLD, lambda: say('world')), (BODIES, lambda: say('bodies')), (BODIES_ASK, lambda: (say('bodies?'), s.ret(0))), (OWN_PLACE, lambda: None), (SHOT, lambda: s.shot()), (ALONE, lambda: s.ret(s.alone)), (TIED, lambda: None), (MOTION, lambda: s.ret(0)), (A(0x84c6d0), lambda: None)): stub(a, f)
     def f32(s, n): return [struct.unpack('<f', struct.pack('<I', s.u.reg_read(UC_ARM64_REG_S0 + i) & 0xffffffff))[0] for i in range(n)]
     def m34(s, a): return struct.unpack('<12f', s.u.mem_read(a, 48))
     def reference(s): s.u.mem_write(s.x(8), struct.pack('<QQ', s.links.get(s.x(0), 0), 0))
@@ -169,10 +171,37 @@ class RuleExe(BeginExe):
         out.append('leave bits=%x there=%d pre=%x judge=%x room=%d on=%x game=%x logic=%d body=%d held=%d' % (bits, there, pf, judge, s.room, on, game, logic, body, held)); s.call(LEAVE, o, bits); n = s.q(o + 0x370)
         out.append('= %s on %x game %x down %d old judge %x off %d new %s %s' % ('none' if not n else 'old' if n == old else 'new', s.i(o + 0x440), s.i(o + 0x5ac), s.i(o + 0x668) >> 23 & 1, s.i(old + 0x14), s.off, '-' if not n or n == old else '%x' % (s.i(n + 0x98) & 0x400070), '; '.join(s.said) or '-'))
 
+    def moves(s, r, out):
+        """updateMatrix: where the actor is now, with the components that have a say in it."""
+        o = s.begin(); W = s.W; s.w(o, s.put(struct.pack('<96Q', *[T + 0x700] * 96))); at, m = spot(r), turn(r); s.place(m, at); fl = lambda *v: words(*v).replace(' ', ','); near = lambda v: [x + r.choice([0, 0, 0, 1e-7, 1e-3, .06]) for x in v]
+        nxt = r.choice([None, near(at), spot(r)]) if r.random() < .6 else None; rot = r.choice([None, m, turn(r)]) if r.random() < .5 else None; W(o + 0x2f0, '3f', *(nxt or [NAN, 0, 0])); W(o + 0x2fc, '9f', *(rot or [NAN] + [0.0] * 8))
+        home, hm = r.choice([(spot(r), turn(r)), (near(at), m), (near(at), turn(r))]); W(o + 0x284, '12f', *home, *hm); on = sum(1 << b for b in (15, 22, 23, 30, 31) if r.random() < .3); W(o + 0x440, 'I', on); game = sum(1 << b for b, p in ((0, .3), (5, .7), (8, .3), (9, .15)) if r.random() < p); W(o + 0x5ac, 'I', game)
+        mask = r.choice([0, 0, 0, 4, 0x100, 0x104, 0x10000, 0x1040, 0x80]); W(o + 0x3fc, 'I', mask); judge = r.choice([0, 0, 0, 0x200, 4, 0x204]); W(s.pre + 0x14, 'I', judge); W(o + 0x4b0, 'I', r.randrange(2) << 9); by = s.i(o + 0x4b0) >> 9 & 1
+        has, unit = r.random() < .9, r.randrange(2); s.model = s.zero(0x400) if has else 0; there = spot(r), turn(r); row = lambda p, m: [*m[:3], p[0], *m[3:6], p[1], *m[6:], p[2]]
+        if has: s.slot(1); s.w(s.q(s.comps + 8), s.table(0x800)); W(s.model + 0x1f8, '12f', *row(*there)); W(s.model + 0x30, 'I', 1); u = s.zero(0x80); s.w(s.model + 0x38, s.put(struct.pack('<Q', u))); s.w(u, s.zero(0x40)); W(u + 0x18, 'hh', -1, -1); t = s.zero(0x40); s.w(s.model + 0x28, s.put(struct.pack('<Q', t))); W(t + 0x1e, 'B', unit << 4)
+        body = r.choice([0, 1, 2, 2, 2]); other, carrier = r.random() < .1 and body == 2, r.random() < .5 and body == 2; ch = r.choice([spot(r), near(at)])
+        if body: p = s.slot(10); s.w(p + 0x38, o)
+        if body == 2: k = s.zero(0x200); s.w(p + 0x20, k); s.w(k + 0x10, s.zero(0x40)); W(k + 0x188, 'I', other << 6); c = s.zero(0x60); W(c + 0x10, '3f', *ch); s.w(k + 0x140, c if carrier else 0)
+        own = r.choice([None, 0, 1, 2]) if has else None; mine = None
+        if own is not None: q = s.slot(73); mine = [(NAN, 0, 0, 0) + (0.0,) * 8, row(*(spot(r), turn(r))), row(near(nxt or at), rot or m)][own]; W(q + 0x20, '12f', *mine)
+        sink = None
+        if r.random() < .4: q = s.slot(124); f = r.choice([0, 0x200, 0x200, 0x600, 0x400]); sink = [r.choice([30.0, 45.0]), r.choice([-1.0, 0.0, 7.5, 20.0, 45.0]), at[1] + r.choice([-10.0, -40.0, 3.0])]; W(q + 0x178, '3f', *sink); W(q + 0x220, 'I', f); sink = [f] + sink
+        s.shot = None; shot = r.choice([None, 0, 1, 1]) if r.random() < .5 else None; to = near(at)
+        if shot is not None: s.slot(136); s.shot = lambda: (W(o + 0x2b4, '3f', *to), s.ret(1)) if shot else s.ret(0)
+        kind = r.choice([None, 0, 0x80, 0x100, 0x40]) if r.random() < .4 else None
+        if kind is not None: q = s.slot(127); W(q + 0x80, 'I', kind)
+        alone = r.choice([None, 0, 1]) if has and r.random() < .3 else None; s.alone = s.zero(16); W(s.alone, 'B', alone or 0)
+        if alone is not None: q = s.slot(162); a = s.zero(0x200); s.w(q + 0x48, a); s.w(a + 0x150, a)
+        s.w(s.q(G_ACTORS), 0); arg = s.put(struct.pack('<ffQQ', 1, 1 / 30, s.zero(0x100), 0)); res = s.zero(0x40); g = s.zero(0x200); s.w(s.q(A(0x462e038)), g); s.w(g + 200, g); s.w(s.q(A(0x462df08)), s.zero(0x200)); s.w(s.q(A(0x462f400)), s.zero(0x100))
+        out.append('moves on=%x game=%x mask=%x judge=%x by=%d at=%s next=%s turn=%s home=%s model=%s unit=%d body=%d other=%d carrier=%s own=%s sink=%s shot=%s kind=%s alone=%s' % (on, game, mask, judge, by, fl(*at, *m), fl(*nxt) if nxt else '-', fl(*rot) if rot else '-', fl(*home, *hm), fl(*there[0], *there[1]) if has else '-', unit, body, other,
+            fl(*ch) if carrier else '-', '-' if own is None else 'none' if own == 0 else fl(mine[3], mine[7], mine[11], *mine[:3], *mine[4:7], *mine[8:11]), '%x,%s' % (sink[0], fl(*sink[1:])) if sink else '-', '-' if shot is None else fl(*to) if shot else '0', '-' if kind is None else '%x' % kind, '-' if alone is None else alone))
+        s.call(UPDATE, o, res, arg); f = lambda a: words(*s.m34(a))
+        out.append('= to %s on %x game %x judge %x at %s model %s %s' % (f(res), s.i(o + 0x440), s.i(o + 0x5ac), s.i(s.pre + 0x14), words(*struct.unpack('<12f', s.u.mem_read(o + 0x2b4, 48))), f(s.model + 0x1f8) if has else '-', '; '.join(s.said).replace('bodies?; bodies', 'bodies') or '-'))        # it asks the bodies even if they have to follow anyway
+
 if __name__ == '__main__':
     P.load_image(sys.argv[1]); n, r = int(sys.argv[3]), random.Random(int(sys.argv[4])); e = RuleExe(); out = []; bad = 0
     e.refs = None; e.u.hook_add(UC_HOOK_CODE, lambda *_: e.reference(), begin=REFERENCE, end=REFERENCE)
-    for f, part in ((e.ground, 3), (e.asleep, 3), (e.ready, 1), (e.can_begin, 3), (e.prepare, .5), (e.leave, 1.5)):
+    for f, part in ((e.ground, 3), (e.asleep, 3), (e.ready, 1), (e.can_begin, 3), (e.prepare, .5), (e.leave, 1.5), (e.moves, 4)):
         for k in range(int(n * part / 12)):
             at = len(out)
             try: f(r, out)

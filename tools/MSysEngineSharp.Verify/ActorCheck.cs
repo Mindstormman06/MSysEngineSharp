@@ -304,13 +304,13 @@ sealed class ActorCheck : ProcessCheck
         public ConstraintGroup? Tie; public Transform? At; protected internal override Transform? BodyTransform => At; protected internal override ConstraintGroup? ConstraintGroup => Tie;
         public bool ClothPaused; protected internal override void OnActorHidden() => ClothPaused = true;
         protected internal override void CommitPlacement(bool stopped) => _say.DoIfCalled("commitPlacement", $"{Bit(stopped)}");
-        protected internal override void CalcGraphics(float s, float f) => _say.Do("calcGraphics", $"{B(s)} {B(f)}");
-        protected internal override void UpdateMatrixSensor(float s, float f) => _say.DoIfCalled("updateMatrixSensor", $"{B(s)} {B(f)}");
-        protected internal override void UpdateCharacterController(float s, float f) => _say.DoIfCalled("updateCharacterController", $"{B(s)} {B(f)}");
+        protected internal override void CalcGraphics(in BodyArg a) => _say.Do("calcGraphics", $"{B(a.Seconds)} {B(a.Frames)}");
+        protected internal override void UpdateMatrixSensor(in BodyArg a) => _say.DoIfCalled("updateMatrixSensor", $"{B(a.Seconds)} {B(a.Frames)}");
+        protected internal override void UpdateCharacterController(in BodyArg a) => _say.DoIfCalled("updateCharacterController", $"{B(a.Seconds)} {B(a.Frames)}");
         protected internal override void PostSensor(float s, float f) => _say.DoIfCalled("postSensor", $"{B(s)} {B(f)}");
         protected internal override void PreUpdateMatrix(in Transform now, in Transform next) => _say.DoIfCalled("preUpdateMatrix", $"{Matrix(now)} {Matrix(next)}");
         protected internal override void UpdateRigidBodyMatrix(in Transform from, in Transform to) => _say.DoIfCalled("updateRigidBodyMatrix", $"{Matrix(from)} {Matrix(to)}");
-        protected internal override void UpdateGraphicsMatrix(float s, float f, bool cloth, bool calc) => _say.DoIfCalled("updateGraphicsMatrix", $"{B(s)} {B(f)} {Bit(cloth)} {Bit(calc)}");
+        protected internal override void UpdateGraphicsMatrix(in BodyArg a) => _say.DoIfCalled("updateGraphicsMatrix", $"{B(a.Seconds)} {B(a.Frames)} {Bit(a.PausesCloth)} {Bit(a.Calc)}");
         protected internal override bool ForceSetTransform(in Transform to, bool teleports) { bool v = _say.Answer() >= 6; _say.Do("forceSetMatrix", $"{Matrix(to)} {Bit(teleports)} {Bit(v)}"); return v; }
         protected internal override void StopCharacter(Vector3 forward) { if (At != null) c._out.Add($"stop {c.No(Actor)} {B(forward.X)} {B(forward.Y)} {B(forward.Z)}"); }
         protected internal override bool TrySetPosition(Vector3 to, bool teleports) { bool v = _say.Answer() >= 6; _say.Do("setPosition", $"{Bit(teleports)} {Bit(v)}"); return v; }

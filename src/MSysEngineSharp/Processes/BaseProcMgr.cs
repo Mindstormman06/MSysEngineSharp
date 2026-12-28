@@ -348,6 +348,9 @@ public sealed partial class BaseProcMgr
         return CurrentProcess is { } now && (p.Jobs[CurrentStage, CurrentPriority] == null || IsBefore(p, now) || IsBefore(now, p));
     }
 
+    /// <summary>getProc of BaseProcLinkBase (0x7100677f0c): a process that is linked can be looked at if it is begun and not going away, and does not run at the same moment (<see cref="MayTouch"/>).</summary>
+    public bool CanReach(BaseProc p) => p.State is >= ProcessState.Initialized and < ProcessState.Delete && MayTouch(p);
+
     // ---- what runs before what ----
 
     /// <summary>checkDependencyExists (0x7100d8b2c4).</summary>

@@ -111,6 +111,7 @@ public partial class ActorBase
 
     private bool Animates => (PauseMask & Animation) == 0 || Get<EventMemberComponent>(ComponentSlots.EventMember)?.IsAnimatedByEvent == true;
 
+    protected bool BodiesCalc => (PauseMask >> 16 & 1) == 0 && ((PauseMask & AI) == 0 || (PauseMask & 0x300) == 0);
     /// <summary>preCalc_ (0x7102454750): up to physics.</summary>
     protected virtual void PreCalc(ActorCalcArg a)
     {
@@ -118,7 +119,7 @@ public partial class ActorBase
         if ((PauseMask & AI) == 0) PreCalcAI(f, s);
         Get<EventPerformerComponent>(ComponentSlots.EventPerformer)?.CalcAI(0, f, s); Get<BeforehandLoadEventComponent>(ComponentSlots.BeforehandLoadEvent)?.Calc(f);
         if (Animates) { Model?.ApplyAnimation(); AS?.CalcRetarget(); }
-        PreCalcAfterAnimation(f); Physics?.CalcGraphics(s, f); ModelBind?.PreCalc(s); Physics?.PreUpdateMatrix(Transform, NextRotation.At(NextPosition));
+        PreCalcAfterAnimation(f); Physics?.CalcGraphics(new(s, f) { Calc = true, Commits = true }); ModelBind?.PreCalc(s); Physics?.PreUpdateMatrix(Transform, NextRotation.At(NextPosition));
     }
 
     /// <summary>postCalc_ (0x710245500c): after physics.</summary>
@@ -126,9 +127,9 @@ public partial class ActorBase
     {
         var (s, f, _) = a; var before = Transform; var events = Get<EventPerformerComponent>(ComponentSlots.EventPerformer);
         if ((PauseMask & AI) == 0) PostCalcAI(f, s);
-        events?.CalcAI(1, f, s); Physics?.UpdateMatrixSensor(s, f); bool changed = UpdateTransform(f, out var to); Set(ActorFlags.TransformChanged, changed); Model?.SetTransform(to);
-        Physics?.UpdateCharacterController(s, f); if ((PauseMask & Animation) == 0) AS?.PostCalc((PauseMask >> 17 & 1) != 0);
-        Model?.UpdateWorldMatrix(); ModelBind?.UpdateMatrix(); Physics?.UpdateGraphicsMatrix(s, f, (PauseMask >> 12 & 1) != 0, (PauseMask >> 16 & 1) == 0 && ((PauseMask & AI) == 0 || (PauseMask & 0x300) == 0));
+        events?.CalcAI(1, f, s); Physics?.UpdateMatrixSensor(new(s, f) { Calc = true }); bool changed = UpdateTransform(f, out var to); Set(ActorFlags.TransformChanged, changed); Model?.SetTransform(to);
+        Physics?.UpdateCharacterController(new(s, f) { Calc = true }); if ((PauseMask & Animation) == 0) AS?.PostCalc((PauseMask >> 17 & 1) != 0);
+        Model?.UpdateWorldMatrix(); ModelBind?.UpdateMatrix(); Physics?.UpdateGraphicsMatrix(new(s, f) { Calc = BodiesCalc, PausesCloth = (PauseMask >> 12 & 1) != 0, Moved = true });
         if ((PauseMask & AI) == 0) PostMatrixCalcAI(f, s);
         events?.CalcAI(3, f, s); Get<ReactionComponent>(ComponentSlots.Reaction)?.PostCalc(f); bool effects = (PauseMask >> 10 & 1) == 0 && !Has(ActorFlags.SkipsEffects);
         if (effects) XLinkSub?.PostCalc(); if (effects && XLink is { } x) { if (x.Flags.HasFlag(XLinkComponent.XLinkFlags.Follows)) x.SetTransform(to, Scale); x.PostCalc(); }

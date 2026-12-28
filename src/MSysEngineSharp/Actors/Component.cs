@@ -71,6 +71,10 @@ public class ModelComponent(ActorBase actor, ActorComponent? data) : Component(a
     protected internal virtual void ApplyAnimation() { }
     /// <summary>The model gets its place, without calculating it.</summary>
     protected internal virtual void SetTransform(in Transform transform) { }
+    /// <summary>+0x1f8: where the model is. It can have been moved by something else than the actor.</summary>
+    protected internal virtual Transform? GetTransform() => null;
+    /// <summary>+0x228.</summary>
+    protected internal virtual void SetScale(Vector3 scale) { }
     /// <summary>Whether a part of the model has to follow (bit 4 at +0x1e of its units). Moved: the model got a new place. GameActor leaves the next one out without it.</summary>
     protected internal virtual bool NeedsWorldMatrix(bool moved) => true;
     /// <summary>gsys::Model::updateWorldMatrix.</summary>
@@ -94,7 +98,7 @@ public class ModelBindComponent(ActorBase actor, ActorComponent? data) : Compone
     /// <summary>The place of what the actor is bound to, or null. Scale: NaN, it stays.</summary>
     protected internal virtual Transform? GetTransform(ref Vector3 scale, out bool teleports) { teleports = false; return null; }
     /// <summary>The same for an actor that is far away (0xe8). State: +0x444 of the actor.</summary>
-    protected internal virtual Transform? GetTransformSimple(uint state) { var scale = new Vector3(float.NaN); return GetTransform(ref scale, out _); }
+    protected internal virtual Transform? GetTransformSimple(uint state, ref Vector3 scale) => GetTransform(ref scale, out _);
     /// <summary>updateMatrix.</summary>
     protected internal virtual void UpdateMatrix() { }
     /// <summary>+0x1a4, bit 3: it goes only together with the actor that it is bound to.</summary>
@@ -118,6 +122,31 @@ public class ASComponent(ActorBase actor, ActorComponent? data) : Component(acto
 /// <summary>What the physics engine has tied together (a list in phive's constraint group). It is up to the physics library to fill it.</summary>
 public sealed class ConstraintGroup { public List<ActorBase> Actors { get; } = []; }
 
+/// <summary>What the actor tells its physics in each of the four steps where bodies and what is drawn come together (phive's update info, 0x90 bytes).</summary>
+public readonly record struct BodyArg(float Seconds, float Frames)
+{
+    /// <summary>+0x79: the bodies calculate. Not with bit 16 of the pause mask, nor while the actor is paused, if a bit of 0x300 is set.</summary>
+    public bool Calc { get; init; }
+    /// <summary>+0x7a: only what is drawn follows, the bodies do not.</summary>
+    public bool OnlyDrawing { get; init; }
+    /// <summary>+0x7b: bit 12 of the pause mask.</summary>
+    public bool PausesCloth { get; init; }
+    /// <summary>+0x7c: the model has not been posed in this frame.</summary>
+    public bool NotPosed { get; init; }
+    /// <summary>+0x7d: an actor that is far away. Rag dolls and the like are left out.</summary>
+    public bool Rough { get; init; }
+    /// <summary>Only calcGraphics: what was put off until now is done first.</summary>
+    public bool Commits { get; init; }
+    /// <summary>In updateCharacterController and updateGraphicsMatrix: <see cref="ActorFlags.BodiesRestart"/> or <see cref="ActorFlags.BodiesResume"/>. Rag dolls have their full weight again (+0x290), and cloth begins anew where it is now.</summary>
+    public bool Restarts { get; init; }
+    /// <summary>+0xc: where it is, if that is not the place of the actor.</summary>
+    public Transform? From { get; init; }
+    /// <summary>+0x3c: the place of the actor itself, on something that moves.</summary>
+    public Transform? Own { get; init; }
+    /// <summary>Only updateGraphicsMatrix: the actor or its model has moved, or has to be done anyway. If not, it is up to the bodies whether there is something to do (0x71008236d0).</summary>
+    public bool Moved { get; init; }
+}
+
 public class PhysicsComponent(ActorBase actor, ActorComponent? data) : Component(actor, data)
 {
     /// <summary>Where its main body is going (if that was asked for in this step) or is. Null: it has none.</summary>
@@ -131,10 +160,18 @@ public class PhysicsComponent(ActorBase actor, ActorComponent? data) : Component
     /// <summary>RigidBodyEntity::getConstraintGroup (0x7100756374) of its main body.</summary>
     protected internal virtual ConstraintGroup? ConstraintGroup => null;
     protected internal virtual void Pause(bool on) { }
+    /// <summary>In frameStartCalc (phive::Placement::updateTransform): what the bodies did in the last step is taken over. Calculates: also what waits in the controllers for the actor (0x7100aa3a00).</summary>
+    protected internal virtual void FrameStartCalc(bool calculates) { }
+    /// <summary>In onPause: those of the first 32 bodies that are in the world leave it. Gives which ones, as bits.</summary>
+    protected internal virtual uint LeaveWorld() => 0;
+    /// <summary>These come back.</summary>
+    protected internal virtual void ReturnToWorld(uint bodies) { }
+    /// <summary>releaseStaticCompoundHandle ("SleepToPreActor"): the actor has no part in the collision of the map any more.</summary>
+    protected internal virtual void LeaveStaticCompound() { }
     protected internal virtual void CommitPlacement(bool stopped) { }
-    protected internal virtual void CalcGraphics(float seconds, float frames) { }
+    protected internal virtual void CalcGraphics(in BodyArg a) { }
     protected internal virtual void PreUpdateMatrix(in Transform now, in Transform next) { }
-    protected internal virtual void UpdateMatrixSensor(float seconds, float frames) { }
+    protected internal virtual void UpdateMatrixSensor(in BodyArg a) { }
     /// <summary>phive::ControllerSet::getMtxAndVelocity: physics moves the actor. Null if there is nothing in physics that could.</summary>
     protected internal virtual (Transform To, Vector3 Velocity, Vector3 AngularVelocity, bool Teleports)? GetTransform() => null;
     /// <summary>forceSetMatrix (0x71008ae878): true if physics takes care of it.</summary>
@@ -144,8 +181,10 @@ public class PhysicsComponent(ActorBase actor, ActorComponent? data) : Component
     /// <summary>forceSetPosition and its likes: true if physics takes care of it.</summary>
     protected internal virtual bool TrySetPosition(Vector3 to, bool teleports) => false;
     protected internal virtual bool TrySetRotation(in Transform to, bool teleports) => false;
-    protected internal virtual void UpdateCharacterController(float seconds, float frames) { }
-    protected internal virtual void UpdateGraphicsMatrix(float seconds, float frames, bool pausesCloth, bool calc) { }
+    protected internal virtual void UpdateCharacterController(in BodyArg a) { }
+    protected internal virtual void UpdateGraphicsMatrix(in BodyArg a) { }
+    /// <summary>+0x188, bit 6: something of the actor moves with physics that its model does not have.</summary>
+    protected internal virtual bool MovesOtherThanModel => false;
     protected internal virtual void UpdateRigidBodyMatrix(in Transform from, in Transform to) { }
     protected internal virtual void PostSensor(float seconds, float frames) { }
     /// <summary>The bodies go back to where the actor begins. First: it did not calculate before.</summary>
@@ -161,6 +200,9 @@ public class PhysicsComponent(ActorBase actor, ActorComponent? data) : Component
 
 public class XLinkComponent(ActorBase actor, ActorComponent? data) : Component(actor, data)
 {
+    /// <summary>searchAndEmit: the effect or sound of that name.</summary>
+    protected internal virtual void Emit(string name) { }
+    protected internal virtual void StopEmit() { }
     /// <summary>+0x88. Bit 2: it follows the actor. Bit 3: the actor is asked to go. Bit 7: it ends with the actor.</summary>
     [Flags] public enum XLinkFlags : uint { Follows = 4, ActorGoes = 8, EndsWithActor = 0x80 }
     public XLinkFlags Flags { get; set; } = XLinkFlags.Follows;
